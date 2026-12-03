@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { ArrowLeft, Send } from "lucide-react";
-import { inviteStaffAction } from "@/app/staff-actions";
+import { ArrowLeft, Send, UserPlus } from "lucide-react";
+import {
+  createStaffAccountAction,
+  inviteHrManagerAction,
+} from "@/app/staff-actions";
 import type { StaffFormState } from "@/lib/staff/types";
 
 const initialState: StaffFormState = {};
@@ -18,9 +21,16 @@ const fields = [
   { name: "hired_on", label: "Joining date", type: "date", required: false },
 ] as const;
 
-export function StaffInviteForm({ backHref }: { backHref: string }) {
+export function EmployeeAccountForm({
+  backHref,
+  accountRole = "staff",
+}: {
+  backHref: string;
+  accountRole?: "staff" | "hr_manager";
+}) {
+  const isStaff = accountRole === "staff";
   const [state, formAction, isPending] = useActionState(
-    inviteStaffAction,
+    isStaff ? createStaffAccountAction : inviteHrManagerAction,
     initialState,
   );
 
@@ -32,21 +42,27 @@ export function StaffInviteForm({ backHref }: { backHref: string }) {
           className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
-          Back to staff
+          {isStaff ? "Back to staff" : "Back to HR overview"}
         </Link>
       </div>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="mb-6">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-700">
-            Secure invitation
+            {isStaff ? "Direct account creation" : "Admin invitation"}
           </p>
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            Create a staff account
+            {isStaff ? "Create a staff account" : "Invite an HR Manager"}
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            An invitation is sent through Supabase Auth. The database assigns
-            the default <span className="font-semibold">staff</span> role.
+            {isStaff
+              ? "The account is created securely without sending an invitation email. A temporary password will be shown once and must be changed at first sign-in."
+              : "Only an Admin can invite an HR Manager. Supabase sends the existing invitation email and the Admin assigns the HR Manager role."}
           </p>
+          {isStaff ? (
+            <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+              New accounts are active by default. Employee ID is not stored in the current database schema; an additive proposal is pending approval.
+            </p>
+          ) : null}
         </div>
 
         <form action={formAction} className="space-y-5" noValidate>
@@ -100,6 +116,13 @@ export function StaffInviteForm({ backHref }: { backHref: string }) {
               {state.message}
             </p>
           ) : null}
+          {state.temporaryPassword ? (
+            <section className="rounded-xl border border-amber-300 bg-amber-50 p-4" aria-labelledby="temporary-password-title">
+              <h3 id="temporary-password-title" className="text-sm font-bold text-amber-950">One-time temporary password</h3>
+              <p className="mt-1 text-sm text-amber-900">Share this directly with the employee using a secure channel. It will not be emailed or shown again after leaving this page.</p>
+              <code className="mt-3 block select-all break-all rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-sm text-slate-900">{state.temporaryPassword}</code>
+            </section>
+          ) : null}
 
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
             <Link
@@ -114,8 +137,14 @@ export function StaffInviteForm({ backHref }: { backHref: string }) {
               aria-busy={isPending}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-sky-800 px-5 text-sm font-bold text-white shadow-sm transition hover:from-sky-700 hover:to-sky-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Send aria-hidden="true" className="size-4" />
-              {isPending ? "Sending invitation..." : "Send invitation"}
+              {isStaff ? (
+                <UserPlus aria-hidden="true" className="size-4" />
+              ) : (
+                <Send aria-hidden="true" className="size-4" />
+              )}
+              {isPending
+                ? (isStaff ? "Creating account..." : "Sending invitation...")
+                : (isStaff ? "Create Staff account" : "Send HR Manager invitation")}
             </button>
           </div>
         </form>

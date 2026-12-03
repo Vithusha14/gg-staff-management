@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { requireAnyRole } from "@/lib/auth/server";
+import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAppBaseUrl } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +13,7 @@ import {
   LEAD_STATUSES,
   type LeadActionState,
 } from "@/lib/leads/types";
+import { parseCsv } from "@/lib/leads/csv";
 import { isLeadWorkflowReady } from "@/lib/leads/server";
 import {
   STAFF_EMPLOYMENT_STATUSES,
@@ -40,7 +42,7 @@ const optionalDate = z
   }, "Enter a valid joining date.")
   .transform((value) => value || null);
 
-const invitationSchema = z.object({
+const employeeAccountSchema = z.object({
   first_name: z.string().trim().min(1, "Enter a first name.").max(80),
   last_name: z.string().trim().min(1, "Enter a last name.").max(80),
   work_email: z.string().trim().email("Enter a valid work email.").max(254),
@@ -87,13 +89,30 @@ function getFieldErrors(error: z.ZodError): StaffFormState["fieldErrors"] {
   return fieldErrors;
 }
 
-export async function inviteStaffAction(
+async function rollbackNewAuthUser(userId: string) {
+  const adminClient = createAdminClient();
+  if (!adminClient) return;
+
+  const { error: profileDeleteError } = await adminClient
+    .from("profiles")
+    .delete()
+    .eq("id", userId);
+  if (profileDeleteError) {
+    console.error("New account profile cleanup failed.", profileDeleteError.code ?? "unknown");
+  }
+  const { error: authDeleteError } = await adminClient.auth.admin.deleteUser(userId);
+  if (authDeleteError) {
+    console.error("New Auth account cleanup failed.", authDeleteError.code ?? "unknown");
+  }
+}
+
+export async function createStaffAccountAction(
   _previousState: StaffFormState,
   formData: FormData,
 ): Promise<StaffFormState> {
   await requireAnyRole(["admin", "hr_manager"]);
 
-  const parsed = invitationSchema.safeParse({
+  const parsed = employeeAccountSchema.safeParse({
     first_name: formData.get("first_name"),
     last_name: formData.get("last_name"),
     work_email: formData.get("work_email"),
@@ -113,43 +132,56 @@ export async function inviteStaffAction(
 
   const adminClient = createAdminClient();
   if (!adminClient) {
-    console.error("Staff invitation is unavailable: server-only service key is missing.");
+    console.error("Staff account creation is unavailable: server-only service key is missing.");
     return {
       status: "error",
       message:
-        "Staff invitations are not configured. Add SUPABASE_SERVICE_ROLE_KEY to the server environment (never NEXT_PUBLIC) and restart the app.",
-    };
-  }
-
-  const appBaseUrl = getAppBaseUrl();
-  if (!appBaseUrl) {
-    return {
-      status: "error",
-      message:
-        "Invitations are unavailable because NEXT_PUBLIC_SITE_URL is not configured correctly.",
+        "Direct Staff account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the server environment (never NEXT_PUBLIC) and restart the app.",
     };
   }
 
   const email = parsed.data.work_email.toLowerCase();
-  const redirectTo = new URL("/auth/callback?next=/reset-password", appBaseUrl);
-  const { data: invited, error: inviteError } =
-    await adminClient.auth.admin.inviteUserByEmail(email, {
-      data: {
-        first_name: parsed.data.first_name,
-        last_name: parsed.data.last_name,
-      },
-      redirectTo: redirectTo.toString(),
-    });
+  const { data: existingProfile, error: existingProfileError } = await adminClient
+    .from("profiles")
+    .select("id")
+    .ilike("work_email", email)
+    .maybeSingle();
+  if (existingProfileError) {
+    console.error("Staff duplicate-email check failed.", existingProfileError.code ?? "unknown");
+    return {
+      status: "error",
+      message: "We couldn't verify whether this email is already in use. Try again shortly.",
+    };
+  }
+  if (existingProfile) {
+    return {
+      status: "error",
+      fieldErrors: { work_email: "An account with this email already exists." },
+      message: "Review the highlighted field.",
+    };
+  }
 
-  if (inviteError || !invited.user) {
+  const temporaryPassword = randomBytes(32).toString("base64url");
+  const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+    email,
+    password: temporaryPassword,
+    email_confirm: true,
+    app_metadata: { require_password_change: true },
+    user_metadata: {
+      first_name: parsed.data.first_name,
+      last_name: parsed.data.last_name,
+    },
+  });
+
+  if (createError || !created.user) {
     console.error(
-      "Supabase staff invitation failed.",
-      inviteError?.code ?? "invited_user_missing",
+      "Supabase Staff account creation failed.",
+      createError?.code ?? "created_user_missing",
     );
     return {
       status: "error",
       message:
-        "The staff invitation could not be created. Check the email address and try again.",
+        "The Staff account could not be created. Check the email address and try again.",
     };
   }
 
@@ -165,22 +197,21 @@ export async function inviteStaffAction(
       job_title: parsed.data.job_title,
       hired_on: parsed.data.hired_on,
     })
-    .eq("id", invited.user.id)
+    .eq("id", created.user.id)
     .eq("role", "staff")
     .select("id")
     .maybeSingle();
 
   if (profileError || !profile) {
     console.error(
-      "Invited staff profile update failed.",
+      "New Staff profile update failed.",
       profileError?.code ?? "profile_not_updated",
     );
-    revalidatePath("/admin/staff");
-    revalidatePath("/hr/staff");
+    await rollbackNewAuthUser(created.user.id);
     return {
       status: "error",
       message:
-        "The invite was sent, but the staff profile details could not be saved. Ask an administrator to review this new account.",
+        "The Auth account was created but the profile could not be completed. Cleanup was attempted; contact an administrator before retrying.",
     };
   }
 
@@ -191,7 +222,121 @@ export async function inviteStaffAction(
 
   return {
     status: "success",
-    message: "Staff invitation sent. The account receives the default staff role.",
+    message: "Staff account created. No invitation email was sent.",
+    temporaryPassword,
+  };
+}
+
+export async function inviteHrManagerAction(
+  _previousState: StaffFormState,
+  formData: FormData,
+): Promise<StaffFormState> {
+  await requireRole("admin");
+  const parsed = employeeAccountSchema.safeParse({
+    first_name: formData.get("first_name"),
+    last_name: formData.get("last_name"),
+    work_email: formData.get("work_email"),
+    phone: formData.get("phone") ?? "",
+    department: formData.get("department") ?? "",
+    job_title: formData.get("job_title") ?? "",
+    hired_on: formData.get("hired_on") ?? "",
+  });
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Review the highlighted fields.",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  const adminClient = createAdminClient();
+  if (!adminClient) {
+    console.error("HR Manager invitation is unavailable: server-only service key is missing.");
+    return {
+      status: "error",
+      message: "HR Manager invitations require the server-only SUPABASE_SERVICE_ROLE_KEY. Configure it and restart the app.",
+    };
+  }
+  const appBaseUrl = getAppBaseUrl();
+  if (!appBaseUrl) {
+    return {
+      status: "error",
+      message: "Invitations are unavailable because NEXT_PUBLIC_SITE_URL is not configured correctly.",
+    };
+  }
+
+  const email = parsed.data.work_email.toLowerCase();
+  const { data: existingProfile, error: existingProfileError } = await adminClient
+    .from("profiles")
+    .select("id")
+    .ilike("work_email", email)
+    .maybeSingle();
+  if (existingProfileError) {
+    console.error("HR Manager duplicate-email check failed.", existingProfileError.code ?? "unknown");
+    return {
+      status: "error",
+      message: "We couldn't verify whether this email is already in use. Try again shortly.",
+    };
+  }
+  if (existingProfile) {
+    return {
+      status: "error",
+      fieldErrors: { work_email: "An account with this email already exists." },
+      message: "Review the highlighted field.",
+    };
+  }
+
+  const redirectTo = new URL("/auth/callback?next=/reset-password", appBaseUrl);
+  const { data: invited, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(
+    email,
+    {
+      data: {
+        first_name: parsed.data.first_name,
+        last_name: parsed.data.last_name,
+      },
+      redirectTo: redirectTo.toString(),
+    },
+  );
+  if (inviteError || !invited.user) {
+    console.error("Supabase HR Manager invitation failed.", inviteError?.code ?? "invited_user_missing");
+    return {
+      status: "error",
+      message: "The HR Manager invitation could not be sent. Check the email address and try again.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .update({
+      role: "hr_manager",
+      work_email: email,
+      first_name: parsed.data.first_name,
+      last_name: parsed.data.last_name,
+      phone: parsed.data.phone,
+      department: parsed.data.department,
+      job_title: parsed.data.job_title,
+      hired_on: parsed.data.hired_on,
+    })
+    .eq("id", invited.user.id)
+    .eq("role", "staff")
+    .select("id")
+    .maybeSingle();
+  if (profileError || !profile) {
+    console.error("Invited HR Manager profile update failed.", profileError?.code ?? "profile_not_updated");
+    await rollbackNewAuthUser(invited.user.id);
+    return {
+      status: "error",
+      message: "The invitation was sent, but the HR Manager role could not be set. Cleanup was attempted; contact an administrator before retrying.",
+    };
+  }
+
+  revalidatePath("/admin/hr");
+  revalidatePath("/admin/staff");
+  revalidatePath("/admin/dashboard");
+  return {
+    status: "success",
+    message: "HR Manager invitation sent. The role was assigned securely by the Admin.",
   };
 }
 
@@ -264,6 +409,212 @@ export async function updateStaffProfileAction(
     status: "success",
     message: "Staff profile updated.",
   };
+}
+
+const staffRoleSchema = z.object({
+  id: z.string().uuid(),
+  role: z.enum(["staff", "hr_manager"]),
+});
+
+export async function updateManagedStaffRoleAction(
+  _previousState: StaffFormState,
+  formData: FormData,
+): Promise<StaffFormState> {
+  const actor = await requireRole("admin");
+  const parsed = staffRoleSchema.safeParse({
+    id: formData.get("id"),
+    role: formData.get("role"),
+  });
+  if (!parsed.success) {
+    return { status: "error", message: "Choose a valid Staff or HR Manager role." };
+  }
+  if (parsed.data.id === actor.id) {
+    return { status: "error", message: "You cannot change your own role." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ role: parsed.data.role })
+    .eq("id", parsed.data.id)
+    .in("role", ["staff", "hr_manager"])
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    console.error("Managed staff role update failed.", error?.code ?? "not_updated");
+    return {
+      status: "error",
+      message: "The role could not be updated. Admin accounts cannot be changed here.",
+    };
+  }
+  revalidatePath("/admin/staff");
+  revalidatePath("/admin/staff/profiles");
+  revalidatePath(`/admin/staff/${parsed.data.id}`);
+  revalidatePath("/admin/hr");
+  revalidatePath("/hr/staff");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/hr/dashboard");
+  return {
+    status: "success",
+    message: `Profile role updated to ${parsed.data.role === "hr_manager" ? "HR Manager" : "Staff"}.`,
+  };
+}
+
+export async function updateLeadAssignmentAction(
+  _previousState: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
+  await requireAnyRole(["admin", "hr_manager"]);
+  if (!(await isLeadWorkflowReady())) {
+    return { status: "error", message: "Lead workflows are unavailable until the database migration is applied." };
+  }
+  const parsed = z.object({
+    id: z.string().uuid(),
+    assigned_to: z.union([z.string().uuid(), z.literal("")]),
+  }).safeParse({
+    id: formData.get("id"),
+    assigned_to: formData.get("assigned_to"),
+  });
+  if (!parsed.success) {
+    return { status: "error", message: "Choose a valid lead and staff assignment." };
+  }
+
+  const supabase = await createClient();
+  if (parsed.data.assigned_to) {
+    const { data: assignee, error } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("id", parsed.data.assigned_to)
+      .eq("role", "staff")
+      .in("employment_status", ["active", "on_leave"])
+      .maybeSingle();
+    if (error || !assignee) {
+      console.error("Lead assignment validation failed.", error?.code ?? "ineligible");
+      return { status: "error", message: "Only active or on-leave Staff can be assigned." };
+    }
+  }
+  const { data, error } = await supabase
+    .from("leads")
+    .update({ assigned_to: parsed.data.assigned_to || null })
+    .eq("id", parsed.data.id)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) {
+    console.error("Lead reassignment failed.", error?.code ?? "not_updated");
+    return { status: "error", message: "Lead assignment could not be saved." };
+  }
+
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/distribution");
+  revalidatePath("/admin/leads/unassigned");
+  revalidatePath("/admin/leads/red-flags");
+  revalidatePath("/hr/leads");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/hr/dashboard");
+  return { status: "success", message: "Lead assignment saved." };
+}
+
+export async function importLeadsAction(
+  _previousState: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
+  const actor = await requireAnyRole(["admin", "hr_manager"]);
+  if (!(await isLeadWorkflowReady())) {
+    return { status: "error", message: "Lead workflows are unavailable until the database migration is applied." };
+  }
+  const value = formData.get("file");
+  if (!(value instanceof File) || value.size === 0 || value.size > 5 * 1024 * 1024) {
+    return { status: "error", message: "Choose a CSV file no larger than 5 MB." };
+  }
+  const parsedRows = parseCsv((await value.text()).replace(/^\uFEFF/, ""));
+  if (!parsedRows || parsedRows.length < 2) {
+    return { status: "error", message: "The CSV is empty or has invalid quoting." };
+  }
+  const headers = parsedRows[0].map((header) => header.trim().toLowerCase());
+  const allowedHeaders = ["student_name", "student_email", "student_phone", "course_interest", "source", "status", "notes"];
+  if (
+    new Set(headers).size !== headers.length ||
+    headers.some((header) => !allowedHeaders.includes(header)) ||
+    !headers.includes("student_name")
+  ) {
+    return {
+      status: "error",
+      message: `Use unique headers from: ${allowedHeaders.join(", ")}. student_name is required.`,
+    };
+  }
+
+  const column = (name: string) => headers.indexOf(name);
+  const emailSet = new Set<string>();
+  const leads: {
+    student_name: string;
+    student_email: string | null;
+    student_phone: string | null;
+    course_interest: string | null;
+    source: string | null;
+    status: (typeof LEAD_STATUSES)[number];
+    notes: string | null;
+    created_by: string;
+    assigned_to: null;
+  }[] = [];
+  for (const [index, row] of parsedRows.slice(1).entries()) {
+    if (row.length !== headers.length) {
+      return { status: "error", message: `CSV row ${index + 2} has an unexpected number of columns.` };
+    }
+    const optional = (name: string) => (column(name) < 0 ? "" : row[column(name)] ?? "");
+    const input = {
+      student_name: row[column("student_name")]?.trim() ?? "",
+      student_email: optional("student_email").trim(),
+      student_phone: optional("student_phone").trim(),
+      course_interest: optional("course_interest").trim(),
+      source: optional("source").trim(),
+      status: optional("status").trim() || "new",
+      notes: optional("notes").trim(),
+    };
+    const result = z.object({
+      student_name: z.string().min(1).max(160),
+      student_email: z.union([z.string().email().max(254), z.literal("")]),
+      student_phone: z.string().max(40),
+      course_interest: z.string().max(160),
+      source: z.string().max(100),
+      status: z.enum(LEAD_STATUSES),
+      notes: z.string().max(5000),
+    }).safeParse(input);
+    if (!result.success) {
+      return { status: "error", message: `CSV row ${index + 2} contains invalid lead data.` };
+    }
+    const normalizedEmail = result.data.student_email.toLowerCase();
+    if (normalizedEmail && emailSet.has(normalizedEmail)) {
+      return { status: "error", message: `CSV contains a repeated email at row ${index + 2}.` };
+    }
+    if (normalizedEmail) emailSet.add(normalizedEmail);
+    leads.push({
+      student_name: result.data.student_name,
+      student_email: normalizedEmail || null,
+      student_phone: result.data.student_phone || null,
+      course_interest: result.data.course_interest || null,
+      source: result.data.source || null,
+      status: result.data.status,
+      notes: result.data.notes || null,
+      created_by: actor.id,
+      assigned_to: null,
+    });
+  }
+  if (leads.length === 0) return { status: "error", message: "The CSV contains no lead rows." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("leads").insert(leads);
+  if (error) {
+    console.error("Lead CSV import failed.", error.code ?? "unknown");
+    return { status: "error", message: "No leads were imported. Check your access and the CSV data." };
+  }
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/centre");
+  revalidatePath("/admin/leads/distribution");
+  revalidatePath("/hr/leads");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/hr/dashboard");
+  return { status: "success", message: `${leads.length} leads imported and left unassigned.` };
 }
 
 const leadSchema = z.object({

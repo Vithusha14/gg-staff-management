@@ -26,7 +26,7 @@ function Message({ state }: { state: PettyCashActionState }) {
 export function PettyCashRequestForm() {
   const [state, action, pending] = useActionState(createPettyCashRequestAction, initialState);
   return (
-    <form action={action} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <form action={action} encType="multipart/form-data" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h3 className="font-bold text-slate-900">Submit a claim</h3>
       <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
         <label className="text-sm font-medium text-slate-700">
@@ -38,13 +38,17 @@ export function PettyCashRequestForm() {
           <input name="description" required maxLength={1000} className={inputClass} />
         </label>
       </div>
+      <label className="block text-sm font-medium text-slate-700">
+        Receipt (optional; PDF, JPEG, PNG or WebP, up to 10 MB)
+        <input name="receipt" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="mt-1 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-2 file:font-semibold file:text-sky-800 hover:file:bg-sky-100" />
+      </label>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-60">
           {pending ? "Submitting..." : "Submit claim"}
         </button>
         <Message state={state} />
       </div>
-      <p className="text-xs text-slate-500">Receipt uploads are not enabled in this form.</p>
+      <p className="text-xs text-slate-500">Receipts are stored in the private Supabase bucket and are not publicly accessible.</p>
     </form>
   );
 }

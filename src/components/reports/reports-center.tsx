@@ -2,7 +2,9 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import type { AppRole } from "@/lib/auth/types";
 import { LEAD_STATUSES } from "@/lib/leads/types";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { getFilteredLeadRows, getLeadReportDepartments, parseLeadReportFilters } from "@/lib/reports/lead-report";
 
 function colomboDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -22,8 +24,33 @@ function titleCase(value: string) {
     .join(" ");
 }
 
-export async function ReportsCenter({ role }: { role: Extract<AppRole, "admin" | "hr_manager"> }) {
+export async function ReportsCenter({
+  role,
+  searchParams,
+}: {
+  role: Extract<AppRole, "admin" | "hr_manager">;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const resolvedParams = await searchParams;
+  const urlParams = new URLSearchParams();
+  for (const [key, raw] of Object.entries(resolvedParams)) {
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (value) urlParams.set(key, value);
+  }
+  const reportFilters = parseLeadReportFilters(urlParams);
+  const exportParams = new URLSearchParams();
+  if (reportFilters.from) exportParams.set("from", reportFilters.from);
+  if (reportFilters.to) exportParams.set("to", reportFilters.to);
+  if (reportFilters.status) exportParams.set("status", reportFilters.status);
+  if (reportFilters.department) exportParams.set("department", reportFilters.department);
+  const exportHref = exportParams.size
+    ? `/api/reports/leads.csv?${exportParams.toString()}`
+    : "/api/reports/leads.csv";
   const supabase = await createClient();
+  const [filteredLeads, departments] = await Promise.all([
+    getFilteredLeadRows(reportFilters, 100),
+    getLeadReportDepartments(),
+  ]);
   const [
     staff,
     leads,
@@ -131,6 +158,61 @@ export async function ReportsCenter({ role }: { role: Extract<AppRole, "admin" |
           ))}
         </div>
       )}
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div>
+          <h3 className="font-bold text-slate-900">Filtered lead report</h3>
+          <p className="mt-1 text-sm text-slate-500">Date range uses Asia/Colombo calendar days. Results follow your database role and RLS.</p>
+        </div>
+        <form method="get" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <label className="text-xs font-semibold text-slate-600">From
+            <input name="from" type="date" defaultValue={reportFilters.from} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600">To
+            <input name="to" type="date" defaultValue={reportFilters.to} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600">Lead status
+            <select name="status" defaultValue={reportFilters.status} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal">
+              <option value="">All statuses</option>
+              {LEAD_STATUSES.map((status) => <option key={status} value={status}>{titleCase(status)}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-slate-600">Staff department
+            <select name="department" defaultValue={reportFilters.department} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal">
+              <option value="">All departments</option>
+              {departments.departments.map((department) => <option key={department} value={department}>{department}</option>)}
+            </select>
+          </label>
+          <div className="flex items-end gap-2">
+            <button type="submit" className="h-10 rounded-lg bg-sky-800 px-4 text-sm font-semibold text-white hover:bg-sky-900">Apply</button>
+            <Link href={exportHref} prefetch={false} className="h-10 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Export CSV</Link>
+          </div>
+        </form>
+        {!departments.ok ? <p role="alert" className="text-sm text-red-700">Department filters could not be loaded.</p> : null}
+        {!filteredLeads.ok ? (
+          <p role="alert" className="text-sm text-red-700">Filtered lead records could not be loaded.</p>
+        ) : filteredLeads.rows.length === 0 ? (
+          <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">No leads match the selected filters.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr><th className="py-2 pr-4">Student</th><th className="py-2 pr-4">Course</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Created</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredLeads.rows.slice(0, 20).map((lead) => (
+                  <tr key={lead.id}>
+                    <td className="py-3 pr-4 font-medium text-slate-800">{lead.student_name}</td>
+                    <td className="py-3 pr-4 text-slate-600">{lead.course_interest || "—"}</td>
+                    <td className="py-3 pr-4 capitalize text-slate-600">{titleCase(lead.status)}</td>
+                    <td className="py-3 pr-4 text-slate-600">{new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone: "Asia/Colombo" }).format(new Date(lead.created_at))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">Showing at most 20 of the first 100 filtered records. CSV export includes up to 10,000 rows.</p>
+          </div>
+        )}
+      </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="font-bold text-slate-900">Lead pipeline by database status</h3>
         <p className="mt-1 text-sm text-slate-500">Counts reflect the current status values stored in the database.</p>

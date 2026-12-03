@@ -12,6 +12,8 @@ type Claim = {
   description: string;
   status: string;
   review_note: string | null;
+  receipt_path: string | null;
+  receipt_file_name: string | null;
   created_at: string;
 };
 
@@ -29,12 +31,30 @@ export async function PettyCashCenter({
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("petty_cash")
-    .select("id, employee_id, amount, currency, description, status, review_note, created_at")
+    .select("id, employee_id, amount, currency, description, status, review_note, receipt_path, receipt_file_name, created_at")
     .order("created_at", { ascending: false })
     .limit(100);
   const claims = (data ?? []) as Claim[];
   let names = new Map<string, string>();
+  const receiptUrls = new Map<string, string>();
   let loadError = Boolean(error);
+
+  if (!error) {
+    const receipts = claims.filter((claim) => claim.receipt_path);
+    const signed = await Promise.all(receipts.map(async (claim) => {
+      const { data: signedUrl, error: signedError } = await supabase.storage
+        .from("petty-cash-receipts")
+        .createSignedUrl(claim.receipt_path!, 300);
+      return { claimId: claim.id, signedUrl: signedUrl?.signedUrl, error: signedError };
+    }));
+    for (const item of signed) {
+      if (item.error || !item.signedUrl) {
+        console.error("Petty-cash receipt URL could not be created.", item.error?.name ?? "unavailable");
+      } else {
+        receiptUrls.set(item.claimId, item.signedUrl);
+      }
+    }
+  }
 
   if (!error && role === "admin" && claims.length) {
     const { data: profiles, error: profilesError } = await supabase
@@ -83,6 +103,15 @@ export async function PettyCashCenter({
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold capitalize text-slate-700">{claim.status}</span>
               </div>
               {claim.review_note ? <p className="mt-3 text-sm text-slate-600">Review note: {claim.review_note}</p> : null}
+              {claim.receipt_path ? (
+                receiptUrls.has(claim.id) ? (
+                  <a href={receiptUrls.get(claim.id)} target="_blank" rel="noreferrer" className="mt-3 inline-flex text-sm font-semibold text-sky-800 underline-offset-4 hover:underline">
+                    View private receipt{claim.receipt_file_name ? ` · ${claim.receipt_file_name}` : ""}
+                  </a>
+                ) : (
+                  <p className="mt-3 text-sm text-amber-800">Receipt unavailable. It may not have finished uploading.</p>
+                )
+              ) : null}
               {role === "admin" && claim.status === "pending" ? <PettyCashReviewForm id={claim.id} /> : null}
             </article>
           ))}

@@ -22,6 +22,7 @@ export type LeadListResult =
 export type LeadFilters = {
   search: string;
   status: string;
+  source: string;
   assignedTo: string;
   page: number;
   pageSize: number;
@@ -68,6 +69,9 @@ export async function getLeads(
   } else if (filters.assignedTo) {
     query = query.eq("assigned_to", filters.assignedTo);
   }
+  if (filters.source) {
+    query = query.eq("source", filters.source);
+  }
   if (
     filters.status === "new" ||
     filters.status === "contacted" ||
@@ -101,6 +105,27 @@ export async function getLeads(
   }
 
   return { ok: true, leads: parsed.data, count: count ?? 0 };
+}
+
+export async function getLeadSources(): Promise<
+  { ok: true; sources: string[] } | { ok: false; sources: [] }
+> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leads")
+    .select("source")
+    .not("source", "is", null)
+    .order("source")
+    .limit(500);
+  if (error) {
+    console.error("Lead sources query failed.", error.code ?? "unknown");
+    return { ok: false, sources: [] };
+  }
+  return {
+    ok: true,
+    sources: [...new Set((data ?? []).map((row) => row.source).filter((value): value is string => Boolean(value?.trim())))]
+      .slice(0, 100),
+  };
 }
 
 export async function getLead(id: string): Promise<Lead | null> {

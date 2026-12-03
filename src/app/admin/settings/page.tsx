@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { AccountSettings } from "@/components/settings/account-settings";
+import { requireRole } from "@/lib/auth/server";
 
-export default function AdminSettingsPage() {
-  return (
-    <PlaceholderPage
-      title="Settings"
-      description="Administrative settings will be implemented after the required configuration options are defined."
-    />
-  );
+export default async function AdminSettingsPage() {
+  const profile = await requireRole("admin");
+  return <AccountSettings role={profile.role} userId={profile.id} />;
 }

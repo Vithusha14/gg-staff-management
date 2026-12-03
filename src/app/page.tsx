@@ -8,6 +8,9 @@ export default async function HomePage() {
   const result = await getCurrentProfile();
 
   if (result.status === "authenticated") {
+    if (result.profile.mustChangePassword) {
+      redirect("/change-password");
+    }
     redirect(getDashboardPath(result.profile.role));
   }
 

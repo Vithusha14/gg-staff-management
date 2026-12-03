@@ -2,13 +2,17 @@ import Link from "next/link";
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
   Plus,
 } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { LeadWorkflowUnavailable } from "@/components/leads/lead-workflow-unavailable";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { LeadAssignmentForm } from "@/components/leads/lead-assignment-form";
+import { LeadImportForm } from "@/components/leads/lead-import-form";
 import {
   getLeads,
+  getLeadSources,
   getStaffAssignees,
   isLeadWorkflowReady,
 } from "@/lib/leads/server";
@@ -57,22 +61,26 @@ export async function LeadDirectory({
   detailBasePath?: string;
 }) {
   const rawPage = Number.parseInt(firstParam(searchParams.page), 10);
-  const page = Number.isFinite(rawPage) ? Math.max(1, rawPage) : 1;
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(10000, rawPage)) : 1;
+  const requestedSize = Number.parseInt(firstParam(searchParams.page_size), 10);
+  const pageSize = [10, 20, 50, 100].includes(requestedSize) ? requestedSize : 20;
   const filters = {
     search: firstParam(searchParams.search).slice(0, 100),
     status: firstParam(searchParams.status),
+    source: firstParam(searchParams.source).slice(0, 100),
     assignedTo: unassignedOnly ? "unassigned" : firstParam(searchParams.assigned_to),
     page,
-    pageSize: 20,
+    pageSize,
   };
   if (!(await isLeadWorkflowReady())) {
     return <LeadWorkflowUnavailable />;
   }
-  const [leadsResult, assigneesResult] = await Promise.all([
+  const [leadsResult, assigneesResult, sourcesResult] = await Promise.all([
     getLeads(filters, role, userId),
     role === "staff"
       ? Promise.resolve({ ok: true as const, staff: [] })
       : getStaffAssignees(),
+    getLeadSources(),
   ]);
   const count = leadsResult.ok ? leadsResult.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / filters.pageSize));
@@ -103,10 +111,15 @@ export async function LeadDirectory({
         }
       />
 
+      {assignedOnly ? (
+        <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          Manual assignment and reassignment only. Automatic distribution is unavailable and remains off because no distribution-rule settings exist in the database.
+        </p>
+      ) : null}
       <form
         action={basePath}
         method="get"
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
       >
         <label className="sm:col-span-2">
           <span className="mb-1.5 block text-xs font-semibold text-slate-600">
@@ -137,6 +150,19 @@ export async function LeadDirectory({
             ))}
           </select>
         </label>
+        <label>
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+            Lead source
+          </span>
+          <select
+            name="source"
+            defaultValue={filters.source}
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"
+          >
+            <option value="">All sources</option>
+            {sourcesResult.sources.map((source) => <option key={source} value={source}>{source}</option>)}
+          </select>
+        </label>
         {role !== "staff" && !unassignedOnly ? (
           <label>
             <span className="mb-1.5 block text-xs font-semibold text-slate-600">
@@ -159,6 +185,12 @@ export async function LeadDirectory({
             </select>
           </label>
         ) : null}
+        <label>
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600">Rows per page</span>
+          <select name="page_size" defaultValue={pageSize} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+            {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
         <button
           type="submit"
           className="h-10 self-end rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
@@ -166,6 +198,23 @@ export async function LeadDirectory({
           Apply filters
         </button>
       </form>
+      {role !== "staff" ? <LeadImportForm /> : null}
+      {sourcesResult.ok === false ? (
+        <p role="alert" className="text-sm text-amber-800">Some source filter options could not be loaded.</p>
+      ) : null}
+      <Link
+        href={`/api/leads.csv?${new URLSearchParams({
+          search: filters.search,
+          status: filters.status,
+          source: filters.source,
+          assigned_to: filters.assignedTo,
+        }).toString()}`}
+        prefetch={false}
+        className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950"
+      >
+        <Download aria-hidden="true" className="size-4" />
+        Download filtered CSV
+      </Link>
 
       {!leadsResult.ok ? (
         <p
@@ -202,6 +251,7 @@ export async function LeadDirectory({
                   <th className="px-5 py-3">Course interest</th>
                   <th className="px-5 py-3">Status</th>
                   {role !== "staff" ? <th className="px-5 py-3">Assigned to</th> : null}
+                  {assignedOnly ? <th className="px-5 py-3">Quick assignment</th> : null}
                   <th className="px-5 py-3">Created</th>
                   <th className="px-5 py-3"><span className="sr-only">Actions</span></th>
                 </tr>
@@ -232,6 +282,15 @@ export async function LeadDirectory({
                           {person ? getAssigneeName(person) : lead.assigned_to ? "Assigned staff member" : "Unassigned"}
                         </td>
                       ) : null}
+                      {assignedOnly ? (
+                        <td className="px-5 py-3">
+                          {assigneesResult.ok ? (
+                            <LeadAssignmentForm leadId={lead.id} assignedTo={lead.assigned_to} staff={assigneesResult.staff} />
+                          ) : (
+                            <span className="text-xs text-red-700">Staff options unavailable</span>
+                          )}
+                        </td>
+                      ) : null}
                       <td className="px-5 py-4 text-xs text-slate-500">
                         {new Date(lead.created_at).toLocaleDateString("en-LK", {
                           timeZone: "Asia/Colombo",
@@ -260,7 +319,9 @@ export async function LeadDirectory({
                 href={pageHref(basePath, {
                   search: filters.search,
                   status: filters.status,
+                  source: filters.source,
                   assigned_to: filters.assignedTo,
+                  page_size: String(pageSize),
                 }, Math.max(1, page - 1))}
                 aria-disabled={page <= 1}
                 className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 ${page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-50"}`}
@@ -272,7 +333,9 @@ export async function LeadDirectory({
                 href={pageHref(basePath, {
                   search: filters.search,
                   status: filters.status,
+                  source: filters.source,
                   assigned_to: filters.assignedTo,
+                  page_size: String(pageSize),
                 }, Math.min(pageCount, page + 1))}
                 aria-disabled={page >= pageCount}
                 className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 ${page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-slate-50"}`}

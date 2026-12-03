@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { StaffProfileForm } from "@/components/staff/staff-profile-form";
+import { StaffRoleForm } from "@/components/staff/staff-role-form";
 import { requireRole } from "@/lib/auth/server";
 import { getStaffProfile } from "@/lib/staff/server";
 
@@ -19,5 +20,10 @@ export default async function AdminStaffProfilePage({
 
   if (!profile) notFound();
 
-  return <StaffProfileForm profile={profile} backHref="/admin/staff" />;
+  return (
+    <>
+      <StaffProfileForm profile={profile} backHref="/admin/staff" />
+      <StaffRoleForm profile={profile} />
+    </>
+  );
 }

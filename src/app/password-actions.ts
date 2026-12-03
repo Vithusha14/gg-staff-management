@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getCurrentProfile } from "@/lib/auth/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAppBaseUrl } from "@/lib/supabase/env";
 import type { PasswordActionState } from "@/lib/auth/types";
@@ -15,6 +17,19 @@ const passwordSchema = z
     password: z
       .string()
       .min(8, "Use a password with at least 8 characters.")
+      .max(72, "Use a password with no more than 72 characters."),
+    confirmPassword: z.string(),
+  })
+  .refine((values) => values.password === values.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+const firstLoginPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(12, "Use a password with at least 12 characters.")
       .max(72, "Use a password with no more than 72 characters."),
     confirmPassword: z.string(),
   })
@@ -135,4 +150,86 @@ export async function updatePasswordAction(
   }
 
   redirect("/login?reason=password-updated");
+}
+
+export async function updateTemporaryPasswordAction(
+  _previousState: PasswordActionState,
+  formData: FormData,
+): Promise<PasswordActionState> {
+  const parsed = firstLoginPasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+  if (!parsed.success) {
+    return {
+      status: "error",
+      fieldErrors: {
+        password: parsed.error.issues.find((issue) => issue.path[0] === "password")?.message,
+        confirmPassword: parsed.error.issues.find((issue) => issue.path[0] === "confirmPassword")?.message,
+      },
+    };
+  }
+
+  const profileResult = await getCurrentProfile();
+  if (profileResult.status === "unauthenticated") redirect("/login");
+  if (profileResult.status === "unavailable") redirect("/login?reason=account");
+  if (profileResult.status === "error") redirect("/login?reason=verification");
+  if (!profileResult.profile.mustChangePassword) {
+    redirect("/login");
+  }
+
+  const adminClient = createAdminClient();
+  if (!adminClient) {
+    console.error("First-login password change is unavailable: server-only service key is missing.");
+    return {
+      status: "error",
+      message: "Password change is temporarily unavailable. Contact an administrator.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) {
+    if (userError) console.error("First-login user verification failed.", userError.code ?? "unknown");
+    return {
+      status: "error",
+      message: "Your session could not be verified. Sign in again to continue.",
+    };
+  }
+
+  const { error: passwordError } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  });
+  if (passwordError) {
+    console.error("First-login password update failed.", passwordError.code ?? "unknown");
+    return {
+      status: "error",
+      message: "The password could not be updated. Check the requirements and try again.",
+    };
+  }
+
+  const { error: metadataError } = await adminClient.auth.admin.updateUserById(user.id, {
+    app_metadata: {
+      ...user.app_metadata,
+      require_password_change: false,
+    },
+  });
+  if (metadataError) {
+    console.error("First-login requirement update failed.", metadataError.code ?? "unknown");
+    return {
+      status: "error",
+      message: "Your password was changed, but the first-login requirement could not be cleared. Contact an administrator before continuing.",
+    };
+  }
+
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+  if (signOutError) {
+    console.error("First-login sign-out failed.", signOutError.code ?? "unknown");
+    return {
+      status: "success",
+      message: "Your password was changed. Sign out, then sign in again with your new password.",
+    };
+  }
+
+  redirect("/login?reason=first-password-updated");
 }

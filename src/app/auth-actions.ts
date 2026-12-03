@@ -68,6 +68,9 @@ export async function loginAction(
   const profileResult = await getCurrentProfile();
 
   if (profileResult.status === "authenticated") {
+    if (profileResult.profile.mustChangePassword) {
+      redirect("/change-password");
+    }
     redirect(getDashboardPath(profileResult.profile.role));
   }
 

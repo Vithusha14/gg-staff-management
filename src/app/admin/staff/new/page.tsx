@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { StaffInviteForm } from "@/components/staff/staff-invite-form";
+import { EmployeeAccountForm } from "@/components/staff/employee-account-form";
 import { requireRole } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
-  title: "Invite Staff | Global Guidance",
+  title: "Create Staff Account | Global Guidance",
 };
 
 export default async function AdminInviteStaffPage() {
   await requireRole("admin");
-  return <StaffInviteForm backHref="/admin/staff" />;
+  return <EmployeeAccountForm backHref="/admin/staff" />;
 }

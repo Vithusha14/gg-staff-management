@@ -93,6 +93,7 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
     fullName,
     role: profile.role,
     employmentStatus: profile.employment_status,
+    mustChangePassword: user.app_metadata.require_password_change === true,
   };
 
   return { status: "authenticated", profile: authenticatedProfile };
@@ -111,6 +112,10 @@ export async function requireRole(role: AppRole): Promise<AuthenticatedProfile> 
 
   if (result.status === "unavailable") {
     redirect("/login?reason=account");
+  }
+
+  if (result.profile.mustChangePassword) {
+    redirect("/change-password");
   }
 
   if (result.profile.role !== role) {
@@ -135,6 +140,10 @@ export async function requireAnyRole(
 
   if (result.status === "unavailable") {
     redirect("/login?reason=account");
+  }
+
+  if (result.profile.mustChangePassword) {
+    redirect("/change-password");
   }
 
   if (!roles.includes(result.profile.role)) {

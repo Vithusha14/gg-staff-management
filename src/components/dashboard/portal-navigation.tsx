@@ -66,9 +66,10 @@ const adminGroups: NavigationGroup[] = [
   {
     label: "Leads",
     items: [
-      { label: "Lead Centre", href: "/admin/leads", icon: ClipboardList },
+      { label: "Lead Centre", href: "/admin/leads/centre", icon: ClipboardList },
       { label: "Lead Distribution", href: "/admin/leads/distribution", icon: UsersRound },
       { label: "Red Flags", href: "/admin/leads/red-flags", icon: CircleAlert },
+      { label: "Unassigned Leads", href: "/admin/leads/unassigned", icon: CircleAlert },
       { label: "Pipeline", href: "/admin/leads/pipeline", icon: GitBranch },
       { label: "Follow-Ups", href: "/admin/leads/follow-ups", icon: CalendarClock },
       { label: "Uni Follow-Ups", href: "/admin/leads/university-follow-ups", icon: BookOpenCheck },
@@ -114,6 +115,7 @@ const hrGroups: NavigationGroup[] = [
       { label: "HR Reports", href: "/hr/reports", icon: ChartNoAxesCombined },
       { label: "Notifications", href: "/hr/notifications", icon: Bell },
       { label: "My Profile", href: "/hr/profile", icon: ContactRound },
+      { label: "Settings", href: "/hr/settings", icon: Settings },
     ],
   },
 ];
@@ -133,6 +135,7 @@ const staffGroups: NavigationGroup[] = [
       { label: "My Work Reports", href: "/staff/work-reports", icon: FileClock },
       { label: "Notifications", href: "/staff/notifications", icon: Bell },
       { label: "My Profile", href: "/staff/profile", icon: ContactRound },
+      { label: "Settings", href: "/staff/settings", icon: Settings },
     ],
   },
 ];

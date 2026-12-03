@@ -21,6 +21,8 @@ function getReasonMessage(reason?: string): string | undefined {
       return "You have been signed out.";
     case "password-updated":
       return "Your password was updated. Sign in with your new password.";
+    case "first-password-updated":
+      return "Your temporary password was changed. Sign in with your new password.";
     case "verification":
       return "We couldn't verify your portal access. Please try again shortly.";
     case "account":
@@ -37,6 +39,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   ]);
 
   if (result.status === "authenticated") {
+    if (result.profile.mustChangePassword) {
+      redirect("/change-password");
+    }
     redirect(getDashboardPath(result.profile.role));
   }
 

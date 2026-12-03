@@ -1,6 +1,8 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { CheckInControl, CheckOutControl } from "@/components/attendance/attendance-controls";
+import { ColomboClock } from "@/components/attendance/colombo-clock";
+import { DailyPlanSummary } from "@/components/attendance/daily-plan-summary";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/auth/types";
 
@@ -92,8 +94,10 @@ export async function AttendanceCenter({
         }
       />
       {role === "staff" ? (
+        <>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h3 className="font-bold text-slate-900">Today</h3>
+          <div className="mt-2"><ColomboClock /></div>
           <p className="mt-1 text-sm text-slate-500">
             {todaysRecord
               ? `Checked in at ${formatTime(todaysRecord.check_in_at)}`
@@ -110,7 +114,12 @@ export async function AttendanceCenter({
               <CheckOutControl id={todaysRecord.id} />
             )}
           </div>
+          <p className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
+            Location, GPS, work mode, and working-hour rules are not configured in the current database. This check-in does not collect location data or infer late status.
+          </p>
         </section>
+        <DailyPlanSummary userId={userId} />
+        </>
       ) : null}
       {loadError ? (
         <p

@@ -17,6 +17,7 @@ export type AuthenticatedProfile = {
   fullName: string;
   role: AppRole;
   employmentStatus: EmploymentStatus;
+  mustChangePassword: boolean;
 };
 
 export type CurrentProfileResult =

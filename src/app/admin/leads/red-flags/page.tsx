@@ -1,23 +1,15 @@
 import type { Metadata } from "next";
-import { LeadDirectory } from "@/components/leads/lead-directory";
+import { LeadRiskCenter } from "@/components/leads/lead-risk-center";
 import { requireRole } from "@/lib/auth/server";
 
 export const metadata: Metadata = { title: "Unassigned Leads | Global Guidance" };
 
-export default async function UnassignedLeadsPage({
+export default async function AdminLeadRiskPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const profile = await requireRole("admin");
-  return (
-    <LeadDirectory
-      basePath="/admin/leads/red-flags"
-      role={profile.role}
-      userId={profile.id}
-      searchParams={await searchParams}
-      unassignedOnly
-      detailBasePath="/admin/leads"
-    />
-  );
+  void profile;
+  return <LeadRiskCenter searchParams={await searchParams} />;
 }

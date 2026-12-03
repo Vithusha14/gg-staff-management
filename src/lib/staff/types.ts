@@ -27,6 +27,7 @@ export type StaffProfile = z.infer<typeof staffProfileSchema>;
 export type StaffFormState = {
   status?: "success" | "error";
   message?: string;
+  temporaryPassword?: string;
   fieldErrors?: Partial<
     Record<
       | "first_name"

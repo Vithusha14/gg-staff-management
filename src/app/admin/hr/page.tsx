@@ -31,6 +31,7 @@ export default async function AdminHrOverviewPage() {
         </div>
       )}
       <div className="flex flex-wrap gap-3">
+        <Link href="/admin/hr/new" className="rounded-xl bg-sky-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-900">Invite HR Manager</Link>
         <Link href="/admin/hr/staff" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Staff monitoring</Link>
         <Link href="/admin/hr/leads" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Lead monitoring</Link>
         <Link href="/admin/hr/activity" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Activity log</Link>

@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { CounsellingDirectory } from "@/components/counselling/counselling-directory";
 import { requireRole } from "@/lib/auth/server";
 
 export const metadata: Metadata = { title: "Counselling | Global Guidance" };
 
-export default async function AdminCounsellingPage() {
+export default async function AdminCounsellingPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireRole("admin");
-  return (
-    <PlaceholderPage
-      title="Counselling management"
-      description="The database has counselling records, but a complete booking, assignment, and review workflow is not part of this implementation. No sample or fabricated records are shown."
-    />
-  );
+  const params = await searchParams;
+  const search = (Array.isArray(params.search) ? params.search[0] : params.search ?? "").slice(0, 100);
+  return <CounsellingDirectory search={search} />;
 }

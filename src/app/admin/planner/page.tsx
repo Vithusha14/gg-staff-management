@@ -1,7 +1,13 @@
-import { TaskCenter } from "@/components/tasks/task-center";
+import { PlannerCalendar } from "@/components/planner/planner-calendar";
 import { requireRole } from "@/lib/auth/server";
 
-export default async function AdminPlannerPage() {
-  const profile = await requireRole("admin");
-  return <TaskCenter role={profile.role} userId={profile.id} planner />;
+export default async function AdminPlannerPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await requireRole("admin");
+  const params = await searchParams;
+  const month = Array.isArray(params.month) ? params.month[0] ?? "" : params.month ?? "";
+  return <PlannerCalendar requestedMonth={month} />;
 }
