@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { CalendarClock, ListTodo } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +33,7 @@ function dayBounds(date: string) {
 }
 
 export async function DailyPlanSummary({ userId }: { userId: string }) {
+  await connection();
   const supabase = await createClient();
   const bounds = dayBounds(colomboDate());
   const [tasksResult, ready] = await Promise.all([

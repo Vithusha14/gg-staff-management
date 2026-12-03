@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { CalendarClock, ChevronLeft, ChevronRight } from "lucide-react";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -61,6 +62,7 @@ function colomboDay(value: string) {
 }
 
 export async function PlannerCalendar({ requestedMonth }: { requestedMonth: string }) {
+  await connection();
   const month = validMonth(requestedMonth) ? requestedMonth : currentMonth();
   const supabase = await createClient();
   const next = nextMonth(month);

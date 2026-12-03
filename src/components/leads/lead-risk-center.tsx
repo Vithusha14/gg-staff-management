@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { AlertTriangle, CircleHelp } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -14,6 +15,7 @@ function first(value: string | string[] | undefined) {
 }
 
 export async function LeadRiskCenter({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
   const search = first(searchParams.search).trim().slice(0, 100);
   const category = first(searchParams.category);
   if (!(await isLeadWorkflowReady())) {

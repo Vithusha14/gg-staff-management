@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import type { AppRole } from "@/lib/auth/types";
@@ -31,6 +32,7 @@ export async function ReportsCenter({
   role: Extract<AppRole, "admin" | "hr_manager">;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await connection();
   const resolvedParams = await searchParams;
   const urlParams = new URLSearchParams();
   for (const [key, raw] of Object.entries(resolvedParams)) {

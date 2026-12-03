@@ -1,5 +1,6 @@
 import "server-only";
 
+import { connection } from "next/server";
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -20,6 +21,7 @@ const profileSchema = z.object({
 });
 
 export async function getCurrentProfile(): Promise<CurrentProfileResult> {
+  await connection();
   const supabase = await createClient();
   const {
     data: { session },

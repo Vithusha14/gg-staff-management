@@ -310,22 +310,22 @@ GRANT SELECT, INSERT, UPDATE ON public.lead_distribution_settings,
   public.lead_distribution_eligible_staff TO authenticated;
 GRANT DELETE ON public.lead_distribution_eligible_staff TO authenticated;
 GRANT SELECT ON public.lead_assignment_history TO authenticated;
-CREATE POLICY lead_distribution_settings_admin_hr
+CREATE POLICY lead_distribution_settings_admin
   ON public.lead_distribution_settings FOR ALL TO authenticated
-  USING (public.has_app_role(ARRAY['admin', 'hr_manager']::text[]))
-  WITH CHECK (public.has_app_role(ARRAY['admin', 'hr_manager']::text[]));
-CREATE POLICY lead_distribution_eligible_select_admin_hr
+  USING (public.has_app_role(ARRAY['admin']::text[]))
+  WITH CHECK (public.has_app_role(ARRAY['admin']::text[]));
+CREATE POLICY lead_distribution_eligible_select_admin
   ON public.lead_distribution_eligible_staff FOR SELECT TO authenticated
-  USING (public.has_app_role(ARRAY['admin', 'hr_manager']::text[]));
-CREATE POLICY lead_distribution_eligible_insert_admin_hr
+  USING (public.has_app_role(ARRAY['admin']::text[]));
+CREATE POLICY lead_distribution_eligible_insert_admin
   ON public.lead_distribution_eligible_staff FOR INSERT TO authenticated
   WITH CHECK (
-    public.has_app_role(ARRAY['admin', 'hr_manager']::text[])
+    public.has_app_role(ARRAY['admin']::text[])
     AND enabled_by = (SELECT auth.uid())
   );
-CREATE POLICY lead_distribution_eligible_delete_admin_hr
+CREATE POLICY lead_distribution_eligible_delete_admin
   ON public.lead_distribution_eligible_staff FOR DELETE TO authenticated
-  USING (public.has_app_role(ARRAY['admin', 'hr_manager']::text[]));
+  USING (public.has_app_role(ARRAY['admin']::text[]));
 CREATE POLICY lead_assignment_history_admin_hr
   ON public.lead_assignment_history FOR SELECT TO authenticated
   USING (public.has_app_role(ARRAY['admin', 'hr_manager']::text[]));

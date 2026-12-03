@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { CheckInControl, CheckOutControl } from "@/components/attendance/attendance-controls";
@@ -46,6 +47,7 @@ export async function AttendanceCenter({
   role: AppRole;
   userId: string;
 }) {
+  await connection();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("attendance")
