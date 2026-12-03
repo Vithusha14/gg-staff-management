@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { ProfileSummary } from "@/components/profile/profile-summary";
+import { requireRole } from "@/lib/auth/server";
 
-export default function HrProfilePage() {
-  return (
-    <PlaceholderPage
-      title="HR Profile"
-      description="HR profile management is reserved for a later implementation phase."
-    />
-  );
+export default async function HrProfilePage() {
+  const profile = await requireRole("hr_manager");
+  return <ProfileSummary role="hr_manager" userId={profile.id} />;
 }

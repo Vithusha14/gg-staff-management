@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { LeaveCenter } from "@/components/leave/leave-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function AdminLeavePage() {
-  return (
-    <PlaceholderPage
-      title="Leave Management"
-      description="Leave request review and balances are not part of this implementation."
-    />
-  );
+export default async function AdminLeavePage() {
+  const profile = await requireRole("admin");
+  return <LeaveCenter role={profile.role} userId={profile.id} />;
 }

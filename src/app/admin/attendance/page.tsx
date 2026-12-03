@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { AttendanceCenter } from "@/components/attendance/attendance-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function AdminAttendancePage() {
-  return (
-    <PlaceholderPage
-      title="Attendance"
-      description="Attendance records and review actions are reserved for a later implementation phase."
-    />
-  );
+export default async function AdminAttendancePage() {
+  const profile = await requireRole("admin");
+  return <AttendanceCenter role={profile.role} userId={profile.id} />;
 }

@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { PettyCashCenter } from "@/components/petty-cash/petty-cash-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffPettyCashPage() {
-  return (
-    <PlaceholderPage
-      title="My Petty Cash"
-      description="Petty cash requests and reimbursements are not implemented in this scope."
-    />
-  );
+export default async function StaffPettyCashPage() {
+  await requireRole("staff");
+  return <PettyCashCenter role="staff" />;
 }

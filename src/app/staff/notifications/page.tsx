@@ -1,10 +1,24 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import type { Metadata } from "next";
+import { NotificationCenter } from "@/components/notifications/notification-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffNotificationsPage() {
+export const metadata: Metadata = {
+  title: "Notifications | Global Guidance",
+};
+
+export default async function StaffNotificationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const profile = await requireRole("staff");
+  const params = await searchParams;
+  const parsed = Number.parseInt(params.page ?? "", 10);
   return (
-    <PlaceholderPage
-      title="Notifications"
-      description="In-app notification delivery and read states are not implemented yet."
+    <NotificationCenter
+      userId={profile.id}
+      basePath="/staff/notifications"
+      page={Number.isFinite(parsed) ? Math.max(1, parsed) : 1}
     />
   );
 }

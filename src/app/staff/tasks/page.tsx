@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { TaskCenter } from "@/components/tasks/task-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffTasksPage() {
-  return (
-    <PlaceholderPage
-      title="My Tasks"
-      description="Personal task assignment and completion are reserved for a later implementation phase."
-    />
-  );
+export default async function StaffTasksPage() {
+  const profile = await requireRole("staff");
+  return <TaskCenter role={profile.role} userId={profile.id} />;
 }

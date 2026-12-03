@@ -127,6 +127,7 @@ const staffGroups: NavigationGroup[] = [
       { label: "My Follow-Ups", href: "/staff/follow-ups", icon: CalendarClock },
       { label: "My Tasks", href: "/staff/tasks", icon: ListTodo },
       { label: "My Reminders", href: "/staff/reminders", icon: Bell },
+      { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Leave", href: "/staff/leave", icon: CalendarDays },
       { label: "My Petty Cash", href: "/staff/petty-cash", icon: Wallet },
       { label: "My Work Reports", href: "/staff/work-reports", icon: FileClock },

@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { ScheduledFollowups } from "@/components/leads/scheduled-followups";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffRemindersPage() {
-  return (
-    <PlaceholderPage
-      title="My Reminders"
-      description="Personal reminders are not yet connected to a scheduling workflow."
-    />
-  );
+export default async function StaffRemindersPage() {
+  const profile = await requireRole("staff");
+  return <ScheduledFollowups userId={profile.id} />;
 }

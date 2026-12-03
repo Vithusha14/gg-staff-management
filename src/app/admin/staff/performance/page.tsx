@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { EmployeeFollowupsCenter } from "@/components/performance/employee-followups-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffPerformancePage() {
-  return (
-    <PlaceholderPage
-      title="Staff Performance"
-      description="Performance indicators will be added only after the underlying business measures are defined."
-    />
-  );
+export default async function StaffPerformancePage() {
+  await requireRole("admin");
+  return <EmployeeFollowupsCenter role="admin" />;
 }

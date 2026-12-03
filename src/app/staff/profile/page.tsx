@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { ProfileSummary } from "@/components/profile/profile-summary";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffProfilePage() {
-  return (
-    <PlaceholderPage
-      title="My Profile"
-      description="Profile viewing and self-service updates are reserved for a later phase."
-    />
-  );
+export default async function StaffProfilePage() {
+  const profile = await requireRole("staff");
+  return <ProfileSummary role="staff" userId={profile.id} />;
 }

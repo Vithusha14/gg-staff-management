@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { ReportsCenter } from "@/components/reports/reports-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function AdminReportsPage() {
-  return (
-    <PlaceholderPage
-      title="Reports & Analytics"
-      description="Custom reports and analytics are not implemented in this scope."
-    />
-  );
+export default async function AdminReportsPage() {
+  await requireRole("admin");
+  return <ReportsCenter role="admin" />;
 }

@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { TaskCenter } from "@/components/tasks/task-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function AdminPlannerPage() {
-  return (
-    <PlaceholderPage
-      title="Planner"
-      description="The organization planner is a navigation placeholder until its scheduling workflow is defined."
-    />
-  );
+export default async function AdminPlannerPage() {
+  const profile = await requireRole("admin");
+  return <TaskCenter role={profile.role} userId={profile.id} planner />;
 }

@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { TaskCenter } from "@/components/tasks/task-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function AdminTasksPage() {
-  return (
-    <PlaceholderPage
-      title="Tasks"
-      description="Task assignment and monitoring will be connected after the task workflow is implemented."
-    />
-  );
+export default async function AdminTasksPage() {
+  const profile = await requireRole("admin");
+  return <TaskCenter role={profile.role} userId={profile.id} />;
 }

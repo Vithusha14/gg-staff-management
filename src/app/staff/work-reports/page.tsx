@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { WorkReportCenter } from "@/components/work-reports/work-report-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffWorkReportsPage() {
-  return (
-    <PlaceholderPage
-      title="My Work Reports"
-      description="Daily work report submission and review are reserved for a later phase."
-    />
-  );
+export default async function StaffWorkReportsPage() {
+  const profile = await requireRole("staff");
+  return <WorkReportCenter role="staff" userId={profile.id} />;
 }

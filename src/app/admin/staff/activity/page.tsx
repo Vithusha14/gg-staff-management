@@ -1,10 +1,7 @@
-import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
+import { StaffActivityCenter } from "@/components/activity/staff-activity-center";
+import { requireRole } from "@/lib/auth/server";
 
-export default function StaffActivityPage() {
-  return (
-    <PlaceholderPage
-      title="Staff Activity"
-      description="Staff activity reporting is not yet connected to an implemented activity workflow."
-    />
-  );
+export default async function StaffActivityPage() {
+  await requireRole("admin");
+  return <StaffActivityCenter />;
 }
