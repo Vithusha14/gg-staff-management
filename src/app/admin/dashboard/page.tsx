@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { requireRole } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
   title: "Admin Dashboard | Global Guidance",
 };
 
-export default function AdminDashboardPage() {
+export default async function AdminDashboardPage() {
+  await requireRole("admin");
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sky-700">

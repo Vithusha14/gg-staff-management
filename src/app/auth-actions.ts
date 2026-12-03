@@ -41,7 +41,28 @@ export async function loginAction(
 
   if (error) {
     console.error("Supabase sign-in failed.", error.code ?? "unknown");
-    return { message: "Email or password is incorrect. Please try again." };
+    if (error.code === "email_not_confirmed") {
+      return {
+        message: "Confirm your email address before signing in. Contact your administrator if you need help.",
+      };
+    }
+
+    if (error.code === "user_banned") {
+      return {
+        message: "This account is currently disabled. Contact your administrator.",
+      };
+    }
+
+    if (
+      error.code === "invalid_credentials" ||
+      error.code === "invalid_login_credentials"
+    ) {
+      return { message: "Email or password is incorrect. Please try again." };
+    }
+
+    return {
+      message: "Sign-in could not be completed. Please try again shortly.",
+    };
   }
 
   const profileResult = await getCurrentProfile();

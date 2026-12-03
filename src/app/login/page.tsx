@@ -19,6 +19,8 @@ function getReasonMessage(reason?: string): string | undefined {
   switch (reason) {
     case "signed-out":
       return "You have been signed out.";
+    case "password-updated":
+      return "Your password was updated. Sign in with your new password.";
     case "verification":
       return "We couldn't verify your portal access. Please try again shortly.";
     case "account":

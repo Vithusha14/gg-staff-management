@@ -33,6 +33,16 @@ export type LoginActionState = {
   };
 };
 
+export type PasswordActionState = {
+  message?: string;
+  status?: "success" | "error";
+  fieldErrors?: {
+    email?: string;
+    password?: string;
+    confirmPassword?: string;
+  };
+};
+
 export type LogoutActionState = {
   message?: string;
 };

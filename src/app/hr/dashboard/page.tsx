@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { requireRole } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
   title: "HR Dashboard | Global Guidance",
 };
 
-export default function HrDashboardPage() {
+export default async function HrDashboardPage() {
+  await requireRole("hr_manager");
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sky-700">
