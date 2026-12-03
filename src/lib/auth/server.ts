@@ -119,3 +119,27 @@ export async function requireRole(role: AppRole): Promise<AuthenticatedProfile> 
 
   return result.profile;
 }
+
+export async function requireAnyRole(
+  roles: readonly AppRole[],
+): Promise<AuthenticatedProfile> {
+  const result = await getCurrentProfile();
+
+  if (result.status === "unauthenticated") {
+    redirect("/login");
+  }
+
+  if (result.status === "error") {
+    redirect("/login?reason=verification");
+  }
+
+  if (result.status === "unavailable") {
+    redirect("/login?reason=account");
+  }
+
+  if (!roles.includes(result.profile.role)) {
+    redirect(getDashboardPath(result.profile.role));
+  }
+
+  return result.profile;
+}
