@@ -1,0 +1,7 @@
+import { ScheduledFollowups } from "@/components/leads/scheduled-followups";
+import { requireRole } from "@/lib/auth/server";
+
+export default async function StaffRemindersPage() {
+  const profile = await requireRole("staff");
+  return <ScheduledFollowups userId={profile.id} />;
+}

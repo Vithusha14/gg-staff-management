@@ -1,0 +1,158 @@
+import "server-only";
+
+import { connection } from "next/server";
+import { z } from "zod";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import {
+  APP_ROLES,
+  EMPLOYMENT_STATUSES,
+  getDashboardPath,
+  type AppRole,
+  type AuthenticatedProfile,
+  type CurrentProfileResult,
+} from "./types";
+
+const profileSchema = z.object({
+  role: z.enum(APP_ROLES),
+  employment_status: z.enum(EMPLOYMENT_STATUSES),
+  first_name: z.string().nullable(),
+  last_name: z.string().nullable(),
+  job_title: z.string().nullable(),
+});
+
+export async function getCurrentProfile(): Promise<CurrentProfileResult> {
+  await connection();
+  const supabase = await createClient();
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
+
+  if (sessionError) {
+    console.error("Supabase session lookup failed.", sessionError.code ?? "unknown");
+    return { status: "error", reason: "auth" };
+  }
+
+  if (!session) {
+    return { status: "unauthenticated" };
+  }
+
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError) {
+    console.error("Supabase user verification failed.", userError.code ?? "unknown");
+    return { status: "error", reason: "auth" };
+  }
+
+  if (!user) {
+    return { status: "unauthenticated" };
+  }
+
+  const { data, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, employment_status, first_name, last_name, job_title")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error("Supabase profile lookup failed.", profileError.code ?? "unknown");
+    return { status: "error", reason: "profile" };
+  }
+
+  if (!data) {
+    return { status: "unavailable", reason: "missing" };
+  }
+
+  const parsedProfile = profileSchema.safeParse(data);
+
+  if (!parsedProfile.success) {
+    console.error("Supabase profile contains an unsupported role or status.");
+    return { status: "unavailable", reason: "invalid" };
+  }
+
+  const profile = parsedProfile.data;
+
+  if (
+    profile.employment_status !== "active" &&
+    profile.employment_status !== "on_leave"
+  ) {
+    return { status: "unavailable", reason: "ineligible" };
+  }
+
+  const fullName =
+    [profile.first_name, profile.last_name]
+      .filter((name): name is string => Boolean(name?.trim()))
+      .join(" ") ||
+    user.email ||
+    "Team member";
+
+  const authenticatedProfile: AuthenticatedProfile = {
+    id: user.id,
+    email: user.email ?? null,
+    fullName,
+    jobTitle: profile.job_title,
+    role: profile.role,
+    employmentStatus: profile.employment_status,
+    mustChangePassword: user.app_metadata.require_password_change === true,
+  };
+
+  return { status: "authenticated", profile: authenticatedProfile };
+}
+
+export async function requireRole(role: AppRole): Promise<AuthenticatedProfile> {
+  const result = await getCurrentProfile();
+
+  if (result.status === "unauthenticated") {
+    redirect("/login");
+  }
+
+  if (result.status === "error") {
+    redirect("/login?reason=verification");
+  }
+
+  if (result.status === "unavailable") {
+    redirect("/login?reason=account");
+  }
+
+  if (result.profile.mustChangePassword) {
+    redirect("/change-password");
+  }
+
+  if (result.profile.role !== role) {
+    redirect(getDashboardPath(result.profile.role));
+  }
+
+  return result.profile;
+}
+
+export async function requireAnyRole(
+  roles: readonly AppRole[],
+): Promise<AuthenticatedProfile> {
+  const result = await getCurrentProfile();
+
+  if (result.status === "unauthenticated") {
+    redirect("/login");
+  }
+
+  if (result.status === "error") {
+    redirect("/login?reason=verification");
+  }
+
+  if (result.status === "unavailable") {
+    redirect("/login?reason=account");
+  }
+
+  if (result.profile.mustChangePassword) {
+    redirect("/change-password");
+  }
+
+  if (!roles.includes(result.profile.role)) {
+    redirect(getDashboardPath(result.profile.role));
+  }
+
+  return result.profile;
+}
