@@ -5,13 +5,20 @@ import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { loginAction } from "@/app/auth-actions";
 import { AuthPageShell } from "@/components/auth/auth-page-shell";
-import type { LoginActionState } from "@/lib/auth/types";
+import type { AppRole, LoginActionState } from "@/lib/auth/types";
 
 type LoginFormProps = {
   initialMessage?: string;
 };
 
 const initialState: LoginActionState = {};
+
+const roleLabels: Record<AppRole, string> = {
+  staff: "Staff",
+  hr_manager: "HR Manager",
+  admin: "Admin",
+};
+const loginRoles: AppRole[] = ["staff", "hr_manager", "admin"];
 
 export function LoginForm({ initialMessage }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
@@ -24,6 +31,34 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
       footer="Access is limited to authorized Global Guidance team members."
     >
       <form action={formAction} className="space-y-5" noValidate>
+        <fieldset aria-describedby={state.fieldErrors?.role ? "role-error" : undefined}>
+          <legend className="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-slate-600">
+            Sign in as
+          </legend>
+          <div className="grid grid-cols-3 gap-2">
+            {loginRoles.map((role) => (
+              <label key={role} className="relative cursor-pointer">
+                <input
+                  type="radio"
+                  name="role"
+                  value={role}
+                  defaultChecked={role === "staff"}
+                  aria-invalid={Boolean(state.fieldErrors?.role)}
+                  className="peer sr-only"
+                />
+                <span className="flex min-h-10 items-center justify-center rounded-lg border border-slate-200 px-2 text-center text-xs font-semibold text-slate-600 transition peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:text-indigo-800 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600">
+                  {roleLabels[role]}
+                </span>
+              </label>
+            ))}
+          </div>
+          {state.fieldErrors?.role ? (
+            <p id="role-error" className="mt-2 text-sm text-red-600">
+              {state.fieldErrors.role}
+            </p>
+          ) : null}
+        </fieldset>
+
         <div>
           <label
             htmlFor="email"
@@ -109,6 +144,15 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
             </p>
           ) : null}
         </div>
+
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          <input
+            type="checkbox"
+            name="remember_me"
+            className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          Remember me
+        </label>
 
         {initialMessage || state.message ? (
           <p

@@ -18,6 +18,7 @@ const profileSchema = z.object({
   employment_status: z.enum(EMPLOYMENT_STATUSES),
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
+  job_title: z.string().nullable(),
 });
 
 export async function getCurrentProfile(): Promise<CurrentProfileResult> {
@@ -53,7 +54,7 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
 
   const { data, error: profileError } = await supabase
     .from("profiles")
-    .select("role, employment_status, first_name, last_name")
+    .select("role, employment_status, first_name, last_name, job_title")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -93,6 +94,7 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
     id: user.id,
     email: user.email ?? null,
     fullName,
+    jobTitle: profile.job_title,
     role: profile.role,
     employmentStatus: profile.employment_status,
     mustChangePassword: user.app_metadata.require_password_change === true,

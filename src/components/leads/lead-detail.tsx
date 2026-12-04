@@ -9,6 +9,7 @@ import {
   getAssigneeName,
   getLeadStatusLabel,
   type Lead,
+  type LeadActivity,
   type LeadFollowup,
 } from "@/lib/leads/types";
 import type { AppRole } from "@/lib/auth/types";
@@ -17,12 +18,16 @@ export function LeadDetail({
   lead,
   followups,
   followupsFailed,
+  activities,
+  activityFailed,
   role,
   basePath,
 }: {
   lead: Lead;
   followups: LeadFollowup[];
   followupsFailed: boolean;
+  activities: LeadActivity[];
+  activityFailed: boolean;
   role: AppRole;
   basePath: string;
 }) {
@@ -40,7 +45,7 @@ export function LeadDetail({
         title={lead.student_name}
         description="Review contact details, assignment, internal notes, and follow-up history."
         action={
-          role === "admin" || role === "hr_manager" ? (
+          role === "admin" ? (
             <Link
               href={`${basePath}/${lead.id}/edit`}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50"
@@ -135,6 +140,47 @@ export function LeadDetail({
               </ol>
             )}
           </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-base font-bold text-slate-900">Activity timeline</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Events are read from the database audit log; unavailable before-and-after values are not inferred.
+            </p>
+            {activityFailed ? (
+              <p role="alert" className="mt-4 text-sm text-red-700">
+                Lead activity could not be loaded.
+              </p>
+            ) : activities.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-600">No recorded activity is available.</p>
+            ) : (
+              <ol className="mt-5 space-y-4">
+                {activities.map((activity) => {
+                  const entity = activity.entity_type === "leads" ? "Lead" : "Follow-up";
+                  const title = activity.action === "insert"
+                    ? activity.entity_type === "leads" ? "Lead created" : "Follow-up recorded"
+                    : activity.action === "update"
+                      ? `${entity} updated`
+                      : `${entity} deleted`;
+                  return (
+                    <li key={activity.id} className="border-l-2 border-slate-200 pl-4">
+                      <p className="text-sm font-semibold text-slate-900">{title}</p>
+                      {activity.metadata.changed_fields?.length ? (
+                        <p className="mt-1 text-xs text-slate-600">
+                          Changed fields: {activity.metadata.changed_fields.join(", ")}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-xs text-slate-500">
+                        {activity.actor_name || "Unknown actor"} ·{" "}
+                        {new Date(activity.created_at).toLocaleString("en-LK", {
+                          timeZone: "Asia/Colombo",
+                        })}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
         </div>
 
         <aside className="space-y-5">
@@ -145,7 +191,7 @@ export function LeadDetail({
             </section>
           ) : null}
           {role === "admin" || role === "staff" ? (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <section id="followup-form" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="mb-4 text-base font-bold text-slate-900">Log a follow-up</h2>
               <LeadFollowupForm leadId={lead.id} />
             </section>

@@ -23,6 +23,18 @@ import {
 const optionalText = (max: number) =>
   z.string().trim().max(max).transform((value) => value || null);
 
+const optionalPhone = z
+  .string()
+  .trim()
+  .max(40)
+  .refine(
+    (value) =>
+      !value ||
+      (/^[+()\d\s.-]+$/.test(value) && value.replace(/\D/g, "").length >= 7),
+    "Enter a valid phone number.",
+  )
+  .transform((value) => value || null);
+
 function validDateParts(year: number, month: number, day: number) {
   const date = new Date(Date.UTC(year, month - 1, day));
   return (
@@ -465,7 +477,7 @@ export async function updateLeadAssignmentAction(
   _previousState: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
-  await requireAnyRole(["admin", "hr_manager"]);
+  await requireRole("admin");
   if (!(await isLeadWorkflowReady())) {
     return { status: "error", message: "Lead workflows are unavailable until the database migration is applied." };
   }
@@ -487,11 +499,11 @@ export async function updateLeadAssignmentAction(
       .select("id")
       .eq("id", parsed.data.assigned_to)
       .eq("role", "staff")
-      .in("employment_status", ["active", "on_leave"])
+      .eq("employment_status", "active")
       .maybeSingle();
     if (error || !assignee) {
       console.error("Lead assignment validation failed.", error?.code ?? "ineligible");
-      return { status: "error", message: "Only active or on-leave Staff can be assigned." };
+      return { status: "error", message: "Only active Staff can be assigned." };
     }
   }
   const { data, error } = await supabase
@@ -509,17 +521,52 @@ export async function updateLeadAssignmentAction(
   revalidatePath("/admin/leads/distribution");
   revalidatePath("/admin/leads/unassigned");
   revalidatePath("/admin/leads/red-flags");
-  revalidatePath("/hr/leads");
   revalidatePath("/admin/dashboard");
-  revalidatePath("/hr/dashboard");
   return { status: "success", message: "Lead assignment saved." };
+}
+
+export async function updateLeadStatusAction(
+  _previousState: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
+  await requireRole("admin");
+  if (!(await isLeadWorkflowReady())) {
+    return { status: "error", message: "Lead workflows are unavailable until the database migration is applied." };
+  }
+  const parsed = z.object({
+    id: z.string().uuid(),
+    status: z.enum(LEAD_STATUSES),
+  }).safeParse({
+    id: formData.get("id"),
+    status: formData.get("status"),
+  });
+  if (!parsed.success) {
+    return { status: "error", message: "Choose a valid lead status." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leads")
+    .update({ status: parsed.data.status })
+    .eq("id", parsed.data.id)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) {
+    console.error("Lead status update failed.", error?.code ?? "not_updated");
+    return { status: "error", message: "Lead status could not be updated." };
+  }
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/centre");
+  revalidatePath("/admin/leads/red-flags");
+  revalidatePath("/admin/dashboard");
+  return { status: "success", message: "Lead status updated." };
 }
 
 export async function importLeadsAction(
   _previousState: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
-  const actor = await requireAnyRole(["admin", "hr_manager"]);
+  const actor = await requireRole("admin");
   if (!(await isLeadWorkflowReady())) {
     return { status: "error", message: "Lead workflows are unavailable until the database migration is applied." };
   }
@@ -528,8 +575,8 @@ export async function importLeadsAction(
     return { status: "error", message: "Choose a CSV file no larger than 5 MB." };
   }
   const parsedRows = parseCsv((await value.text()).replace(/^\uFEFF/, ""));
-  if (!parsedRows || parsedRows.length < 2) {
-    return { status: "error", message: "The CSV is empty or has invalid quoting." };
+  if (!parsedRows || parsedRows.length < 2 || parsedRows.length > 1001) {
+    return { status: "error", message: "CSV must have valid quoting and contain 1 to 1,000 data rows." };
   }
   const headers = parsedRows[0].map((header) => header.trim().toLowerCase());
   const allowedHeaders = ["student_name", "student_email", "student_phone", "course_interest", "source", "status", "notes"];
@@ -546,6 +593,8 @@ export async function importLeadsAction(
 
   const column = (name: string) => headers.indexOf(name);
   const emailSet = new Set<string>();
+  const phoneSet = new Set<string>();
+  const rowNumbers: number[] = [];
   const leads: {
     student_name: string;
     student_email: string | null;
@@ -574,7 +623,10 @@ export async function importLeadsAction(
     const result = z.object({
       student_name: z.string().min(1).max(160),
       student_email: z.union([z.string().email().max(254), z.literal("")]),
-      student_phone: z.string().max(40),
+      student_phone: z.string().max(40).refine(
+        (phone) => !phone || (/^[+()\d\s.-]+$/.test(phone) && phone.replace(/\D/g, "").length >= 7),
+        "Enter a valid phone number.",
+      ),
       course_interest: z.string().max(160),
       source: z.string().max(100),
       status: z.enum(LEAD_STATUSES),
@@ -588,6 +640,11 @@ export async function importLeadsAction(
       return { status: "error", message: `CSV contains a repeated email at row ${index + 2}.` };
     }
     if (normalizedEmail) emailSet.add(normalizedEmail);
+    const normalizedPhone = result.data.student_phone.replace(/[^\d+]/g, "");
+    if (normalizedPhone && phoneSet.has(normalizedPhone)) {
+      return { status: "error", message: `CSV contains a repeated phone number at row ${index + 2}.` };
+    }
+    if (normalizedPhone) phoneSet.add(normalizedPhone);
     leads.push({
       student_name: result.data.student_name,
       student_email: normalizedEmail || null,
@@ -599,10 +656,43 @@ export async function importLeadsAction(
       created_by: actor.id,
       assigned_to: null,
     });
+    rowNumbers.push(index + 2);
   }
   if (leads.length === 0) return { status: "error", message: "The CSV contains no lead rows." };
 
   const supabase = await createClient();
+  const importEmails = [...new Set(leads.flatMap((lead) => lead.student_email ? [lead.student_email] : []))];
+  if (importEmails.length) {
+    const { data: existing, error } = await supabase
+      .from("leads")
+      .select("student_email")
+      .in("student_email", importEmails);
+    if (error) {
+      console.error("Lead import duplicate check failed.", error.code ?? "unknown");
+      return { status: "error", message: "Existing lead duplicates could not be checked. No rows were imported." };
+    }
+    const existingEmails = new Set((existing ?? []).map((lead) => lead.student_email?.toLowerCase()));
+    const duplicateIndex = leads.findIndex((lead) => lead.student_email && existingEmails.has(lead.student_email));
+    if (duplicateIndex >= 0) {
+      return { status: "error", message: `CSV row ${rowNumbers[duplicateIndex]} matches an existing lead email. No rows were imported.` };
+    }
+  }
+  const importPhones = [...new Set(leads.flatMap((lead) => lead.student_phone ? [lead.student_phone] : []))];
+  if (importPhones.length) {
+    const { data: existing, error } = await supabase
+      .from("leads")
+      .select("student_phone")
+      .in("student_phone", importPhones);
+    if (error) {
+      console.error("Lead import phone duplicate check failed.", error.code ?? "unknown");
+      return { status: "error", message: "Existing lead duplicates could not be checked. No rows were imported." };
+    }
+    const existingPhones = new Set((existing ?? []).map((lead) => lead.student_phone));
+    const duplicateIndex = leads.findIndex((lead) => lead.student_phone && existingPhones.has(lead.student_phone));
+    if (duplicateIndex >= 0) {
+      return { status: "error", message: `CSV row ${rowNumbers[duplicateIndex]} matches an existing lead phone. No rows were imported.` };
+    }
+  }
   const { error } = await supabase.from("leads").insert(leads);
   if (error) {
     console.error("Lead CSV import failed.", error.code ?? "unknown");
@@ -611,19 +701,17 @@ export async function importLeadsAction(
   revalidatePath("/admin/leads");
   revalidatePath("/admin/leads/centre");
   revalidatePath("/admin/leads/distribution");
-  revalidatePath("/hr/leads");
   revalidatePath("/admin/dashboard");
-  revalidatePath("/hr/dashboard");
   return { status: "success", message: `${leads.length} leads imported and left unassigned.` };
 }
 
 const leadSchema = z.object({
   id: z.string().uuid().optional(),
   student_name: z.string().trim().min(1, "Enter the student's name.").max(160),
-  student_email: z.union([z.string().trim().email(), z.literal("")]).transform(
+  student_email: z.union([z.string().trim().email().max(254), z.literal("")]).transform(
     (value) => value || null,
   ),
-  student_phone: optionalText(40),
+  student_phone: optionalPhone,
   course_interest: optionalText(160),
   source: optionalText(100),
   status: z.enum(LEAD_STATUSES),
@@ -637,7 +725,11 @@ export async function saveLeadAction(
   _previousState: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
-  const actor = await requireAnyRole(["admin", "hr_manager"]);
+  const actor = await requireRole("admin");
+  const returnTo = formData.get("return_to");
+  const redirectPath = returnTo === "/admin/leads/centre"
+    ? "/admin/leads/centre"
+    : "/admin/leads";
   if (!(await isLeadWorkflowReady())) {
     return {
       status: "error",
@@ -670,7 +762,7 @@ export async function saveLeadAction(
   const supabase = await createClient();
   const values = {
     student_name: parsed.data.student_name,
-    student_email: parsed.data.student_email,
+    student_email: parsed.data.student_email?.toLowerCase() ?? null,
     student_phone: parsed.data.student_phone,
     course_interest: parsed.data.course_interest,
     source: parsed.data.source,
@@ -678,6 +770,45 @@ export async function saveLeadAction(
     notes: parsed.data.notes,
     assigned_to: parsed.data.assigned_to,
   };
+
+  if (values.student_email) {
+    let duplicateQuery = supabase
+      .from("leads")
+      .select("id")
+      .ilike("student_email", values.student_email);
+    if (parsed.data.id) duplicateQuery = duplicateQuery.neq("id", parsed.data.id);
+    const { data: duplicate, error } = await duplicateQuery.limit(1).maybeSingle();
+    if (error) {
+      console.error("Lead email duplicate check failed.", error.code ?? "unknown");
+      return { status: "error", message: "Existing lead duplicates could not be checked." };
+    }
+    if (duplicate) {
+      return {
+        status: "error",
+        message: "A lead with this email already exists.",
+        fieldErrors: { student_email: "This email is already used by another lead." },
+      };
+    }
+  }
+  if (values.student_phone) {
+    let duplicateQuery = supabase
+      .from("leads")
+      .select("id")
+      .eq("student_phone", values.student_phone);
+    if (parsed.data.id) duplicateQuery = duplicateQuery.neq("id", parsed.data.id);
+    const { data: duplicate, error } = await duplicateQuery.limit(1).maybeSingle();
+    if (error) {
+      console.error("Lead phone duplicate check failed.", error.code ?? "unknown");
+      return { status: "error", message: "Existing lead duplicates could not be checked." };
+    }
+    if (duplicate) {
+      return {
+        status: "error",
+        message: "A lead with this phone number already exists.",
+        fieldErrors: { student_phone: "This phone number is already used by another lead." },
+      };
+    }
+  }
 
   if (parsed.data.id) {
     const { data, error } = await supabase
@@ -694,7 +825,7 @@ export async function saveLeadAction(
           "The lead could not be updated. Check access and assignment rules, then try again.",
       };
     }
-    revalidateLeadPaths(actor.role, parsed.data.id);
+    revalidateLeadPaths("admin", parsed.data.id);
     return { status: "success", message: "Lead details updated." };
   }
 
@@ -712,25 +843,21 @@ export async function saveLeadAction(
     };
   }
 
-  revalidateLeadPaths(actor.role, data.id);
-  redirect(actor.role === "admin" ? "/admin/leads" : "/hr/leads");
+  revalidateLeadPaths("admin", data.id);
+  redirect(redirectPath);
 }
 
-function revalidateLeadPaths(
-  role: "admin" | "hr_manager" | "staff",
-  leadId: string,
-) {
+function revalidateLeadPaths(role: "admin" | "staff", leadId: string) {
   revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/centre");
   revalidatePath("/admin/leads/dashboard");
   revalidatePath("/admin/leads/distribution");
   revalidatePath("/admin/leads/red-flags");
   revalidatePath("/admin/leads/pipeline");
   revalidatePath("/admin/leads/follow-ups");
-  revalidatePath("/hr/leads");
-  revalidatePath("/hr/follow-ups");
   revalidatePath("/staff/leads");
   revalidatePath("/staff/follow-ups");
-  revalidatePath(`/${role === "hr_manager" ? "hr" : role}/leads/${leadId}`);
+  revalidatePath(`/${role}/leads/${leadId}`);
 }
 
 export async function updateAssignedLeadStatusAction(
@@ -860,6 +987,6 @@ export async function addLeadFollowupAction(
     };
   }
 
-  revalidateLeadPaths(actor.role, parsed.data.lead_id);
+  revalidateLeadPaths(actor.role === "admin" ? "admin" : "staff", parsed.data.lead_id);
   return { status: "success", message: "Follow-up saved." };
 }

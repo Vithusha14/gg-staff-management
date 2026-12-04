@@ -105,11 +105,9 @@ const hrGroups: NavigationGroup[] = [
     items: [
       { label: "HR Overview", href: "/hr/dashboard", icon: LayoutDashboard },
       { label: "Staff Management", href: "/hr/staff", icon: Users },
-      { label: "Lead Monitoring", href: "/hr/leads", icon: ClipboardList },
-      { label: "Follow-Ups", href: "/hr/follow-ups", icon: CalendarClock },
       { label: "Attendance", href: "/hr/attendance", icon: CalendarCheck },
       { label: "Leave Review", href: "/hr/leave", icon: CalendarDays },
-      { label: "Performance", href: "/hr/performance", icon: ChartNoAxesCombined },
+      { label: "Staff Follow-Ups", href: "/hr/performance", icon: ChartNoAxesCombined },
       { label: "Daily Work Reports", href: "/hr/daily-work-reports", icon: FileClock },
       { label: "Task Monitoring", href: "/hr/tasks", icon: ListTodo },
       { label: "HR Reports", href: "/hr/reports", icon: ChartNoAxesCombined },

@@ -4,15 +4,19 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentProfile } from "@/lib/auth/server";
 import {
+  APP_ROLES,
   getDashboardPath,
   type LoginActionState,
   type LogoutActionState,
 } from "@/lib/auth/types";
+import { getRoleLabel } from "@/lib/auth/roles.config";
 import { createClient } from "@/lib/supabase/server";
 
 const credentialsSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
   password: z.string().min(1, "Enter your password."),
+  role: z.enum(APP_ROLES),
+  rememberMe: z.boolean(),
 });
 
 export async function loginAction(
@@ -22,6 +26,8 @@ export async function loginAction(
   const credentials = credentialsSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
+    role: formData.get("role"),
+    rememberMe: formData.get("remember_me") === "on",
   });
 
   if (!credentials.success) {
@@ -32,12 +38,15 @@ export async function loginAction(
         password: credentials.error.issues.find(
           (issue) => issue.path[0] === "password",
         )?.message,
+        role: credentials.error.issues.find((issue) => issue.path[0] === "role")
+          ?.message,
       },
     };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(credentials.data);
+  const { rememberMe, role, ...loginCredentials } = credentials.data;
+  const supabase = await createClient({ rememberMe });
+  const { error } = await supabase.auth.signInWithPassword(loginCredentials);
 
   if (error) {
     console.error("Supabase sign-in failed.", error.code ?? "unknown");
@@ -68,6 +77,15 @@ export async function loginAction(
   const profileResult = await getCurrentProfile();
 
   if (profileResult.status === "authenticated") {
+    if (profileResult.profile.role !== role) {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+      if (signOutError) {
+        console.error("Supabase sign-out after role mismatch failed.", signOutError.code ?? "unknown");
+      }
+      return {
+        message: `You don't have access as ${getRoleLabel(role)}.`,
+      };
+    }
     if (profileResult.profile.mustChangePassword) {
       redirect("/change-password");
     }

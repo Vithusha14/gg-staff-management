@@ -34,6 +34,7 @@ export async function ReportsCenter({
 }) {
   await connection();
   const resolvedParams = await searchParams;
+  const isAdmin = role === "admin";
   const urlParams = new URLSearchParams();
   for (const [key, raw] of Object.entries(resolvedParams)) {
     const value = Array.isArray(raw) ? raw[0] : raw;
@@ -49,30 +50,20 @@ export async function ReportsCenter({
     ? `/api/reports/leads.csv?${exportParams.toString()}`
     : "/api/reports/leads.csv";
   const supabase = await createClient();
-  const [filteredLeads, departments] = await Promise.all([
-    getFilteredLeadRows(reportFilters, 100),
-    getLeadReportDepartments(),
-  ]);
-  const [
-    staff,
-    leads,
-    assignedLeads,
-    tasks,
-    attendance,
-    pendingLeave,
-    dailyReports,
-    ...leadStatusResults
-  ] = await Promise.all([
+  let filteredLeads: Awaited<ReturnType<typeof getFilteredLeadRows>> | null = null;
+  let departments: Awaited<ReturnType<typeof getLeadReportDepartments>> | null = null;
+  if (isAdmin) {
+    [filteredLeads, departments] = await Promise.all([
+      getFilteredLeadRows(reportFilters, 100),
+      getLeadReportDepartments(),
+    ]);
+  }
+  const [staff, tasks, attendance, pendingLeave, dailyReports] = await Promise.all([
     supabase
       .from("profiles")
       .select("id", { count: "exact", head: true })
       .eq("role", "staff")
       .eq("employment_status", "active"),
-    supabase.from("leads").select("id", { count: "exact", head: true }),
-    supabase
-      .from("leads")
-      .select("id", { count: "exact", head: true })
-      .not("assigned_to", "is", null),
     supabase.from("tasks").select("id", { count: "exact", head: true }),
     supabase
       .from("attendance")
@@ -86,27 +77,40 @@ export async function ReportsCenter({
       .from("daily_work_reports")
       .select("id", { count: "exact", head: true })
       .eq("report_date", colomboDate()),
-    ...LEAD_STATUSES.map((status) =>
+  ]);
+  let leadMetrics: { label: string; value: number | null }[] = [];
+  let statuses: { status: string; count: number }[] = [];
+  let leadQueryFailed = false;
+  if (isAdmin) {
+    const [leads, assignedLeads, ...leadStatusResults] = await Promise.all([
+      supabase.from("leads").select("id", { count: "exact", head: true }),
       supabase
         .from("leads")
         .select("id", { count: "exact", head: true })
-        .eq("status", status),
-    ),
-  ]);
-  const results = [
-    staff,
-    leads,
-    assignedLeads,
-    tasks,
-    attendance,
-    pendingLeave,
-    dailyReports,
-    ...leadStatusResults,
-  ];
-  const failed = results.find((result) => result.error);
+        .not("assigned_to", "is", null),
+      ...LEAD_STATUSES.map((status) =>
+        supabase
+          .from("leads")
+          .select("id", { count: "exact", head: true })
+          .eq("status", status),
+      ),
+    ]);
+    leadQueryFailed = [leads, assignedLeads, ...leadStatusResults]
+      .some((result) => Boolean(result.error));
+    leadMetrics = [
+      { label: "Total Leads", value: leads.count },
+      { label: "Assigned Leads", value: assignedLeads.count },
+    ];
+    statuses = LEAD_STATUSES.map((status, index) => ({
+      status,
+      count: leadStatusResults[index]?.count ?? 0,
+    }));
+  }
+  const failed = [staff, tasks, attendance, pendingLeave, dailyReports]
+    .some((result) => Boolean(result.error));
 
-  if (failed?.error) {
-    console.error("Reports query failed.", failed.error.code ?? "unknown");
+  if (failed || leadQueryFailed) {
+    console.error("Reports query failed.");
     return (
       <div className="space-y-6">
         <SectionHeading
@@ -123,17 +127,12 @@ export async function ReportsCenter({
 
   const metrics = [
     { label: "Active Staff", value: staff.count },
-    { label: "Total Leads", value: leads.count },
-    { label: "Assigned Leads", value: assignedLeads.count },
     { label: "Visible Tasks", value: tasks.count },
     { label: "Attendance Today", value: attendance.count },
     { label: "Pending HR Leave Reviews", value: pendingLeave.count },
     { label: "Work Reports Today", value: dailyReports.count },
+    ...leadMetrics,
   ];
-  const statuses = LEAD_STATUSES.map((status, index) => ({
-    status,
-    count: leadStatusResults[index]?.count ?? 0,
-  }));
   const hasAnyData = metrics.some((metric) => (metric.value ?? 0) > 0);
 
   return (
@@ -160,73 +159,77 @@ export async function ReportsCenter({
           ))}
         </div>
       )}
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div>
-          <h3 className="font-bold text-slate-900">Filtered lead report</h3>
-          <p className="mt-1 text-sm text-slate-500">Date range uses Asia/Colombo calendar days. Results follow your database role and RLS.</p>
-        </div>
-        <form method="get" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <label className="text-xs font-semibold text-slate-600">From
-            <input name="from" type="date" defaultValue={reportFilters.from} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" />
-          </label>
-          <label className="text-xs font-semibold text-slate-600">To
-            <input name="to" type="date" defaultValue={reportFilters.to} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" />
-          </label>
-          <label className="text-xs font-semibold text-slate-600">Lead status
-            <select name="status" defaultValue={reportFilters.status} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal">
-              <option value="">All statuses</option>
-              {LEAD_STATUSES.map((status) => <option key={status} value={status}>{titleCase(status)}</option>)}
-            </select>
-          </label>
-          <label className="text-xs font-semibold text-slate-600">Staff department
-            <select name="department" defaultValue={reportFilters.department} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal">
-              <option value="">All departments</option>
-              {departments.departments.map((department) => <option key={department} value={department}>{department}</option>)}
-            </select>
-          </label>
-          <div className="flex items-end gap-2">
-            <button type="submit" className="h-10 rounded-lg bg-sky-800 px-4 text-sm font-semibold text-white hover:bg-sky-900">Apply</button>
-            <Link href={exportHref} prefetch={false} className="h-10 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Export CSV</Link>
+      {isAdmin && filteredLeads && departments ? (
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <h3 className="font-bold text-slate-900">Filtered lead report</h3>
+            <p className="mt-1 text-sm text-slate-500">Date range uses Asia/Colombo calendar days. Results follow your database role and RLS.</p>
           </div>
-        </form>
-        {!departments.ok ? <p role="alert" className="text-sm text-red-700">Department filters could not be loaded.</p> : null}
-        {!filteredLeads.ok ? (
-          <p role="alert" className="text-sm text-red-700">Filtered lead records could not be loaded.</p>
-        ) : filteredLeads.rows.length === 0 ? (
-          <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">No leads match the selected filters.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr><th className="py-2 pr-4">Student</th><th className="py-2 pr-4">Course</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Created</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredLeads.rows.slice(0, 20).map((lead) => (
-                  <tr key={lead.id}>
-                    <td className="py-3 pr-4 font-medium text-slate-800">{lead.student_name}</td>
-                    <td className="py-3 pr-4 text-slate-600">{lead.course_interest || "—"}</td>
-                    <td className="py-3 pr-4 capitalize text-slate-600">{titleCase(lead.status)}</td>
-                    <td className="py-3 pr-4 text-slate-600">{new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone: "Asia/Colombo" }).format(new Date(lead.created_at))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-2 text-xs text-slate-500">Showing at most 20 of the first 100 filtered records. CSV export includes up to 10,000 rows.</p>
-          </div>
-        )}
-      </section>
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="font-bold text-slate-900">Lead pipeline by database status</h3>
-        <p className="mt-1 text-sm text-slate-500">Counts reflect the current status values stored in the database.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {statuses.map((item) => (
-            <div key={item.status} className="rounded-xl bg-slate-50 p-4">
-              <p className="text-xs font-semibold text-slate-500">{titleCase(item.status)}</p>
-              <p className="mt-1 text-xl font-bold text-slate-900">{item.count}</p>
+          <form method="get" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <label className="text-xs font-semibold text-slate-600">From
+              <input name="from" type="date" defaultValue={reportFilters.from} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">To
+              <input name="to" type="date" defaultValue={reportFilters.to} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Lead status
+              <select name="status" defaultValue={reportFilters.status} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal">
+                <option value="">All statuses</option>
+                {LEAD_STATUSES.map((status) => <option key={status} value={status}>{titleCase(status)}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Staff department
+              <select name="department" defaultValue={reportFilters.department} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal">
+                <option value="">All departments</option>
+                {departments.departments.map((department) => <option key={department} value={department}>{department}</option>)}
+              </select>
+            </label>
+            <div className="flex items-end gap-2">
+              <button type="submit" className="h-10 rounded-lg bg-sky-800 px-4 text-sm font-semibold text-white hover:bg-sky-900">Apply</button>
+              <Link href={exportHref} prefetch={false} className="h-10 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Export CSV</Link>
             </div>
-          ))}
-        </div>
-      </section>
+          </form>
+          {!departments.ok ? <p role="alert" className="text-sm text-red-700">Department filters could not be loaded.</p> : null}
+          {!filteredLeads.ok ? (
+            <p role="alert" className="text-sm text-red-700">Filtered lead records could not be loaded.</p>
+          ) : filteredLeads.rows.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">No leads match the selected filters.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <tr><th className="py-2 pr-4">Student</th><th className="py-2 pr-4">Course</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Created</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredLeads.rows.slice(0, 20).map((lead) => (
+                    <tr key={lead.id}>
+                      <td className="py-3 pr-4 font-medium text-slate-800">{lead.student_name}</td>
+                      <td className="py-3 pr-4 text-slate-600">{lead.course_interest || "—"}</td>
+                      <td className="py-3 pr-4 capitalize text-slate-600">{titleCase(lead.status)}</td>
+                      <td className="py-3 pr-4 text-slate-600">{new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone: "Asia/Colombo" }).format(new Date(lead.created_at))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-slate-500">Showing at most 20 of the first 100 filtered records. CSV export includes all matching records.</p>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {isAdmin ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="font-bold text-slate-900">Lead pipeline by database status</h3>
+          <p className="mt-1 text-sm text-slate-500">Counts reflect the current status values stored in the database.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {statuses.map((item) => (
+              <div key={item.status} className="rounded-xl bg-slate-50 p-4">
+                <p className="text-xs font-semibold text-slate-500">{titleCase(item.status)}</p>
+                <p className="mt-1 text-xl font-bold text-slate-900">{item.count}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

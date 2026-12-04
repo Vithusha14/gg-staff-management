@@ -40,8 +40,6 @@ export default async function HrDashboardPage() {
     dailyReports,
     openTasks,
     openEmployeeFollowups,
-    leads,
-    followups,
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -72,8 +70,6 @@ export default async function HrDashboardPage() {
       .from("employee_followups")
       .select("id", { count: "exact", head: true })
       .in("status", ["open", "in_progress"]),
-    supabase.from("leads").select("id", { count: "exact", head: true }),
-    supabase.from("lead_followups").select("id", { count: "exact", head: true }),
   ]);
   const errors = [
     staff.error,
@@ -83,8 +79,6 @@ export default async function HrDashboardPage() {
     dailyReports.error,
     openTasks.error,
     openEmployeeFollowups.error,
-    leads.error,
-    followups.error,
   ];
 
   return (
@@ -92,7 +86,7 @@ export default async function HrDashboardPage() {
       <SectionHeading
         eyebrow="People operations"
         title="HR Manager Dashboard"
-        description="Live team, attendance, leave, task, report, and lead information permitted to your HR role."
+        description="Live team, attendance, leave, task, and report information permitted to your HR role."
       />
       {errors.some(Boolean) ? (
         <p
@@ -155,20 +149,6 @@ export default async function HrDashboardPage() {
           icon={ClipboardList}
           tone="cyan"
         />
-        <MetricCard
-          label="Leads"
-          value={leads.error ? "—" : leads.count ?? 0}
-          supportingText="Visible to your HR role"
-          icon={ClipboardList}
-          tone="cyan"
-        />
-        <MetricCard
-          label="Follow-up records"
-          value={followups.error ? "—" : followups.count ?? 0}
-          supportingText="Logged lead interactions"
-          icon={ClipboardList}
-          tone="navy"
-        />
       </div>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <h2 className="text-base font-bold text-slate-900">HR workspace</h2>
@@ -180,16 +160,10 @@ export default async function HrDashboardPage() {
             Manage staff
           </Link>
           <Link
-            href="/hr/leads"
+            href="/hr/performance"
             className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Monitor leads
-          </Link>
-          <Link
-            href="/hr/follow-ups"
-            className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Follow-up history
+            Staff follow-ups
           </Link>
           <Link
             href="/hr/attendance"

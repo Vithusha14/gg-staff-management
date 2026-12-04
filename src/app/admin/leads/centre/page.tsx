@@ -16,6 +16,7 @@ export default async function LeadCentrePage({
       role={profile.role}
       userId={profile.id}
       searchParams={await searchParams}
+      detailBasePath="/admin/leads"
     />
   );
 }

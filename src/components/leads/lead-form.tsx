@@ -55,6 +55,7 @@ export function LeadForm({
         ) : null}
 
         <form action={formAction} className="space-y-5" noValidate>
+          <input type="hidden" name="return_to" value={backHref} />
           {lead ? <input type="hidden" name="id" value={lead.id} /> : null}
           <div className="grid gap-5 sm:grid-cols-2">
             <Field
@@ -125,12 +126,11 @@ export function LeadForm({
                 {staff.map((person) => (
                   <option key={person.id} value={person.id}>
                     {getAssigneeName(person)}
-                    {person.employment_status === "on_leave" ? " (on leave)" : ""}
                   </option>
                 ))}
               </select>
               <span className="mt-1.5 block text-xs text-slate-500">
-                Only active or on-leave staff are available for assignment.
+                Only active staff are available for assignment.
                 {lead?.assigned_to &&
                 !staff.some((person) => person.id === lead.assigned_to)
                   ? " This lead's current assignment is no longer available and must be changed before saving."

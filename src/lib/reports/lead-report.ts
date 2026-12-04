@@ -10,6 +10,18 @@ export type LeadReportFilters = {
   department: string;
 };
 
+export type LeadReportRow = {
+  id: string;
+  student_name: string;
+  student_email: string | null;
+  student_phone: string | null;
+  course_interest: string | null;
+  source: string | null;
+  status: string;
+  created_at: string;
+  assigned_to: string | null;
+};
+
 function isDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -42,8 +54,9 @@ export function parseLeadReportFilters(params: URLSearchParams): LeadReportFilte
 export async function getFilteredLeadRows(
   filters: LeadReportFilters,
   limit: number,
+  offset = 0,
 ): Promise<
-  | { ok: true; rows: { id: string; student_name: string; student_email: string | null; student_phone: string | null; course_interest: string | null; source: string | null; status: string; created_at: string; assigned_to: string | null }[] }
+  | { ok: true; rows: LeadReportRow[] }
   | { ok: false }
 > {
   const supabase = await createClient();
@@ -66,7 +79,8 @@ export async function getFilteredLeadRows(
     .from("leads")
     .select("id, student_name, student_email, student_phone, course_interest, source, status, created_at, assigned_to")
     .order("created_at", { ascending: false })
-    .limit(limit);
+    .order("id", { ascending: true })
+    .range(offset, offset + limit - 1);
   if (filters.from) query = query.gte("created_at", colomboDayStart(filters.from));
   if (filters.to) query = query.lt("created_at", colomboDayStart(nextDay(filters.to)));
   if (filters.status) query = query.eq("status", filters.status);

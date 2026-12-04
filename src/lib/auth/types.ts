@@ -1,3 +1,5 @@
+import { ROLE_CONFIG } from "@/lib/auth/roles.config";
+
 export const APP_ROLES = ["admin", "hr_manager", "staff"] as const;
 
 export type AppRole = (typeof APP_ROLES)[number];
@@ -15,6 +17,7 @@ export type AuthenticatedProfile = {
   id: string;
   email: string | null;
   fullName: string;
+  jobTitle: string | null;
   role: AppRole;
   employmentStatus: EmploymentStatus;
   mustChangePassword: boolean;
@@ -31,6 +34,7 @@ export type LoginActionState = {
   fieldErrors?: {
     email?: string;
     password?: string;
+    role?: string;
   };
 };
 
@@ -49,12 +53,5 @@ export type LogoutActionState = {
 };
 
 export function getDashboardPath(role: AppRole): string {
-  switch (role) {
-    case "admin":
-      return "/admin/dashboard";
-    case "hr_manager":
-      return "/hr/dashboard";
-    case "staff":
-      return "/staff/dashboard";
-  }
+  return ROLE_CONFIG[role].dashboardPath;
 }

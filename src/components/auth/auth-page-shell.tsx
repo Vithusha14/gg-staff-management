@@ -15,7 +15,7 @@ export function AuthPageShell({
   footer,
 }: AuthPageShellProps) {
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#0b1830] text-white">
+    <main className="auth-shell relative min-h-screen overflow-hidden text-white">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_12%_12%,rgba(37,148,195,0.28),transparent_35%),radial-gradient(ellipse_at_95%_95%,rgba(39,135,190,0.3),transparent_33%)]"
@@ -31,8 +31,8 @@ export function AuthPageShell({
               <span className="block text-lg font-extrabold tracking-wide text-sky-700 sm:text-xl">
                 GLOBAL GUIDANCE
               </span>
-              <span className="block text-xs font-medium tracking-[0.16em] text-slate-500 sm:text-sm">
-                STAFF MANAGEMENT
+              <span className="block text-xs font-medium tracking-[0.08em] text-slate-500 sm:text-sm">
+                Command Portal · Colombo, LK
               </span>
             </span>
           </div>

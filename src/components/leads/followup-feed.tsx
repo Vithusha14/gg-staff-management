@@ -9,7 +9,7 @@ export async function FollowupFeed({
   rolePrefix,
   searchParams,
 }: {
-  rolePrefix: "admin" | "hr" | "staff";
+  rolePrefix: "admin" | "staff";
   searchParams: Record<string, string | string[] | undefined>;
 }) {
   const rawPage = Array.isArray(searchParams.page)
@@ -22,8 +22,9 @@ export async function FollowupFeed({
   }
   const result = await getFollowupFeed(page, 25);
   const leadBasePath = `/${rolePrefix}/leads`;
-  const feedPath =
-    rolePrefix === "admin" ? "/admin/leads/follow-ups" : `/${rolePrefix}/follow-ups`;
+  const feedPath = rolePrefix === "admin"
+    ? "/admin/leads/follow-ups"
+    : "/staff/follow-ups";
   const count = result.ok ? result.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / 25));
 

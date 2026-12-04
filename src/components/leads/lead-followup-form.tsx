@@ -29,7 +29,15 @@ export function LeadFollowupForm({ leadId }: { leadId: string }) {
           >
             {FOLLOWUP_TYPES.map((type) => (
               <option key={type} value={type}>
-                {type.charAt(0).toUpperCase() + type.slice(1)}
+                {{
+                  call: "Phone call",
+                  whatsapp: "WhatsApp",
+                  email: "Email",
+                  meeting: "Meeting",
+                  other: "Other",
+                  message: "Message (legacy)",
+                  note: "Note",
+                }[type]}
               </option>
             ))}
           </select>

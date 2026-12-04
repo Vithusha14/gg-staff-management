@@ -4,6 +4,7 @@ import { LeadDetail } from "@/components/leads/lead-detail";
 import { LeadWorkflowUnavailable } from "@/components/leads/lead-workflow-unavailable";
 import { requireRole } from "@/lib/auth/server";
 import {
+  getLeadActivity,
   getLead,
   getLeadFollowups,
   isLeadWorkflowReady,
@@ -19,9 +20,10 @@ export default async function StaffLeadDetailPage({
   const profile = await requireRole("staff");
   if (!(await isLeadWorkflowReady())) return <LeadWorkflowUnavailable />;
   const { id } = await params;
-  const [lead, followups] = await Promise.all([
+  const [lead, followups, activity] = await Promise.all([
     getLead(id),
     getLeadFollowups(id),
+    getLeadActivity(id),
   ]);
   if (!lead || lead.assigned_to !== profile.id) notFound();
   return (
@@ -29,6 +31,8 @@ export default async function StaffLeadDetailPage({
       lead={lead}
       followups={followups.ok ? followups.followups : []}
       followupsFailed={!followups.ok}
+      activities={activity.ok ? activity.activities : []}
+      activityFailed={!activity.ok}
       role="staff"
       basePath="/staff/leads"
     />

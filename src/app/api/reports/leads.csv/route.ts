@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireAnyRole } from "@/lib/auth/server";
-import { getFilteredLeadRows, parseLeadReportFilters } from "@/lib/reports/lead-report";
+import { requireRole } from "@/lib/auth/server";
+import {
+  getFilteredLeadRows,
+  parseLeadReportFilters,
+  type LeadReportRow,
+} from "@/lib/reports/lead-report";
 
 function csvCell(value: unknown) {
   let text = value === null || value === undefined ? "" : String(value);
@@ -9,12 +13,18 @@ function csvCell(value: unknown) {
 }
 
 export async function GET(request: Request) {
-  await requireAnyRole(["admin", "hr_manager"]);
+  await requireRole("admin");
   const url = new URL(request.url);
   const filters = parseLeadReportFilters(url.searchParams);
-  const result = await getFilteredLeadRows(filters, 10000);
-  if (!result.ok) {
-    return NextResponse.json({ error: "Lead report could not be generated." }, { status: 500 });
+  const rows: LeadReportRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const result = await getFilteredLeadRows(filters, pageSize, offset);
+    if (!result.ok) {
+      return NextResponse.json({ error: "Lead report could not be generated." }, { status: 500 });
+    }
+    rows.push(...result.rows);
+    if (result.rows.length < pageSize) break;
   }
   const headings = [
     "Lead ID",
@@ -27,7 +37,7 @@ export async function GET(request: Request) {
     "Created at",
     "Assigned profile ID",
   ];
-  const rows = result.rows.map((row) =>
+  const csvRows = rows.map((row) =>
     [
       row.id,
       row.student_name,
@@ -42,7 +52,7 @@ export async function GET(request: Request) {
       .map(csvCell)
       .join(","),
   );
-  const csv = [headings.map(csvCell).join(","), ...rows].join("\r\n");
+  const csv = [headings.map(csvCell).join(","), ...csvRows].join("\r\n");
   return new Response(`\uFEFF${csv}`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

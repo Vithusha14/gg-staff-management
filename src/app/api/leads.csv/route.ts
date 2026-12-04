@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getLeads } from "@/lib/leads/server";
-import { LEAD_STATUSES } from "@/lib/leads/types";
-import { requireAnyRole } from "@/lib/auth/server";
+import { LEAD_STATUSES, type Lead } from "@/lib/leads/types";
+import { requireRole } from "@/lib/auth/server";
 
 function csvCell(value: unknown) {
   let text = value === null || value === undefined ? "" : String(value);
@@ -10,28 +10,60 @@ function csvCell(value: unknown) {
 }
 
 export async function GET(request: Request) {
-  const profile = await requireAnyRole(["admin", "hr_manager", "staff"]);
+  const profile = await requireRole("admin");
   const url = new URL(request.url);
   const requestedStatus = url.searchParams.get("status") ?? "";
   const requestedAssignee = url.searchParams.get("assigned_to") ?? "";
+  const rawSourceGroup = url.searchParams.get("source_group") ?? "";
+  const requestedSourceGroup: "" | "organic" | "inorganic" =
+    rawSourceGroup === "organic" || rawSourceGroup === "inorganic"
+      ? rawSourceGroup
+      : "";
+  const dateFrom = url.searchParams.get("date_from") ?? "";
+  const dateTo = url.searchParams.get("date_to") ?? "";
   const filters = {
     search: (url.searchParams.get("search") ?? "").slice(0, 100),
-    status: LEAD_STATUSES.includes(requestedStatus as (typeof LEAD_STATUSES)[number])
+    status: requestedStatus === "active" ||
+      LEAD_STATUSES.includes(requestedStatus as (typeof LEAD_STATUSES)[number])
       ? requestedStatus
       : "",
     source: (url.searchParams.get("source") ?? "").slice(0, 100),
+    sourceGroup: requestedSourceGroup,
     assignedTo:
       requestedAssignee === "unassigned" ||
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedAssignee)
         ? requestedAssignee
         : "",
-    page: 1,
-    pageSize: 10000,
+    dateFrom: /^\d{4}-\d{2}-\d{2}$/.test(dateFrom) ? dateFrom : "",
+    dateTo: /^\d{4}-\d{2}-\d{2}$/.test(dateTo) ? dateTo : "",
+    flaggedOnly: url.searchParams.get("flagged") === "1",
+    course: (url.searchParams.get("course") ?? "").slice(0, 100),
+    sort: "newest" as const,
+    pageSize: 500,
   };
-  const result = await getLeads(filters, profile.role, profile.id);
-  if (!result.ok) {
+  const leads: Lead[] = [];
+  let page = 1;
+  let count = 0;
+  while (true) {
+    const result = await getLeads(
+      { ...filters, page },
+      profile.role,
+      profile.id,
+    );
+    if (!result.ok) {
+      return NextResponse.json(
+        { error: "Lead export is unavailable. Check database readiness and permissions." },
+        { status: 503, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+    leads.push(...result.leads);
+    count = result.count;
+    if (leads.length >= count || result.leads.length === 0) break;
+    page += 1;
+  }
+  if (leads.length < count) {
     return NextResponse.json(
-      { error: "Lead export is unavailable. Check database readiness and permissions." },
+      { error: "Lead export stopped before all matching records could be loaded." },
       { status: 503, headers: { "Cache-Control": "private, no-store" } },
     );
   }
@@ -50,15 +82,15 @@ export async function GET(request: Request) {
   ] as const;
   const content = [
     columns.map(csvCell).join(","),
-    ...result.leads.map((lead) => columns.map((column) => csvCell(lead[column])).join(",")),
+    ...leads.map((lead) => columns.map((column) => csvCell(lead[column])).join(",")),
   ].join("\r\n");
   return new Response(`\uFEFF${content}`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="leads.csv"',
       "Cache-Control": "private, no-store",
-      "X-Export-Total": String(result.count),
-      "X-Export-Truncated": String(result.count > result.leads.length),
+      "X-Export-Total": String(count),
+      "X-Export-Truncated": "false",
     },
   });
 }

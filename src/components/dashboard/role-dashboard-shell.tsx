@@ -2,22 +2,18 @@ import type { ReactNode } from "react";
 import { Bell, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import {
   CurrentPageTitle,
   PortalNavigation,
 } from "@/components/dashboard/portal-navigation";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
+import { getRoleLabel } from "@/lib/auth/roles.config";
 
 type RoleDashboardShellProps = {
   profile: AuthenticatedProfile;
   children: ReactNode;
 };
-
-const roleLabels = {
-  admin: "Admin",
-  hr_manager: "HR Manager",
-  staff: "Staff",
-} as const;
 
 export function RoleDashboardShell({
   profile,
@@ -38,6 +34,7 @@ export function RoleDashboardShell({
           <div className="flex min-h-[76px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
             <CurrentPageTitle role={profile.role} />
             <div className="flex items-center gap-2 sm:gap-4">
+              <ThemeToggle />
               <Link
                 href={notificationsPath}
                 aria-label="Notifications"
@@ -60,7 +57,7 @@ export function RoleDashboardShell({
                       {profile.fullName}
                     </span>
                     <span className="block text-[11px] text-slate-500">
-                      {roleLabels[profile.role]}
+                      {profile.jobTitle || getRoleLabel(profile.role)}
                     </span>
                   </span>
                   <ChevronDown
@@ -73,7 +70,7 @@ export function RoleDashboardShell({
                     {profile.fullName}
                   </p>
                   <p className="truncate px-2 pb-3 pt-1 text-xs text-slate-500">
-                    {profile.email ?? "Portal account"} · {roleLabels[profile.role]}
+                    {profile.email ?? "Portal account"} · {profile.jobTitle || getRoleLabel(profile.role)}
                   </p>
                   <div className="border-t border-slate-100 pt-3">
                     <LogoutButton />
