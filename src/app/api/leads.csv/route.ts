@@ -73,6 +73,7 @@ export async function GET(request: Request) {
     "student_email",
     "student_phone",
     "course_interest",
+    "destination_country",
     "source",
     "status",
     "notes",

@@ -132,7 +132,7 @@ export function LeadCentreCard({
           <p className="mt-1 text-xs text-slate-300">English test: —</p>
         </InfoGroup>
         <InfoGroup title="Preferences">
-          <p className="text-xs text-slate-300">Destination: —</p>
+          <p className="text-xs text-slate-300">Destination: {lead.destination_country || "—"}</p>
           <p className="mt-1 line-clamp-2 text-xs text-slate-300">Course: {lead.course_interest || "—"}</p>
         </InfoGroup>
         <InfoGroup title="Tags">

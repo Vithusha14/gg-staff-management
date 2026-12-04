@@ -66,6 +66,7 @@ const adminGroups: NavigationGroup[] = [
   {
     label: "Leads",
     items: [
+      { label: "Leads", href: "/admin/leads", icon: ClipboardList },
       { label: "Lead Centre", href: "/admin/leads/centre", icon: ClipboardList },
       { label: "Lead Distribution", href: "/admin/leads/distribution", icon: UsersRound },
       { label: "Red Flags", href: "/admin/leads/red-flags", icon: CircleAlert },

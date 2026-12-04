@@ -28,7 +28,7 @@ export function LeadImportForm() {
       return;
     }
     const headers = rows[0].map((header) => header.trim().toLowerCase());
-    const allowed = ["student_name", "student_email", "student_phone", "course_interest", "source", "status", "notes"];
+    const allowed = ["student_name", "student_email", "student_phone", "course_interest", "destination_country", "source", "status", "notes"];
     if (new Set(headers).size !== headers.length || headers.some((header) => !allowed.includes(header)) || !headers.includes("student_name")) {
       setPreviewError("The CSV must have unique supported headers and include student_name.");
       return;
@@ -58,7 +58,7 @@ export function LeadImportForm() {
         />
       </label>
       <p className="text-xs text-slate-500">
-        Headers: student_name, student_email, student_phone, course_interest, source, status, notes. All imported leads start unassigned.
+        Headers: student_name, student_email, student_phone, course_interest, destination_country, source, status, notes. Automatic assignment runs only when enabled and a counselor is eligible.
       </p>
       <Link href="/api/leads/template.csv" prefetch={false} className="mt-2 inline-flex text-xs font-semibold text-sky-800 hover:underline">
         Download CSV template

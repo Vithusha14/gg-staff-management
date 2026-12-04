@@ -24,7 +24,7 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
   const supabase = await createClient();
   let leadQuery = supabase
     .from("leads")
-    .select("id, student_name, student_email, student_phone, course_interest, source, status, notes, created_by, assigned_to, created_at, updated_at", { count: "exact" })
+    .select("id, student_name, student_email, student_phone, course_interest, destination_country, source, status, notes, created_by, assigned_to, created_at, updated_at", { count: "exact" })
     .order("updated_at", { ascending: false })
     .limit(200);
   if (search) {

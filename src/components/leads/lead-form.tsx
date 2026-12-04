@@ -86,6 +86,12 @@ export function LeadForm({
               error={state.fieldErrors?.course_interest}
             />
             <Field
+              name="destination_country"
+              label="Destination country"
+              defaultValue={lead?.destination_country ?? ""}
+              error={state.fieldErrors?.destination_country}
+            />
+            <Field
               name="source"
               label="Lead source"
               defaultValue={lead?.source ?? ""}

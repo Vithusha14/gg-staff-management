@@ -24,6 +24,7 @@ export const leadSchema = z.object({
   student_email: z.string().nullable(),
   student_phone: z.string().nullable(),
   course_interest: z.string().nullable(),
+  destination_country: z.string().nullable(),
   source: z.string().nullable(),
   status: z.enum(LEAD_STATUSES),
   notes: z.string().nullable(),

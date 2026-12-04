@@ -16,7 +16,7 @@ import {
 } from "./types";
 
 const LEAD_SELECT =
-  "id, student_name, student_email, student_phone, course_interest, source, status, notes, created_by, assigned_to, created_at, updated_at";
+  "id, student_name, student_email, student_phone, course_interest, destination_country, source, status, notes, created_by, assigned_to, created_at, updated_at";
 const FOLLOWUP_SELECT =
   "id, lead_id, author_id, interaction_type, notes, outcome, next_followup_at, created_at";
 

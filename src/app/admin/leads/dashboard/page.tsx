@@ -67,7 +67,7 @@ export default async function AdminLeadsDashboardPage({
           <p className="mt-1 text-sm text-slate-400">All student enquiries and prospects.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/admin/leads" className="lead-chip">Open Lead Centre</Link>
+          <Link href="/admin/leads/centre" className="lead-chip">Open Lead Centre</Link>
           <Link href={`/api/leads.csv?${new URLSearchParams({ search: searchValue, status }).toString()}`} prefetch={false} className="lead-chip"><ClipboardList aria-hidden="true" className="size-4" /> CSV</Link>
           <Link href="/admin/leads/new" className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#6179ff] px-3 text-xs font-bold text-white hover:bg-[#5069ee]"><Plus aria-hidden="true" className="size-4" /> Add Lead</Link>
           <details className="relative">
