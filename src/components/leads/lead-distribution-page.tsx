@@ -160,7 +160,7 @@ export function LeadDistributionPage({
               const entry = poolByStaff.get(person.id);
               const eligibleStatus = person.employment_status === "active";
               return (
-                <form key={person.id} action={saveLeadDistributionPoolAction} className="grid gap-3 rounded-xl border border-slate-700 p-3 lg:grid-cols-[minmax(12rem,1fr)_8rem_8rem_repeat(3,minmax(8rem,1fr))_auto] lg:items-end">
+                <form key={person.id} action={saveLeadDistributionPoolAction} className="grid gap-3 rounded-xl border border-slate-700 p-3 lg:grid-cols-[minmax(12rem,1fr)_8rem_8rem_repeat(2,minmax(8rem,1fr))_auto] lg:items-end">
                   <input type="hidden" name="staff_id" value={person.id} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-100">{getDistributionStaffName(person)}</p>
@@ -179,7 +179,6 @@ export function LeadDistributionPage({
                     Max open
                     <input type="number" name="max_open_leads" min="1" max="1000" defaultValue={entry?.max_open_leads ?? ""} placeholder="Default" className="lead-input mt-1" />
                   </label>
-                  <ListInput label="Destinations" name="destinations" values={entry?.destinations ?? []} placeholder="Australia, Canada" />
                   <ListInput label="Courses" name="courses" values={entry?.courses ?? []} placeholder="Nursing, Business" />
                   <ListInput label="Sources" name="sources" values={entry?.sources ?? []} placeholder="Walk-in, Website" />
                   <button type="submit" className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-600 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800">
@@ -374,10 +373,6 @@ function RuleForm({
         <label className="text-xs font-semibold text-slate-400">
           Course contains
           <input name="match_course" defaultValue={existing?.match_course ?? ""} placeholder="e.g. nursing" className="lead-input mt-1" />
-        </label>
-        <label className="text-xs font-semibold text-slate-400">
-          Destination contains
-          <input name="match_destination" defaultValue={existing?.match_destination ?? ""} placeholder="e.g. Australia" className="lead-input mt-1" />
         </label>
         <label className="text-xs font-semibold text-slate-400 sm:col-span-2">
           Counselor targets

@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -5,7 +6,11 @@ import { useActionState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { saveLeadAction } from "@/app/staff-actions";
 import type { Lead, LeadActionState, StaffAssignee } from "@/lib/leads/types";
-import { getAssigneeName, getLeadStatusLabel, LEAD_STATUSES } from "@/lib/leads/types";
+import {
+  getAssigneeName,
+  getLeadStatusLabel,
+  LEAD_STATUSES,
+} from "@/lib/leads/types";
 
 const initialState: LeadActionState = {};
 
@@ -20,7 +25,10 @@ export function LeadForm({
   staffLoadError: boolean;
   backHref: string;
 }) {
-  const [state, formAction, isPending] = useActionState(saveLeadAction, initialState);
+  const [state, formAction, isPending] = useActionState(
+    saveLeadAction,
+    initialState,
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -31,14 +39,17 @@ export function LeadForm({
         <ArrowLeft aria-hidden="true" className="size-4" />
         Back to leads
       </Link>
+
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="mb-6">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-700">
             Lead management
           </p>
+
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             {lead ? "Edit lead" : "Create a lead"}
           </h2>
+
           <p className="mt-2 text-sm text-slate-600">
             Lead records and assignments are checked against database policies.
           </p>
@@ -56,7 +67,11 @@ export function LeadForm({
 
         <form action={formAction} className="space-y-5" noValidate>
           <input type="hidden" name="return_to" value={backHref} />
-          {lead ? <input type="hidden" name="id" value={lead.id} /> : null}
+
+          {lead ? (
+            <input type="hidden" name="id" value={lead.id} />
+          ) : null}
+
           <div className="grid gap-5 sm:grid-cols-2">
             <Field
               name="student_name"
@@ -65,6 +80,7 @@ export function LeadForm({
               defaultValue={lead?.student_name ?? ""}
               error={state.fieldErrors?.student_name}
             />
+
             <Field
               name="student_email"
               label="Email"
@@ -72,6 +88,7 @@ export function LeadForm({
               defaultValue={lead?.student_email ?? ""}
               error={state.fieldErrors?.student_email}
             />
+
             <Field
               name="student_phone"
               label="Phone"
@@ -79,28 +96,26 @@ export function LeadForm({
               defaultValue={lead?.student_phone ?? ""}
               error={state.fieldErrors?.student_phone}
             />
+
             <Field
               name="course_interest"
               label="Course interest"
               defaultValue={lead?.course_interest ?? ""}
               error={state.fieldErrors?.course_interest}
             />
-            <Field
-              name="destination_country"
-              label="Destination country"
-              defaultValue={lead?.destination_country ?? ""}
-              error={state.fieldErrors?.destination_country}
-            />
+
             <Field
               name="source"
               label="Lead source"
               defaultValue={lead?.source ?? ""}
               error={state.fieldErrors?.source}
             />
+
             <label>
               <span className="mb-2 block text-sm font-semibold text-slate-700">
                 Status
               </span>
+
               <select
                 name="status"
                 defaultValue={lead?.status ?? "new"}
@@ -113,28 +128,33 @@ export function LeadForm({
                 ))}
               </select>
             </label>
+
             <label className="sm:col-span-2">
               <span className="mb-2 block text-sm font-semibold text-slate-700">
                 Assign to staff
               </span>
+
               <select
                 name="assigned_to"
                 defaultValue={lead?.assigned_to ?? ""}
                 className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
               >
                 <option value="">Unassigned</option>
+
                 {lead?.assigned_to &&
                 !staff.some((person) => person.id === lead.assigned_to) ? (
                   <option value={lead.assigned_to}>
-                  Current assignee unavailable - reassign or unassign
+                    Current assignee unavailable - reassign or unassign
                   </option>
                 ) : null}
+
                 {staff.map((person) => (
                   <option key={person.id} value={person.id}>
                     {getAssigneeName(person)}
                   </option>
                 ))}
               </select>
+
               <span className="mt-1.5 block text-xs text-slate-500">
                 Only active staff are available for assignment.
                 {lead?.assigned_to &&
@@ -143,10 +163,12 @@ export function LeadForm({
                   : ""}
               </span>
             </label>
+
             <label className="sm:col-span-2">
               <span className="mb-2 block text-sm font-semibold text-slate-700">
                 Internal notes
               </span>
+
               <textarea
                 name="notes"
                 rows={4}
@@ -177,6 +199,7 @@ export function LeadForm({
             >
               Cancel
             </Link>
+
             <button
               type="submit"
               disabled={isPending}
@@ -184,7 +207,11 @@ export function LeadForm({
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-800 px-5 text-sm font-bold text-white hover:bg-sky-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save aria-hidden="true" className="size-4" />
-              {isPending ? "Saving..." : lead ? "Save lead" : "Create lead"}
+              {isPending
+                ? "Saving..."
+                : lead
+                  ? "Save lead"
+                  : "Create lead"}
             </button>
           </div>
         </form>
@@ -214,6 +241,7 @@ function Field({
         {label}
         {required ? <span className="text-red-600"> *</span> : null}
       </span>
+
       <input
         name={name}
         type={type}
@@ -223,7 +251,10 @@ function Field({
         aria-invalid={Boolean(error)}
         className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
       />
-      {error ? <span className="mt-1.5 block text-xs text-red-700">{error}</span> : null}
+
+      {error ? (
+        <span className="mt-1.5 block text-xs text-red-700">{error}</span>
+      ) : null}
     </label>
   );
 }

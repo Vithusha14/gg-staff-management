@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 export const LEAD_STATUSES = [
@@ -24,7 +25,6 @@ export const leadSchema = z.object({
   student_email: z.string().nullable(),
   student_phone: z.string().nullable(),
   course_interest: z.string().nullable(),
-  destination_country: z.string().nullable(),
   source: z.string().nullable(),
   status: z.enum(LEAD_STATUSES),
   notes: z.string().nullable(),
@@ -51,7 +51,9 @@ export const leadActivitySchema = z.object({
   actor_name: z.string().nullable(),
   action: z.enum(["insert", "update", "delete"]),
   entity_type: z.enum(["leads", "lead_followups"]),
-  metadata: z.object({ changed_fields: z.array(z.string()).optional() }),
+  metadata: z.object({
+    changed_fields: z.array(z.string()).optional(),
+  }),
   created_at: z.string(),
 });
 
@@ -60,7 +62,12 @@ export const staffAssigneeSchema = z.object({
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
   work_email: z.string().nullable(),
-  employment_status: z.enum(["active", "on_leave", "inactive", "terminated"]),
+  employment_status: z.enum([
+    "active",
+    "on_leave",
+    "inactive",
+    "terminated",
+  ]),
 });
 
 export type Lead = z.infer<typeof leadSchema>;
@@ -99,11 +106,23 @@ export function getLeadStatusLabel(status: Lead["status"]) {
 }
 
 export function getAssigneeName(
-  assignee: Pick<StaffAssignee, "first_name" | "last_name" | "work_email"> | null,
+  assignee: Pick<
+    StaffAssignee,
+    "first_name" | "last_name" | "work_email"
+  > | null,
 ) {
-  if (!assignee) return "Unassigned";
-  const name = [assignee.first_name, assignee.last_name]
-    .filter((part): part is string => Boolean(part?.trim()))
+  if (!assignee) {
+    return "Unassigned";
+  }
+
+  const name = [
+    assignee.first_name,
+    assignee.last_name,
+  ]
+    .filter(
+      (part): part is string => Boolean(part?.trim()),
+    )
     .join(" ");
+
   return name || assignee.work_email || "Staff member";
 }

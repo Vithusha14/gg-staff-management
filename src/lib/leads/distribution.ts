@@ -25,7 +25,6 @@ const poolSchema = z.object({
   staff_id: z.string().uuid(),
   enabled: z.boolean(),
   max_open_leads: z.number().int().nullable(),
-  destinations: z.array(z.string()),
   courses: z.array(z.string()),
   sources: z.array(z.string()),
 });
@@ -37,7 +36,6 @@ const ruleSchema = z.object({
   enabled: z.boolean(),
   match_source: z.string().nullable(),
   match_course: z.string().nullable(),
-  match_destination: z.string().nullable(),
   target_staff_ids: z.array(z.string().uuid()),
 });
 
@@ -113,11 +111,11 @@ export async function getLeadDistributionData(): Promise<LeadDistributionData> {
         .order("first_name"),
       supabase
         .from("lead_distribution_pool")
-        .select("staff_id, enabled, max_open_leads, destinations, courses, sources")
+        .select("staff_id, enabled, max_open_leads, courses, sources")
         .order("staff_id"),
       supabase
         .from("lead_distribution_rules")
-        .select("id, name, sort_order, enabled, match_source, match_course, match_destination, target_staff_ids")
+        .select("id, name, sort_order, enabled, match_source, match_course, target_staff_ids")
         .order("sort_order")
         .order("id"),
       supabase.rpc("get_lead_distribution_counts"),

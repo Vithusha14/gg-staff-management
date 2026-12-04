@@ -97,7 +97,7 @@ export async function StaffActivityCenter() {
                   Array.isArray(changedFields) &&
                   changedFields.every((field): field is string => typeof field === "string")
                     ? changedFields.join(", ")
-                    : "—";
+                    : "-";
                 return (
                   <tr key={entry.id}>
                     <td className="px-5 py-4 text-slate-600">

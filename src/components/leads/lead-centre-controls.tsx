@@ -67,7 +67,7 @@ export function LeadCentreHeader({
       <div>
         <h2 className="text-xl font-bold tracking-tight text-slate-100">Lead Centre</h2>
         <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
-          Every enquiry with its full history — click a lead to open its profile, timeline, notes, payments, calls and more
+          Every enquiry with its full history - click a lead to open its profile, timeline, notes, payments, calls and more
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -203,8 +203,6 @@ export function SearchFilterBar({
   const [searchValue, setSearchValue] = useState(search);
   const [courseValue, setCourseValue] = useState(course);
 
-  useEffect(() => setSearchValue(search), [search]);
-  useEffect(() => setCourseValue(course), [course]);
   useEffect(() => {
     if (searchValue === search) return;
     const timer = window.setTimeout(() => updateParams({ search: searchValue || null }), 350);
@@ -271,7 +269,6 @@ export function SearchFilterBar({
               <input type="date" value={dateTo} onChange={(event) => setAdvancedFilter("date_to", event.target.value)} className="lead-input mt-1" />
             </label>
           </div>
-          <p className="text-[11px] text-slate-500">Destination and temperature are not stored in the current lead schema.</p>
         </div>
       </details>
       <ActionButton

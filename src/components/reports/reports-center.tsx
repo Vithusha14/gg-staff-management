@@ -153,7 +153,7 @@ export async function ReportsCenter({
             <article key={metric.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <p className="text-sm font-medium text-slate-500">{metric.label}</p>
               <p className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
-                {metric.value ?? "—"}
+                {metric.value ?? "-"}
               </p>
             </article>
           ))}
@@ -204,7 +204,7 @@ export async function ReportsCenter({
                   {filteredLeads.rows.slice(0, 20).map((lead) => (
                     <tr key={lead.id}>
                       <td className="py-3 pr-4 font-medium text-slate-800">{lead.student_name}</td>
-                      <td className="py-3 pr-4 text-slate-600">{lead.course_interest || "—"}</td>
+                      <td className="py-3 pr-4 text-slate-600">{lead.course_interest || "-"}</td>
                       <td className="py-3 pr-4 capitalize text-slate-600">{titleCase(lead.status)}</td>
                       <td className="py-3 pr-4 text-slate-600">{new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeZone: "Asia/Colombo" }).format(new Date(lead.created_at))}</td>
                     </tr>

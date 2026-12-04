@@ -84,18 +84,16 @@ export async function saveLeadDistributionPoolAction(formData: FormData) {
     finishAction("invalid");
   }
 
-  const destinations = listValue(formData.get("destinations"));
   const courses = listValue(formData.get("courses"));
   const sources = listValue(formData.get("sources"));
   const specializationSchema = z.array(z.string().min(1).max(120)).max(100);
-  if ([destinations, courses, sources].some((values) => !specializationSchema.safeParse(values).success)) {
+  if ([courses, sources].some((values) => !specializationSchema.safeParse(values).success)) {
     finishAction("invalid");
   }
   const { error } = await supabase.from("lead_distribution_pool").upsert({
     staff_id: parsed.data.staff_id,
     enabled: parsed.data.enabled,
     max_open_leads: parsed.data.max_open_leads === "" ? null : parsed.data.max_open_leads,
-    destinations,
     courses,
     sources,
     updated_by: profile.id,
@@ -118,7 +116,6 @@ export async function saveLeadDistributionRuleAction(formData: FormData) {
     enabled: z.boolean(),
     match_source: z.string().trim().max(100),
     match_course: z.string().trim().max(120),
-    match_destination: z.string().trim().max(100),
   }).safeParse({
     id: rawId ?? "",
     name: formData.get("name"),
@@ -126,7 +123,6 @@ export async function saveLeadDistributionRuleAction(formData: FormData) {
     enabled: formData.get("enabled") === "on",
     match_source: formData.get("match_source") ?? "",
     match_course: formData.get("match_course") ?? "",
-    match_destination: formData.get("match_destination") ?? "",
   });
   const targetStaffIds = formData.getAll("target_staff_ids")
     .filter((value): value is string => typeof value === "string");
@@ -151,7 +147,6 @@ export async function saveLeadDistributionRuleAction(formData: FormData) {
     enabled: parsed.data.enabled,
     match_source: parsed.data.match_source || null,
     match_course: parsed.data.match_course || null,
-    match_destination: parsed.data.match_destination || null,
     target_staff_ids: parsedTargets.data,
     created_by: profile.id,
     updated_at: new Date().toISOString(),

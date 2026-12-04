@@ -16,6 +16,7 @@ import {
   ClipboardList,
   ContactRound,
   FileClock,
+  FileText,
   GitBranch,
   LayoutDashboard,
   ListTodo,
@@ -114,7 +115,8 @@ const hrGroups: NavigationGroup[] = [
       { label: "HR Reports", href: "/hr/reports", icon: ChartNoAxesCombined },
       { label: "Notifications", href: "/hr/notifications", icon: Bell },
       { label: "My Profile", href: "/hr/profile", icon: ContactRound },
-      { label: "Settings", href: "/hr/settings", icon: Settings },
+      { label: "Policies", href: "/hr/policies", icon: FileText },
+      // { label: "Settings", href: "/hr/settings", icon: Settings },
     ],
   },
 ];

@@ -116,6 +116,7 @@ function LeadCentreView({
       />
       <StageFilterChips currentParams={currentParams} selected={filters.status} counts={counts} />
       <SearchFilterBar
+        key={`${filters.search}:${filters.course ?? ""}`}
         currentParams={currentParams}
         search={filters.search}
         source={filters.source}
@@ -376,7 +377,7 @@ sourceGroup: (() => {
                   aria-current={filters.status === status ? "true" : undefined}
                   className="lead-chip"
                 >
-                  {getLeadStatusLabel(status)} ({filterCounts?.ok ? filterCounts.statuses[status] ?? 0 : "—"})
+                  {getLeadStatusLabel(status)} ({filterCounts?.ok ? filterCounts.statuses[status] ?? 0 : "-"})
                 </Link>
               ))}
             </nav>

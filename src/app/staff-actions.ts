@@ -579,7 +579,7 @@ export async function importLeadsAction(
     return { status: "error", message: "CSV must have valid quoting and contain 1 to 1,000 data rows." };
   }
   const headers = parsedRows[0].map((header) => header.trim().toLowerCase());
-  const allowedHeaders = ["student_name", "student_email", "student_phone", "course_interest", "destination_country", "source", "status", "notes"];
+  const allowedHeaders = ["student_name", "student_email", "student_phone", "course_interest", "source", "status", "notes"];
   if (
     new Set(headers).size !== headers.length ||
     headers.some((header) => !allowedHeaders.includes(header)) ||
@@ -600,7 +600,6 @@ export async function importLeadsAction(
     student_email: string | null;
     student_phone: string | null;
     course_interest: string | null;
-    destination_country: string | null;
     source: string | null;
     status: (typeof LEAD_STATUSES)[number];
     notes: string | null;
@@ -617,7 +616,6 @@ export async function importLeadsAction(
       student_email: optional("student_email").trim(),
       student_phone: optional("student_phone").trim(),
       course_interest: optional("course_interest").trim(),
-      destination_country: optional("destination_country").trim(),
       source: optional("source").trim(),
       status: optional("status").trim() || "new",
       notes: optional("notes").trim(),
@@ -630,7 +628,6 @@ export async function importLeadsAction(
         "Enter a valid phone number.",
       ),
       course_interest: z.string().max(160),
-      destination_country: z.string().max(100),
       source: z.string().max(100),
       status: z.enum(LEAD_STATUSES),
       notes: z.string().max(5000),
@@ -653,7 +650,6 @@ export async function importLeadsAction(
       student_email: normalizedEmail || null,
       student_phone: result.data.student_phone || null,
       course_interest: result.data.course_interest || null,
-      destination_country: result.data.destination_country || null,
       source: result.data.source || null,
       status: result.data.status,
       notes: result.data.notes || null,
@@ -720,7 +716,6 @@ const leadSchema = z.object({
   ),
   student_phone: optionalPhone,
   course_interest: optionalText(160),
-  destination_country: optionalText(100),
   source: optionalText(100),
   status: z.enum(LEAD_STATUSES),
   notes: optionalText(5000),
@@ -750,7 +745,6 @@ export async function saveLeadAction(
     student_email: formData.get("student_email") ?? "",
     student_phone: formData.get("student_phone") ?? "",
     course_interest: formData.get("course_interest") ?? "",
-    destination_country: formData.get("destination_country") ?? "",
     source: formData.get("source") ?? "",
     status: formData.get("status"),
     notes: formData.get("notes") ?? "",
@@ -774,7 +768,6 @@ export async function saveLeadAction(
     student_email: parsed.data.student_email?.toLowerCase() ?? null,
     student_phone: parsed.data.student_phone,
     course_interest: parsed.data.course_interest,
-    destination_country: parsed.data.destination_country,
     source: parsed.data.source,
     status: parsed.data.status,
     notes: parsed.data.notes,

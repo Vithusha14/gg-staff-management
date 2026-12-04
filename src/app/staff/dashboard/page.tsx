@@ -59,28 +59,28 @@ export default async function StaffDashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="My assigned leads"
-          value={leads.error ? "—" : leads.count ?? 0}
+          value={leads.error ? "-" : leads.count ?? 0}
           supportingText="Leads assigned to your account"
           icon={ClipboardList}
           tone="blue"
         />
         <MetricCard
           label="Open tasks"
-          value={tasks.error ? "—" : tasks.count ?? 0}
+          value={tasks.error ? "-" : tasks.count ?? 0}
           supportingText="Tasks assigned to you"
           icon={ListTodo}
           tone="cyan"
         />
         <MetricCard
           label="Pending leave requests"
-          value={leave.error ? "—" : leave.count ?? 0}
+          value={leave.error ? "-" : leave.count ?? 0}
           supportingText="Awaiting HR or Admin review"
           icon={CalendarDays}
           tone="neutral"
         />
         <MetricCard
           label="Unread notifications"
-          value={notifications.error ? "—" : notifications.count ?? 0}
+          value={notifications.error ? "-" : notifications.count ?? 0}
           supportingText="Notifications not yet read"
           icon={Bell}
           tone="navy"

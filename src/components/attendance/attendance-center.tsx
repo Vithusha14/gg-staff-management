@@ -160,7 +160,7 @@ export async function AttendanceCenter({
                     {formatTime(row.check_in_at)}
                   </td>
                   <td className="px-5 py-4 text-slate-600">
-                    {row.check_out_at ? formatTime(row.check_out_at) : "—"}
+                    {row.check_out_at ? formatTime(row.check_out_at) : "-"}
                   </td>
                   <td className="px-5 py-4">
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">

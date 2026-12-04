@@ -28,7 +28,7 @@ export function LeadImportForm() {
       return;
     }
     const headers = rows[0].map((header) => header.trim().toLowerCase());
-    const allowed = ["student_name", "student_email", "student_phone", "course_interest", "destination_country", "source", "status", "notes"];
+    const allowed = ["student_name", "student_email", "student_phone", "course_interest", "source", "status", "notes"];
     if (new Set(headers).size !== headers.length || headers.some((header) => !allowed.includes(header)) || !headers.includes("student_name")) {
       setPreviewError("The CSV must have unique supported headers and include student_name.");
       return;
@@ -58,7 +58,7 @@ export function LeadImportForm() {
         />
       </label>
       <p className="text-xs text-slate-500">
-        Headers: student_name, student_email, student_phone, course_interest, destination_country, source, status, notes. Automatic assignment runs only when enabled and a counselor is eligible.
+        Headers: student_name, student_email, student_phone, course_interest, source, status, notes. Automatic assignment runs only when enabled and a counselor is eligible.
       </p>
       <Link href="/api/leads/template.csv" prefetch={false} className="mt-2 inline-flex text-xs font-semibold text-sky-800 hover:underline">
         Download CSV template
@@ -73,7 +73,7 @@ export function LeadImportForm() {
               <tbody>
                 {preview.slice(1, 4).map((row, index) => (
                   <tr key={index} className="border-t border-[#26334f]">
-                    {row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-40 truncate px-2 py-1">{cell || "—"}</td>)}
+                    {row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-40 truncate px-2 py-1">{cell || "-"}</td>)}
                   </tr>
                 ))}
               </tbody>
