@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  Plus,
+  Table2,
+} from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import {
@@ -10,6 +18,7 @@ import {
 import { getStaffFullName } from "@/lib/staff/types";
 
 type SearchParams = Record<string, string | string[] | undefined>;
+type View = "grid" | "table";
 
 function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
@@ -27,6 +36,54 @@ function buildHref(
   if (page > 1) search.set("page", String(page));
   const query = search.toString();
   return query ? `${basePath}?${query}` : basePath;
+}
+
+const statusStyles: Record<string, string> = {
+  active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  on_leave: "bg-amber-50 text-amber-700 ring-amber-200",
+  inactive: "bg-slate-100 text-slate-600 ring-slate-200",
+  terminated: "bg-red-50 text-red-700 ring-red-200",
+};
+
+function StatusPill({ status }: { status: string }) {
+  const style =
+    statusStyles[status] ?? "bg-sky-50 text-sky-700 ring-sky-200";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${style}`}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {status.replace("_", " ")}
+    </span>
+  );
+}
+
+function initials(name: string) {
+  return (
+    name
+      .split(/[\s\-_]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "?"
+  );
+}
+
+function Avatar({ name, large = false }: { name: string; large?: boolean }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-100 to-indigo-100 font-bold text-sky-900 ring-1 ring-slate-200 ${
+        large ? "size-14 text-lg" : "size-10 text-sm"
+      }`}
+    >
+      {initials(name)}
+    </div>
+  );
+}
+
+function Muted({ children }: { children: React.ReactNode }) {
+  return <span className="text-slate-400">{children}</span>;
 }
 
 function SortLink({
@@ -75,6 +132,8 @@ export async function StaffDirectory({
       ? rawSort
       : "last_name";
   const direction = firstParam(searchParams.direction) === "desc" ? "desc" : "asc";
+  const view: View = firstParam(searchParams.view) === "table" ? "table" : "grid";
+
   const filters = {
     search: firstParam(searchParams.search).slice(0, 100),
     role: firstParam(searchParams.role),
@@ -96,9 +155,16 @@ export async function StaffDirectory({
     department: filters.department,
     sort,
     direction,
+    view,
   };
   const count = result.ok ? result.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / filters.pageSize));
+  const hasFilters = Boolean(
+    filters.search || filters.role || filters.status || filters.department,
+  );
+
+  const inputCls =
+    "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100";
 
   return (
     <div className="space-y-6">
@@ -122,6 +188,11 @@ export async function StaffDirectory({
         method="get"
         className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5"
       >
+        {/* view, sort persist aagum filter apply pannaalum */}
+        <input type="hidden" name="view" value={view} />
+        <input type="hidden" name="sort" value={sort} />
+        <input type="hidden" name="direction" value={direction} />
+
         <label className="sm:col-span-2 lg:col-span-2">
           <span className="mb-1.5 block text-xs font-semibold text-slate-600">
             Search team
@@ -131,18 +202,14 @@ export async function StaffDirectory({
             name="search"
             defaultValue={filters.search}
             placeholder="Name, email, department or title"
-            className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"
+            className={inputCls}
           />
         </label>
         <label>
           <span className="mb-1.5 block text-xs font-semibold text-slate-600">
             Role
           </span>
-          <select
-            name="role"
-            defaultValue={filters.role}
-            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"
-          >
+          <select name="role" defaultValue={filters.role} className={inputCls}>
             <option value="">All roles</option>
             <option value="staff">Staff</option>
             <option value="hr_manager">HR Manager</option>
@@ -152,11 +219,7 @@ export async function StaffDirectory({
           <span className="mb-1.5 block text-xs font-semibold text-slate-600">
             Status
           </span>
-          <select
-            name="status"
-            defaultValue={filters.status}
-            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"
-          >
+          <select name="status" defaultValue={filters.status} className={inputCls}>
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="on_leave">On leave</option>
@@ -171,7 +234,7 @@ export async function StaffDirectory({
           <select
             name="department"
             defaultValue={filters.department}
-            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"
+            className={inputCls}
           >
             <option value="">All departments</option>
             {departmentsResult.ok
@@ -183,12 +246,23 @@ export async function StaffDirectory({
               : null}
           </select>
         </label>
-        <button
-          type="submit"
-          className="h-10 self-end rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Apply filters
-        </button>
+
+        <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-5">
+          <button
+            type="submit"
+            className="h-10 rounded-xl bg-sky-800 px-5 text-sm font-bold text-white transition hover:bg-sky-900"
+          >
+            Apply filters
+          </button>
+          {hasFilters ? (
+            <Link
+              href={buildHref(basePath, { view, sort, direction }, 1)}
+              className="text-sm font-semibold text-sky-800 hover:text-sky-950"
+            >
+              Clear filters
+            </Link>
+          ) : null}
+        </div>
       </form>
 
       {!departmentsResult.ok ? (
@@ -211,101 +285,236 @@ export async function StaffDirectory({
         </p>
       ) : result.rows.length === 0 ? (
         <EmptyState
-          title={filters.search || filters.role || filters.status ? "No matching staff" : "No staff profiles"}
+          title={hasFilters ? "No matching staff" : "No staff profiles"}
           description={
-            filters.search || filters.role || filters.status
+            hasFilters
               ? "Try changing or clearing the filters."
               : "Staff profiles will appear here after team members have been invited."
           }
         />
       ) : (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold text-slate-900">Team directory</h2>
-            <p className="text-xs text-slate-500">
-              {count} {count === 1 ? "person" : "people"}
-            </p>
+          {/* Header: count + view toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Team directory</h2>
+              <p className="text-xs text-slate-500">
+                {count} {count === 1 ? "person" : "people"}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-4">
+              {view === "grid" ? (
+                <div className="hidden items-center gap-3 text-xs font-semibold text-slate-500 sm:flex">
+                  <span>Sort by</span>
+                  <SortLink
+                    basePath={basePath}
+                    params={params}
+                    sort="last_name"
+                    activeSort={sort}
+                    direction={direction}
+                  >
+                    Name
+                  </SortLink>
+                  <SortLink
+                    basePath={basePath}
+                    params={params}
+                    sort="department"
+                    activeSort={sort}
+                    direction={direction}
+                  >
+                    Department
+                  </SortLink>
+                  <SortLink
+                    basePath={basePath}
+                    params={params}
+                    sort="created_at"
+                    activeSort={sort}
+                    direction={direction}
+                  >
+                    Newest
+                  </SortLink>
+                </div>
+              ) : null}
+
+              <div
+                role="group"
+                aria-label="Switch view"
+                className="flex rounded-xl border border-slate-200 p-1"
+              >
+                <Link
+                  href={buildHref(basePath, { ...params, view: "grid" }, page)}
+                  aria-current={view === "grid" ? "true" : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    view === "grid"
+                      ? "bg-sky-800 text-white"
+                      : "text-slate-600 hover:text-sky-800"
+                  }`}
+                >
+                  <LayoutGrid aria-hidden="true" className="size-3.5" />
+                  Grid
+                </Link>
+                <Link
+                  href={buildHref(basePath, { ...params, view: "table" }, page)}
+                  aria-current={view === "table" ? "true" : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    view === "table"
+                      ? "bg-sky-800 text-white"
+                      : "text-slate-600 hover:text-sky-800"
+                  }`}
+                >
+                  <Table2 aria-hidden="true" className="size-3.5" />
+                  Table
+                </Link>
+              </div>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">
-                    <SortLink
-                      basePath={basePath}
-                      params={params}
-                      sort="last_name"
-                      activeSort={sort}
-                      direction={direction}
-                    >
-                      Team member
-                    </SortLink>
-                  </th>
-                  <th className="px-5 py-3">
-                    <SortLink
-                      basePath={basePath}
-                      params={params}
-                      sort="work_email"
-                      activeSort={sort}
-                      direction={direction}
-                    >
-                      Work email
-                    </SortLink>
-                  </th>
-                  <th className="px-5 py-3">Role</th>
-                  <th className="px-5 py-3">
-                    <SortLink
-                      basePath={basePath}
-                      params={params}
-                      sort="department"
-                      activeSort={sort}
-                      direction={direction}
-                    >
-                      Department
-                    </SortLink>
-                  </th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {result.rows.map((person) => (
-                  <tr key={person.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-4">
-                      <p className="font-semibold text-slate-900">
-                        {getStaffFullName(person)}
+
+          {view === "grid" ? (
+            <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+              {result.rows.map((person) => {
+                const name = getStaffFullName(person);
+                return (
+                  <Link
+                    key={person.id}
+                    href={`${basePath}/${person.id}`}
+                    className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <Avatar name={name} large />
+                      <StatusPill status={person.employment_status} />
+                    </div>
+
+                    <div className="mt-4 min-w-0">
+                      <h3 className="truncate text-base font-bold text-slate-900">
+                        {name}
+                      </h3>
+                      <p className="truncate text-sm text-slate-500">
+                        {person.job_title || <Muted>No title set</Muted>}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {person.job_title || "Role title not set"}
-                      </p>
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {person.work_email || "Not provided"}
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {person.role === "hr_manager" ? "HR Manager" : "Staff"}
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {person.department || "Not assigned"}
-                    </td>
-                    <td className="px-5 py-4">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold capitalize text-slate-700">
-                        {person.employment_status.replace("_", " ")}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <Link
-                        href={`${basePath}/${person.id}`}
-                        className="text-xs font-bold text-sky-800 hover:text-sky-950"
+                    </div>
+
+                    <dl className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Role</dt>
+                        <dd className="font-medium text-slate-700">
+                          {person.role === "hr_manager" ? "HR Manager" : "Staff"}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Department</dt>
+                        <dd className="truncate font-medium text-slate-700">
+                          {person.department || <Muted>—</Muted>}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Email</dt>
+                        <dd className="truncate font-medium text-slate-700">
+                          {person.work_email || <Muted>—</Muted>}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <p className="mt-4 text-xs font-bold text-sky-800 group-hover:text-sky-950">
+                      View profile →
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">
+                      <SortLink
+                        basePath={basePath}
+                        params={params}
+                        sort="last_name"
+                        activeSort={sort}
+                        direction={direction}
                       >
-                        View profile
-                      </Link>
-                    </td>
+                        Team member
+                      </SortLink>
+                    </th>
+                    <th className="px-5 py-3">
+                      <SortLink
+                        basePath={basePath}
+                        params={params}
+                        sort="work_email"
+                        activeSort={sort}
+                        direction={direction}
+                      >
+                        Work email
+                      </SortLink>
+                    </th>
+                    <th className="px-5 py-3">Role</th>
+                    <th className="px-5 py-3">
+                      <SortLink
+                        basePath={basePath}
+                        params={params}
+                        sort="department"
+                        activeSort={sort}
+                        direction={direction}
+                      >
+                        Department
+                      </SortLink>
+                    </th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {result.rows.map((person) => {
+                    const name = getStaffFullName(person);
+                    return (
+                      <tr key={person.id} className="hover:bg-slate-50/70">
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={name} />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-slate-900">
+                                {name}
+                              </p>
+                              <p className="truncate text-xs text-slate-500">
+                                {person.job_title || "No title set"}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3 text-slate-600">
+                          {person.work_email || <Muted>—</Muted>}
+                        </td>
+                        <td className="px-5 py-3">
+                          <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                            {person.role === "hr_manager" ? "HR Manager" : "Staff"}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-slate-600">
+                          {person.department || <Muted>—</Muted>}
+                        </td>
+                        <td className="px-5 py-3">
+                          <StatusPill status={person.employment_status} />
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <Link
+                            href={`${basePath}/${person.id}`}
+                            className="text-xs font-bold text-sky-800 hover:text-sky-950"
+                          >
+                            View profile
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3">
             <p className="text-xs text-slate-500">
               Page {Math.min(page, pageCount)} of {pageCount}
