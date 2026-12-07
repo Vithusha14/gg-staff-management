@@ -43,9 +43,11 @@ function formatTime(value: string) {
 export async function AttendanceCenter({
   role,
   userId,
+  variant = "full",
 }: {
   role: AppRole;
   userId: string;
+  variant?: "full" | "history";
 }) {
   await connection();
   const supabase = await createClient();
@@ -95,7 +97,7 @@ export async function AttendanceCenter({
             : "Review attendance records visible to your account."
         }
       />
-      {role === "staff" ? (
+      {role === "staff" && variant === "full" ? (
         <>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h3 className="font-bold text-slate-900">Today</h3>

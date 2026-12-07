@@ -3,6 +3,7 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { CreateTaskForm, TaskProgressForm } from "@/components/tasks/task-forms";
 import type { AppRole } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
+import { StaffTaskBoard, type StaffBoardTask } from "@/components/tasks/staff-task-board";
 
 type TaskRecord = {
   id: string;
@@ -14,6 +15,7 @@ type TaskRecord = {
   created_by: string;
   assigned_to: string | null;
   due_at: string | null;
+  created_at: string;
 };
 
 type ProfileName = {
@@ -48,7 +50,7 @@ export async function TaskCenter({
   const supabase = await createClient();
   let query = supabase
     .from("tasks")
-    .select("id, title, description, status, priority, progress_percent, created_by, assigned_to, due_at")
+    .select("id, title, description, status, priority, progress_percent, created_by, assigned_to, due_at, created_at")
     .order("due_at", { ascending: true, nullsFirst: false })
     .limit(100);
   if (planner) query = query.not("due_at", "is", null);
@@ -118,6 +120,8 @@ export async function TaskCenter({
           title={planner ? "No upcoming tasks" : "No tasks found"}
           description="Tasks visible to your account will appear here."
         />
+      ) : role === "staff" ? (
+        <StaffTaskBoard tasks={tasks as StaffBoardTask[]} />
       ) : (
         <div className="space-y-3">
           {tasks.map((task) => (

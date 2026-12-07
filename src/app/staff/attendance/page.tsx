@@ -1,7 +1,8 @@
-import { AttendanceCenter } from "@/components/attendance/attendance-center";
-import { requireRole } from "@/lib/auth/server";
+// src/app/staff/attendance/page.tsx
+// Attendance now lives inside the dashboard. Keep this route so old links
+// and the sidebar item "My Attendance" still work.
+import { redirect } from "next/navigation";
 
-export default async function StaffAttendancePage() {
-  const profile = await requireRole("staff");
-  return <AttendanceCenter role={profile.role} userId={profile.id} />;
+export default function StaffAttendancePage() {
+  redirect("/staff/dashboard?tab=history");
 }
