@@ -11,6 +11,7 @@ const settingsSchema = z.object({
   quiet_after_hours: z.number().int(),
   quiet_max_reassignments: z.number().int(),
   quiet_schedule_ready: z.boolean(),
+  last_assigned_staff_id: z.string().uuid().nullable(),
 });
 
 const staffSchema = z.object({
@@ -18,6 +19,7 @@ const staffSchema = z.object({
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
   work_email: z.string().nullable(),
+  job_title: z.string().nullable(),
   employment_status: z.enum(["active", "on_leave", "inactive", "terminated"]),
 });
 
@@ -101,12 +103,12 @@ export async function getLeadDistributionData(): Promise<LeadDistributionData> {
     await Promise.all([
       supabase
         .from("lead_distribution_settings")
-        .select("auto_enabled, assignment_method, max_open_leads, quiet_enabled, quiet_after_hours, quiet_max_reassignments, quiet_schedule_ready")
+        .select("auto_enabled, assignment_method, max_open_leads, quiet_enabled, quiet_after_hours, quiet_max_reassignments, quiet_schedule_ready, last_assigned_staff_id")
         .eq("singleton", true)
         .maybeSingle(),
       supabase
         .from("profiles")
-        .select("id, first_name, last_name, work_email, employment_status")
+        .select("id, first_name, last_name, work_email, job_title, employment_status")
         .eq("role", "staff")
         .order("first_name"),
       supabase
@@ -133,11 +135,13 @@ export async function getLeadDistributionData(): Promise<LeadDistributionData> {
       error?.code === "42P01" ||
       error?.code === "42703" ||
       error?.code === "PGRST204" ||
-      error?.code === "PGRST205"
+      error?.code === "PGRST205" ||
+      error?.code === "PGRST202"
     ) {
+      console.error("Lead distribution migration is missing.", error.code, error.message);
       return { ok: false, migrationRequired: true };
     }
-    console.error("Lead distribution data query failed.", error?.code ?? "unknown");
+    console.error("Lead distribution data query failed.", error?.code ?? "unknown", error?.message ?? "");
     return { ok: false, migrationRequired: false };
   }
 
