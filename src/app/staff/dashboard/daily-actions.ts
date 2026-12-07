@@ -73,7 +73,7 @@ function failMessage(base: string, error: { message: string; code?: string }) {
 
 function refresh() {
   revalidatePath("/staff/dashboard");
-  revalidatePath("/staff/tasks");
+  revalidatePath("/staff/task-board");
 }
 
 /* ------------------------------------------------------------------ */

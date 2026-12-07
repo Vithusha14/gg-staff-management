@@ -241,7 +241,7 @@ export function DailyPlanner({
       });
       if (res.ok) {
         setNotice(res.message);
-        router.push("/staff/tasks");
+        router.push("/staff/task-board");
       } else setError(res.message);
     });
   }
