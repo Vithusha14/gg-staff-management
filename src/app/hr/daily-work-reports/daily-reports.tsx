@@ -91,7 +91,7 @@ export default async function DailyReportsPage({
     month: [monthStart, monthEnd],
     custom: [selectedDate, selectedDate],
   }[selectedPeriod];
-  const [rangeStart, rangeEnd] = periodRange;
+  const [rangeStart, rangeEnd] = periodRange ?? [selectedDate, selectedDate];
 
   const supabase = await createClient();
   let query = supabase

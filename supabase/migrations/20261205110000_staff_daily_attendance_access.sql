@@ -9,6 +9,34 @@
 
 BEGIN;
 
+-- The daily workflow predates the tracked migrations. Create its existing
+-- table only when absent so a clean migration run is self-contained while
+-- installations that already have staff_daily_attendance keep their data.
+CREATE TABLE IF NOT EXISTS public.staff_daily_attendance (
+  id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  work_date date NOT NULL,
+  check_in_at timestamptz,
+  check_out_at timestamptz,
+  work_mode text,
+  mood smallint,
+  focus text,
+  is_late boolean NOT NULL DEFAULT false,
+  latitude double precision,
+  longitude double precision,
+  eod_summary text,
+  eod_blockers text,
+  eod_tomorrow text,
+  eod_incomplete text,
+  eod_incomplete_reason text,
+  eod_completion smallint CHECK (eod_completion BETWEEN 0 AND 100),
+  eod_leads_contacted integer,
+  eod_registrations integer,
+  eod_offers integer,
+  eod_declaration text CHECK (eod_declaration IN ('all_done', 'partial', 'not_filed')),
+  CONSTRAINT staff_daily_attendance_user_work_date_key UNIQUE (user_id, work_date)
+);
+
 -- -----------------------------------------------------
 -- 1. Add daily report and review columns
 -- -----------------------------------------------------

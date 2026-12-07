@@ -10,6 +10,7 @@ import {
   CircleCheck,
   Clock3,
   Coins,
+  FileText,
   MessageCircleWarning,
   PlaneTakeoff,
   UserMinus,
@@ -370,10 +371,14 @@ export default async function HrDashboardPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [profilesRes, attendanceRes, leaveRes, announcementsRes, eventsRes] =
+  const [profilesRes, attendanceRes, dailyReportsRes, leaveRes, announcementsRes, eventsRes] =
     await Promise.all([
       supabase.from("profiles").select("*"),
       supabase.from("attendance").select("*").eq("work_date", selected),
+      supabase
+        .from("staff_daily_attendance")
+        .select("eod_submitted_at")
+        .eq("work_date", selected),
       supabase.from("leave_requests").select("*").limit(500),
       supabase.from("announcements").select("*").limit(20),
       supabase.from("hr_events").select("*").limit(50),
@@ -405,6 +410,8 @@ export default async function HrDashboardPage({
       .map((r) => str(r, PERSON_KEYS))
       .filter((v): v is string => Boolean(v)),
   );
+  const dailyReports = (dailyReportsRes.data ?? []) as Row[];
+  const reportsFiled = dailyReports.filter((r) => Boolean(r.eod_submitted_at)).length;
 
   /* ---- leave ---- */
   const leaves = ((leaveRes.data ?? []) as Row[])
@@ -475,7 +482,7 @@ export default async function HrDashboardPage({
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(0, 4);
 
-  const coreFailed = Boolean(profilesRes.error || attendanceRes.error);
+  const coreFailed = Boolean(profilesRes.error || attendanceRes.error || dailyReportsRes.error);
 
   return (
     <div className="space-y-5 text-slate-100">
@@ -523,13 +530,14 @@ export default async function HrDashboardPage({
         >
           Some dashboard data could not be loaded
           {profilesRes.error ? ` (profiles: ${profilesRes.error.message})` : ""}
-          {attendanceRes.error ? ` (attendance: ${attendanceRes.error.message})` : ""}. Figures
+          {attendanceRes.error ? ` (attendance: ${attendanceRes.error.message})` : ""}
+          {dailyReportsRes.error ? ` (daily reports: ${dailyReportsRes.error.message})` : ""}. Figures
           may be incomplete.
         </p>
       ) : null}
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <StatCard label="Total employees" value={total} icon={UsersRound} tone="blue" />
         <StatCard
           label="Present today"
@@ -548,6 +556,15 @@ export default async function HrDashboardPage({
           tone="red"
         />
         <StatCard label="On leave" value={onLeave} icon={CalendarCheck} tone="violet" />
+        <Link href="/hr/daily-work-reports" className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+          <StatCard
+            label="Reports filed"
+            value={reportsFiled}
+            badge={`of ${dailyReports.length}`}
+            icon={FileText}
+            tone="blue"
+          />
+        </Link>
         <StatCard
           label="Avg. leave balance"
           value={avgBalance ?? "-"}

@@ -16,6 +16,7 @@ import {
   TASK_STATUSES,
   TIMEZONE,
   WORK_MODES,
+  isDoneStatus,
   leadName,
   leadStage,
   type ActionResult,
@@ -74,6 +75,9 @@ function failMessage(base: string, error: { message: string; code?: string }) {
 function refresh() {
   revalidatePath("/staff/dashboard");
   revalidatePath("/staff/task-board");
+  revalidatePath("/admin/staff/dashboard");
+  revalidatePath("/admin/staff/activity");
+  revalidatePath("/hr/dashboard");
 }
 
 /* ------------------------------------------------------------------ */
@@ -336,21 +340,34 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
 
   const taskResult = await supabase
     .from("tasks")
-    .select("status, due_at, created_at")
+    .select("*")
     .eq("assigned_to", profile.id)
-    .limit(250);
+    .limit(300);
   if (taskResult.error) {
     return { ok: false, message: failMessage("Task totals could not be loaded for your report", taskResult.error) };
   }
-  const reportTasks = ((taskResult.data ?? []) as { status: string; due_at: string | null; created_at: string }[])
-    .filter((task) => new Date(task.due_at ?? task.created_at).toLocaleDateString("en-CA", { timeZone: TIMEZONE }) === date);
-  const completedStatuses = new Set(["completed", "done", "complete", "closed"]);
-  const completedCount = reportTasks.filter((task) => completedStatuses.has(task.status)).length;
-  const inProgressCount = reportTasks.filter((task) => task.status === "in_progress").length;
-  const pendingCount = reportTasks.length - completedCount;
-  const overdueCount = reportTasks.filter((task) =>
-    task.due_at && new Date(task.due_at).getTime() < Date.now() && !completedStatuses.has(task.status),
+  const allTasks = (taskResult.data ?? []) as Record<string, unknown>[];
+  const dueAtOf = (task: Record<string, unknown>) => task.due_at ?? task.due_date ?? task.due_on ?? task.deadline;
+  const reportTasks = allTasks.filter((task) => {
+    const dueAt = dueAtOf(task);
+    const taskDate = new Date(String(dueAt ?? task.created_at)).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
+    const completed = isDoneStatus(String(task.status ?? "todo"));
+    // Match /staff/task-board: completed tasks are shown only for today;
+    // open tasks due today, earlier, or without a due date are shown.
+    return completed ? taskDate === date : !dueAt || taskDate <= date;
+  });
+  const completedCount = reportTasks.filter((task) => isDoneStatus(String(task.status ?? "todo"))).length;
+  const now = Date.now();
+  const isOverdue = (task: Record<string, unknown>) => {
+    const dueAt = dueAtOf(task);
+    return Boolean(dueAt && new Date(String(dueAt)).getTime() < now && !isDoneStatus(String(task.status ?? "todo")));
+  };
+  const overdueCount = reportTasks.filter(isOverdue).length;
+  const inProgressCount = reportTasks.filter((task) =>
+    ["in_progress", "blocked"].includes(String(task.status ?? "")) &&
+    !isOverdue(task),
   ).length;
+  const pendingCount = Math.max(0, reportTasks.length - completedCount - inProgressCount - overdueCount);
 
   const { data: reportId, error: reportError } = await supabase.rpc(
     "submit_staff_daily_report",
@@ -397,7 +414,10 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
 
   refresh();
   revalidatePath("/hr/daily-work-reports");
+  revalidatePath("/hr/dashboard");
   revalidatePath("/admin/daily-work-reports");
+  revalidatePath("/admin/staff/activity");
+  revalidatePath("/admin/staff/dashboard");
   return { ok: true, message: `Your daily work report has been submitted successfully to HR and Admin.${warning}` };
 }
 
@@ -449,6 +469,9 @@ export async function reviewDailyReportAction(
 
   revalidatePath("/staff/dashboard");
   revalidatePath("/hr/daily-work-reports");
+  revalidatePath("/hr/dashboard");
   revalidatePath("/admin/daily-work-reports");
+  revalidatePath("/admin/staff/activity");
+  revalidatePath("/admin/staff/dashboard");
   return { ok: true, message: decision === "revision_requested" ? "Correction requested." : decision === "reviewed" ? "Report marked as reviewed." : "Report moved under review." };
 }

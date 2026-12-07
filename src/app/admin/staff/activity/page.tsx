@@ -1,7 +1,10 @@
 import { StaffActivityCenter } from "@/components/activity/staff-activity-center";
 import { requireRole } from "@/lib/auth/server";
 
-export default async function StaffActivityPage() {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function StaffActivityPage({ searchParams }: Props) {
   await requireRole("admin");
-  return <StaffActivityCenter />;
+  const params = await searchParams;
+  return <StaffActivityCenter searchParams={params} />;
 }
