@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { WorkReportCenter } from "@/components/work-reports/work-report-center";
-import { requireRole } from "@/lib/auth/server";
+import DailyReportsPage from "./daily-reports";
 
 export const metadata: Metadata = { title: "Daily Work Reports | Global Guidance" };
 
-export default async function HrDailyWorkReportsPage() {
-  const profile = await requireRole("hr_manager");
-  return <WorkReportCenter role="hr_manager" userId={profile.id} />;
+export default async function HrDailyWorkReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string; status?: string; staff?: string; period?: string }>;
+}) {
+  return <DailyReportsPage searchParams={searchParams} role="hr_manager" />;
 }

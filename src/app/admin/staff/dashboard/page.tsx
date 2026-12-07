@@ -1,73 +1,126 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { UsersRound } from "lucide-react";
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
-import { createClient } from "@/lib/supabase/server";
+import { clock, dayKey, loadStaffDay } from "@/lib/staff-activity";
 
 export const metadata: Metadata = {
   title: "Staff Dashboard | Global Guidance",
 };
 
+const card =
+  "rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900/60";
+
 export default async function AdminStaffDashboardPage() {
   await requireRole("admin");
-  const supabase = await createClient();
-  const [staff, hr, inactive] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("role", "staff"),
-    supabase
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("role", "hr_manager"),
-    supabase
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .in("employment_status", ["inactive", "terminated"])
-      .neq("role", "admin"),
-  ]);
-  const failed = [staff.error, hr.error, inactive.error].some(Boolean);
+  const today = dayKey(new Date());
+  const data = await loadStaffDay(today);
+
+  const staffCount = data.staff.filter((s) => s.roleKey === "staff").length;
+  const hrCount = data.staff.filter((s) => s.roleKey === "hr_manager").length;
+  const inactive = data.staff.filter((s) =>
+    ["inactive", "terminated"].includes((s.status ?? "").toLowerCase()),
+  ).length;
+  const byId = new Map(data.records.map((r) => [r.staff.id, r]));
+
+  const today_ = [
+    { label: "Checked in", value: `${data.counts.checkedIn}/${data.counts.expected}`, tone: "border-t-emerald-500" },
+    { label: "Reports filed", value: String(data.counts.submitted), tone: "border-t-violet-500" },
+    { label: "Late arrivals", value: String(data.counts.late), tone: "border-t-amber-500" },
+    { label: "Not checked in", value: String(data.notCheckedIn.length), tone: "border-t-rose-500" },
+  ];
 
   return (
     <div className="space-y-6">
       <SectionHeading
         eyebrow="People operations"
         title="Staff dashboard"
-        description="A current overview of the team profiles visible to your Admin role."
+        description="Team overview and today's attendance and reporting status."
       />
-      {failed ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          Staff metrics could not be loaded. Refresh the page or contact an
-          administrator if this continues.
+
+      {data.loadFailed ? (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+          Staff metrics could not be loaded. Refresh the page or contact an administrator if this continues.
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <MetricCard
-            label="Staff members"
-            value={staff.count ?? 0}
-            supportingText="Profiles with the staff role"
-            icon={UsersRound}
-            tone="blue"
-          />
-          <MetricCard
-            label="HR managers"
-            value={hr.count ?? 0}
-            supportingText="Profiles with the HR Manager role"
-            icon={UsersRound}
-            tone="cyan"
-          />
-          <MetricCard
-            label="Inactive or terminated"
-            value={inactive.count ?? 0}
-            supportingText="Non-admin profiles requiring review"
-            icon={UsersRound}
-            tone="neutral"
-          />
-        </div>
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <MetricCard label="Staff members" value={staffCount} supportingText="Profiles with the staff role" icon={UsersRound} tone="blue" />
+            <MetricCard label="HR managers" value={hrCount} supportingText="Profiles with the HR Manager role" icon={UsersRound} tone="cyan" />
+            <MetricCard label="Inactive or terminated" value={inactive} supportingText="Non-admin profiles requiring review" icon={UsersRound} tone="neutral" />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {today_.map((s) => (
+              <div key={s.label} className={`${card} border-t-2 px-5 py-4 ${s.tone}`}>
+                <p className="text-3xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{s.value}</p>
+                <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-200">{s.label}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Today</p>
+              </div>
+            ))}
+          </div>
+
+          <section className={`${card} p-5`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Team today</h2>
+              <Link href="/admin/staff/activity" className="text-sm font-semibold text-sky-600 hover:text-sky-700 dark:text-sky-400">
+                View all reports
+              </Link>
+            </div>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead>
+                  <tr className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-2 pr-4 font-semibold">Staff</th>
+                    <th className="py-2 pr-4 font-semibold">Role</th>
+                    <th className="py-2 pr-4 font-semibold">Check-in</th>
+                    <th className="py-2 pr-4 font-semibold">Tasks</th>
+                    <th className="py-2 font-semibold">Report</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {data.staff.map((s) => {
+                    const r = byId.get(s.id);
+                    return (
+                      <tr key={s.id}>
+                        <td className="py-3 pr-4 font-medium text-slate-900 dark:text-slate-100">{s.name}</td>
+                        <td className="py-3 pr-4 capitalize text-slate-600 dark:text-slate-300">{s.role}</td>
+                        <td className="py-3 pr-4 tabular-nums text-slate-600 dark:text-slate-300">
+                          {r ? (
+                            <>
+                              {clock(r.checkInAt)}
+                              {r.isLate ? <span className="ml-2 text-xs font-semibold text-rose-600">Late</span> : null}
+                            </>
+                          ) : (
+                            <span className="text-slate-400">Not in</span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 tabular-nums text-slate-600 dark:text-slate-300">
+                          {r ? (r.total > 0 ? `${r.completed}/${r.total}` : `${r.doneTasks.length} done`) : "-"}
+                        </td>
+                        <td className="py-3">
+                          {r?.submittedAt ? (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                              Filed {clock(r.submittedAt)}
+                            </span>
+                          ) : r ? (
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                              Pending
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
     </div>
   );

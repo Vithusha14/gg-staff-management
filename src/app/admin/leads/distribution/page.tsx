@@ -52,6 +52,8 @@ export default async function LeadDistributionPage({
       preview={preview}
       notice={first(params.notice)}
       error={first(params.error)}
+      trySource={first(params.try_source).slice(0, 100)}
+      tryCourse={first(params.try_course).slice(0, 100)}
     />
   );
 }

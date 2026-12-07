@@ -81,6 +81,7 @@ const adminGroups: NavigationGroup[] = [
     label: "HR Management",
     items: [
       { label: "HR Overview", href: "/admin/hr", icon: BriefcaseBusiness },
+      { label: "Daily Work Reports", href: "/admin/daily-work-reports", icon: FileClock },
       { label: "HR Activity", href: "/admin/hr/activity", icon: FileClock },
       { label: "Staff Monitoring", href: "/admin/hr/staff", icon: Users },
       { label: "Lead Monitoring", href: "/admin/hr/leads", icon: ClipboardList },

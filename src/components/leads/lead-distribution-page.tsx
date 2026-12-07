@@ -1,15 +1,5 @@
 import Link from "next/link";
 import {
-  ArrowRightLeft,
-  Bot,
-  CircleAlert,
-  Clock3,
-  Play,
-  RotateCcw,
-  UsersRound,
-  type LucideIcon,
-} from "lucide-react";
-import {
   deleteLeadDistributionRuleAction,
   runLeadDistributionAction,
   saveLeadDistributionPoolAction,
@@ -22,28 +12,27 @@ import {
   type LeadDistributionData,
   type LeadDistributionPreview,
 } from "@/lib/leads/distribution";
+import { simulateDistribution } from "@/lib/leads/distribution-simulate";
+
+const SETTINGS_FORM = "distribution-settings";
 
 function commaList(values: string[]) {
   return values.join(", ");
 }
 
-function StatusNotice({
-  result,
-  error,
-}: {
-  result: string;
-  error: string;
-}) {
-  const notice = result === "saved"
-    ? "Distribution settings saved."
-    : result === "ran"
-      ? "The distribution run completed."
-      : "";
-  const errorMessage = error === "failed"
-    ? "The requested change could not be saved. Check the database migration and your access."
-    : error === "invalid"
-      ? "Some values are invalid. Review the highlighted settings and try again."
-      : "";
+function StatusNotice({ result, error }: { result: string; error: string }) {
+  const notice =
+    result === "saved"
+      ? "Distribution settings saved."
+      : result === "ran"
+        ? "The distribution run completed."
+        : "";
+  const errorMessage =
+    error === "failed"
+      ? "The requested change could not be saved. Check the database migration and your access."
+      : error === "invalid"
+        ? "Some values are invalid. Review the settings and try again."
+        : "";
   if (!notice && !errorMessage) return null;
 
   return (
@@ -60,205 +49,410 @@ function StatusNotice({
   );
 }
 
+function SectionHead({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div>
+      <h3 className="text-base font-bold text-slate-100">{title}</h3>
+      {hint ? <p className="mt-1 text-sm text-slate-400">{hint}</p> : null}
+    </div>
+  );
+}
+
 export function LeadDistributionPage({
   data,
   preview,
   notice,
   error,
+  trySource = "",
+  tryCourse = "",
 }: {
   data: Extract<LeadDistributionData, { ok: true }>;
   preview: LeadDistributionPreview | null;
   notice: string;
   error: string;
+  trySource?: string;
+  tryCourse?: string;
 }) {
   const poolByStaff = new Map(data.pool.map((entry) => [entry.staff_id, entry]));
+  const openByStaff = new Map(data.counts.staff.map((item) => [item.staff_id, item.open_leads]));
+  const auto = data.settings.auto_enabled;
+  const simulation = trySource || tryCourse ? simulateDistribution(data, { source: trySource, course: tryCourse }) : null;
 
   return (
     <div className="lead-workspace space-y-5" data-lead-workspace="distribution">
-      <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+      {/* One hidden form that every settings input points to with form="distribution-settings" */}
+      <form id={SETTINGS_FORM} action={saveLeadDistributionSettingsAction} />
+
+      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
-          <p className="text-sm font-bold text-[#91a7ff]">CRM · Automated routing</p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-100">Lead Distribution</h2>
-          <p className="mt-1 max-w-3xl text-sm text-slate-400">
-            Manage the counselor pool, capacity, routing rules, fair assignment and quiet-lead follow-up.
+          <h2 className="text-xl font-bold text-slate-100">Lead Distribution</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            New leads go to the right counsellor automatically — fair turns, rules, caps, and no leads for people on leave.
           </p>
         </div>
-        <Link href="/admin/leads/centre" className="lead-chip self-start lg:self-auto">
-          <ArrowRightLeft aria-hidden="true" className="size-4" />
-          Open Lead Centre
-        </Link>
+        <button
+          type="submit"
+          form={SETTINGS_FORM}
+          className="inline-flex h-9 items-center justify-center rounded-lg bg-[#6179ff] px-5 text-sm font-bold text-white hover:bg-[#5069ee]"
+        >
+          Save
+        </button>
       </header>
 
       <StatusNotice result={notice} error={error} />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric icon={UsersRound} label="Open leads" value={data.counts.total_open} />
-        <Metric icon={CircleAlert} label="Unassigned pool" value={data.counts.unassigned_open} />
-        <Metric icon={UsersRound} label="Eligible counselors" value={data.pool.filter((entry) => entry.enabled && data.staff.some((person) => person.id === entry.staff_id && person.employment_status === "active")).length} />
-        <Metric icon={Clock3} label="Quiet lead threshold" value={`${data.settings.quiet_after_hours}h`} />
-      </div>
-
+      {/* Auto-distribution switch */}
       <section className="lead-surface rounded-xl border p-5">
-        <SectionTitle icon={Bot} title="Distribution settings" description="Choose how new leads are assigned and set the default open-lead cap." />
-        <form action={saveLeadDistributionSettingsAction} className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="flex items-center gap-3 rounded-xl border border-slate-700 px-3 py-3 text-sm text-slate-200">
-            <input type="checkbox" name="auto_enabled" defaultChecked={data.settings.auto_enabled} className="size-4 accent-indigo-500" />
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-3 text-base font-bold text-slate-100">
+            <input
+              type="checkbox"
+              name="auto_enabled"
+              form={SETTINGS_FORM}
+              defaultChecked={auto}
+              className="size-5 accent-indigo-500"
+            />
             <span>
-              <span className="block font-semibold">Auto-assign new leads</span>
-              <span className="mt-0.5 block text-xs text-slate-400">Assign on lead creation</span>
+              Auto-distribution is{" "}
+              <span className={auto ? "text-emerald-400" : "text-orange-400"}>{auto ? "ON" : "OFF"}</span>
             </span>
           </label>
-          <label className="text-xs font-semibold text-slate-400">
-            Assignment method
-            <select name="assignment_method" defaultValue={data.settings.assignment_method} className="lead-input mt-1.5">
-              <option value="round_robin">Fair turn (round robin)</option>
-              <option value="fewest_open">Fewest open leads</option>
-            </select>
-          </label>
-          <label className="text-xs font-semibold text-slate-400">
-            Default maximum open leads
-            <input type="number" name="max_open_leads" min="1" max="1000" required defaultValue={data.settings.max_open_leads} className="lead-input mt-1.5" />
-          </label>
-          <div className="flex items-end">
-            <button type="submit" className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#6179ff] px-4 text-sm font-bold text-white hover:bg-[#5069ee]">
-              Save settings
-            </button>
-          </div>
-          <label className="flex items-center gap-3 rounded-xl border border-slate-700 px-3 py-3 text-sm text-slate-200 sm:col-span-2">
-            <input type="checkbox" name="quiet_enabled" defaultChecked={data.settings.quiet_enabled} className="size-4 accent-indigo-500" />
-            <span>
-              <span className="block font-semibold">Reassign quiet leads automatically</span>
-              <span className="mt-0.5 block text-xs text-slate-400">Only open leads with no follow-up after the current assignment are considered.</span>
-            </span>
-          </label>
-          <label className="text-xs font-semibold text-slate-400">
-            Quiet after (hours)
-            <input type="number" name="quiet_after_hours" min="1" max="720" required defaultValue={data.settings.quiet_after_hours} className="lead-input mt-1.5" />
-          </label>
-          <label className="text-xs font-semibold text-slate-400">
-            Maximum quiet reassignments (90 days)
-            <input type="number" name="quiet_max_reassignments" min="0" max="20" required defaultValue={data.settings.quiet_max_reassignments} className="lead-input mt-1.5" />
-          </label>
-        </form>
-        <div className={`mt-4 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-          data.settings.quiet_schedule_ready
-            ? "border-emerald-900 bg-emerald-950/50 text-emerald-300"
-            : "border-amber-900 bg-amber-950/40 text-amber-200"
-        }`}>
-          <Clock3 aria-hidden="true" className="size-4" />
-          {data.settings.quiet_schedule_ready
-            ? "Hourly quiet-lead schedule is configured."
-            : "The hourly scheduler is unavailable. Enable pg_cron and apply the migration's schedule block to activate automatic quiet-lead checks."}
-        </div>
-      </section>
-
-      <section className="lead-surface rounded-xl border p-5">
-        <SectionTitle icon={UsersRound} title="Counselor pool" description="Enable staff for routing, set capacity overrides, and add specialization values (comma-separated)." />
-        {data.staff.length ? (
-          <div className="mt-4 space-y-3">
-            {data.staff.map((person) => {
-              const entry = poolByStaff.get(person.id);
-              const eligibleStatus = person.employment_status === "active";
-              return (
-                <form key={person.id} action={saveLeadDistributionPoolAction} className="grid gap-3 rounded-xl border border-slate-700 p-3 lg:grid-cols-[minmax(12rem,1fr)_8rem_8rem_repeat(2,minmax(8rem,1fr))_auto] lg:items-end">
-                  <input type="hidden" name="staff_id" value={person.id} />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-100">{getDistributionStaffName(person)}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      {data.counts.staff.find((count) => count.staff_id === person.id)?.open_leads ?? 0} open leads
-                    </p>
-                    <p className={`mt-1 text-xs ${eligibleStatus ? "text-emerald-300" : "text-amber-300"}`}>
-                      {person.employment_status.replace("_", " ")}{eligibleStatus ? "" : " · currently ineligible"}
-                    </p>
-                  </div>
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-                    <input type="checkbox" name="enabled" defaultChecked={entry?.enabled === true && eligibleStatus} className="size-4 accent-indigo-500" />
-                    In pool
-                  </label>
-                  <label className="text-xs font-semibold text-slate-400">
-                    Max open
-                    <input type="number" name="max_open_leads" min="1" max="1000" defaultValue={entry?.max_open_leads ?? ""} placeholder="Default" className="lead-input mt-1" />
-                  </label>
-                  <ListInput label="Courses" name="courses" values={entry?.courses ?? []} placeholder="Nursing, Business" />
-                  <ListInput label="Sources" name="sources" values={entry?.sources ?? []} placeholder="Walk-in, Website" />
-                  <button type="submit" className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-600 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800">
-                    Save
-                  </button>
-                </form>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="mt-4 rounded-lg border border-amber-900 bg-amber-950/40 p-3 text-sm text-amber-200">No Staff profiles were found. Add active staff before enabling distribution.</p>
-        )}
-      </section>
-
-      <section className="lead-surface rounded-xl border p-5">
-        <SectionTitle icon={ArrowRightLeft} title="Ordered routing rules" description="The first enabled rule that matches the lead is used. A blank condition matches any value." />
-        <div className="mt-4 space-y-3">
-          {data.rules.map((rule) => (
-            <RuleForm key={rule.id} rule={rule} staff={data.staff} />
-          ))}
-          <RuleForm staff={data.staff} sortOrder={data.rules.length ? Math.max(...data.rules.map((rule) => rule.sort_order)) + 1 : 0} />
-        </div>
-      </section>
-
-      <section className="lead-surface rounded-xl border p-5">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <SectionTitle icon={Play} title="Run and preview" description="Preview does not write assignments. Manual runs respect eligibility, capacity, specializations and rules." />
-          <div className="flex flex-wrap gap-2">
-            <Link href="/admin/leads/distribution?preview=1" className="lead-chip">
-              <RotateCcw aria-hidden="true" className="size-4" />
-              Dry-run preview
-            </Link>
+          <span className="rounded-lg border border-slate-700 bg-[#0d1421] px-3 py-1.5 text-xs font-semibold text-slate-200">
+            {data.counts.unassigned_open} new {data.counts.unassigned_open === 1 ? "lead" : "leads"} waiting for an owner
+          </span>
+          <div className="flex flex-wrap gap-2 sm:ml-auto">
             <form action={runLeadDistributionAction}>
-              <button type="submit" className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#6179ff] px-3 text-xs font-bold text-white hover:bg-[#5069ee]">
-                <Play aria-hidden="true" className="size-4" />
-                Run distribution
+              <button type="submit" className="lead-chip">
+                Give waiting leads an owner now
               </button>
             </form>
             <form action={runLeadDistributionAction}>
               <input type="hidden" name="quiet_only" value="true" />
-              <button type="submit" disabled={!data.settings.quiet_enabled} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-600 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
-                <Clock3 aria-hidden="true" className="size-4" />
-                Run quiet leads
+              <button
+                type="submit"
+                disabled={!data.settings.quiet_enabled}
+                title={data.settings.quiet_enabled ? undefined : "Turn on quiet leads (section 4) and save first"}
+                className="lead-chip disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Move quiet leads on now
               </button>
             </form>
           </div>
         </div>
+        <p className="mt-3 text-sm text-slate-400">
+          While it is off, new leads stay unowned until someone assigns them. Set up the team below, test it, then turn it
+          on, and press Save.
+        </p>
+      </section>
+
+      {/* 1 · Team pool */}
+      <section className="lead-surface rounded-xl border p-5">
+        <SectionHead
+          title="1 · Team pool"
+          hint="Who can receive leads. “Max open” stops someone getting more than that many unfinished leads. Limiting a person to courses or sources makes them a specialist — leads that nobody specialises in go to everyone."
+        />
+        <label className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-400">
+          Default max open
+          <input
+            type="number"
+            name="max_open_leads"
+            form={SETTINGS_FORM}
+            min="1"
+            max="1000"
+            required
+            defaultValue={data.settings.max_open_leads}
+            className="lead-input w-24"
+          />
+        </label>
+
+        {data.staff.length ? (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[860px] text-left text-sm">
+              <thead className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-slate-800">
+                  <th className="py-2 pr-3">Counsellor</th>
+                  <th className="px-3 py-2">Takes leads</th>
+                  <th className="px-3 py-2">Max open</th>
+                  <th className="px-3 py-2">Only these courses</th>
+                  <th className="px-3 py-2">Only these sources</th>
+                  <th className="px-3 py-2">Open now</th>
+                  <th className="py-2 pl-3 text-right">
+                    <span className="sr-only">Save</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {data.staff.map((person) => {
+                  const entry = poolByStaff.get(person.id);
+                  const eligible = person.employment_status === "active";
+                  const formId = `pool-${person.id}`;
+                  const open = openByStaff.get(person.id) ?? 0;
+                  const limit = entry?.max_open_leads ?? data.settings.max_open_leads;
+                  const percent = Math.min(100, Math.round((open / Math.max(1, limit)) * 100));
+                  const inPool = entry?.enabled === true && eligible;
+                  return (
+                    <tr key={person.id} className="align-middle">
+                      <td className="py-3 pr-3">
+                        <p className="font-bold text-slate-100">{getDistributionStaffName(person)}</p>
+                        <p className={`text-xs ${eligible ? "text-slate-400" : "text-amber-300"}`}>
+                          {eligible ? person.job_title || "Active" : `${person.employment_status.replace("_", " ")} · not eligible`}
+                        </p>
+                        <form id={formId} action={saveLeadDistributionPoolAction} />
+                        <input type="hidden" name="staff_id" value={person.id} form={formId} />
+                      </td>
+                      <td className="px-3 py-3">
+                        <label className="flex items-center gap-1.5 text-sm text-slate-200">
+                          <input
+                            type="checkbox"
+                            name="enabled"
+                            form={formId}
+                            defaultChecked={inPool}
+                            className="peer size-4 accent-indigo-500"
+                          />
+                          <span className="peer-checked:hidden">no</span>
+                          <span className="hidden peer-checked:inline">yes</span>
+                        </label>
+                      </td>
+                      <td className="px-3 py-3">
+                        <input
+                          type="number"
+                          name="max_open_leads"
+                          form={formId}
+                          min="1"
+                          max="1000"
+                          defaultValue={entry?.max_open_leads ?? ""}
+                          placeholder={inPool ? "Default" : "—"}
+                          className="lead-input w-24"
+                        />
+                      </td>
+                      <td className="px-3 py-3">
+                        <input
+                          name="courses"
+                          form={formId}
+                          defaultValue={commaList(entry?.courses ?? [])}
+                          placeholder="Any"
+                          className="lead-input"
+                        />
+                      </td>
+                      <td className="px-3 py-3">
+                        <input
+                          name="sources"
+                          form={formId}
+                          defaultValue={commaList(entry?.sources ?? [])}
+                          placeholder="Any"
+                          className="lead-input"
+                        />
+                      </td>
+                      <td className="min-w-32 px-3 py-3">
+                        <p className="text-sm font-semibold text-slate-100">{open}</p>
+                        <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800">
+                          <div
+                            className={`h-1.5 rounded-full ${percent >= 100 ? "bg-red-500" : "bg-indigo-500"}`}
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        <button
+                          type="submit"
+                          form={formId}
+                          className="inline-flex h-8 items-center rounded-lg border border-slate-600 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                        >
+                          Save
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mt-4 rounded-lg border border-amber-900 bg-amber-950/40 p-3 text-sm text-amber-200">
+            No Staff profiles were found. Add active staff before enabling distribution.
+          </p>
+        )}
+        <p className="mt-3 text-xs text-slate-500">Each row has its own Save button. The top Save button saves the settings (switch, method, limits, quiet leads).</p>
+      </section>
+
+      {/* 2 · Rules */}
+      <section className="lead-surface rounded-xl border p-5">
+        <SectionHead
+          title="2 · Rules — the first rule that matches decides"
+          hint="For example: “Facebook ads → Bina and Chamara”, “nursing → Dilan”. Leads that match no rule use the default below."
+        />
+        <div className="mt-4 space-y-3">
+          {data.rules.map((rule) => (
+            <RuleForm key={rule.id} rule={rule} staff={data.staff} />
+          ))}
+          <details className="group">
+            <summary className="lead-chip cursor-pointer list-none">+ Add a rule</summary>
+            <div className="mt-3">
+              <RuleForm
+                staff={data.staff}
+                sortOrder={data.rules.length ? Math.max(...data.rules.map((rule) => rule.sort_order)) + 1 : 0}
+              />
+            </div>
+          </details>
+        </div>
+      </section>
+
+      {/* 3 · Default way */}
+      <section className="lead-surface rounded-xl border p-5">
+        <SectionHead title="3 · Default way of choosing" hint="Used for leads that match no rule." />
+        <div className="mt-3 flex flex-col gap-3 text-sm text-slate-200 sm:flex-row sm:gap-8">
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="assignment_method"
+              value="round_robin"
+              form={SETTINGS_FORM}
+              defaultChecked={data.settings.assignment_method === "round_robin"}
+              className="size-4 accent-indigo-500"
+            />
+            <span>
+              <strong>Fair turns</strong> — everyone in the pool gets the next lead in order
+            </span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="assignment_method"
+              value="fewest_open"
+              form={SETTINGS_FORM}
+              defaultChecked={data.settings.assignment_method === "fewest_open"}
+              className="size-4 accent-indigo-500"
+            />
+            <span>
+              <strong>Fewest open leads</strong> — the next lead goes to whoever is least busy
+            </span>
+          </label>
+        </div>
+      </section>
+
+      {/* 4 · Quiet leads */}
+      <section className="lead-surface rounded-xl border p-5">
+        <SectionHead
+          title="4 · Quiet leads"
+          hint="If a new lead has had no call, message or note, move it to someone else so it does not sit."
+        />
+        <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-slate-100">
+          <input
+            type="checkbox"
+            name="quiet_enabled"
+            form={SETTINGS_FORM}
+            defaultChecked={data.settings.quiet_enabled}
+            className="size-4 accent-indigo-500"
+          />
+          Move quiet leads to the next person
+        </label>
+        <div className="mt-3 grid max-w-md grid-cols-2 gap-3">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            After (hours)
+            <input
+              type="number"
+              name="quiet_after_hours"
+              form={SETTINGS_FORM}
+              min="1"
+              max="720"
+              required
+              defaultValue={data.settings.quiet_after_hours}
+              className="lead-input mt-1 normal-case"
+            />
+          </label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            At most (times per lead)
+            <input
+              type="number"
+              name="quiet_max_reassignments"
+              form={SETTINGS_FORM}
+              min="0"
+              max="20"
+              required
+              defaultValue={data.settings.quiet_max_reassignments}
+              className="lead-input mt-1 normal-case"
+            />
+          </label>
+        </div>
+        <p
+          className={`mt-3 text-xs ${data.settings.quiet_schedule_ready ? "text-emerald-300" : "text-amber-300"}`}
+        >
+          {data.settings.quiet_schedule_ready
+            ? "Runs when you press “Move quiet leads on now”, and automatically every hour."
+            : "Runs when you press “Move quiet leads on now”. The hourly schedule is not set up (pg_cron is unavailable)."}
+        </p>
+      </section>
+
+      {/* Try it */}
+      <section className="lead-surface rounded-xl border p-5">
+        <SectionHead title="Try it" hint="See who the current settings would pick for a lead — nothing is assigned." />
+        <form action="/admin/leads/distribution" method="get" className="mt-3 flex flex-wrap items-center gap-2">
+          <input name="try_source" defaultValue={trySource} placeholder="Source, e.g. Facebook Lead Ad" className="lead-input w-full sm:w-64" />
+          <input name="try_course" defaultValue={tryCourse} placeholder="Course, e.g. Nursing" className="lead-input w-full sm:w-64" />
+          <button type="submit" className="lead-chip">
+            Who would get it?
+          </button>
+          <Link href="/admin/leads/distribution?preview=1" className="lead-chip">
+            Preview waiting leads
+          </Link>
+        </form>
+        {simulation ? (
+          <div className="mt-3 rounded-lg border border-slate-700 bg-[#0d1421] px-4 py-3 text-sm">
+            <p className="font-bold text-slate-100">
+              {simulation.assignee ? `→ ${simulation.assignee}` : "No one available"}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">{simulation.message}</p>
+          </div>
+        ) : null}
         {preview ? (
           preview.ok ? (
             <div className="mt-4 overflow-x-auto rounded-lg border border-slate-700">
               <table className="w-full min-w-[620px] text-left text-sm">
                 <thead className="bg-[#0d1421] text-[10px] uppercase tracking-wider text-slate-500">
-                  <tr><th className="px-3 py-2">Lead</th><th className="px-3 py-2">Counselor</th><th className="px-3 py-2">Rule</th><th className="px-3 py-2">Result</th></tr>
+                  <tr>
+                    <th className="px-3 py-2">Lead</th>
+                    <th className="px-3 py-2">Counsellor</th>
+                    <th className="px-3 py-2">Rule</th>
+                    <th className="px-3 py-2">Result</th>
+                  </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
                   {preview.assignments.map((assignment) => (
                     <tr key={assignment.lead_id}>
                       <td className="px-3 py-2 text-slate-200">{assignment.student_name}</td>
-                      <td className="px-3 py-2 text-slate-300">{assignment.assignee_name ?? "No eligible counselor"}</td>
+                      <td className="px-3 py-2 text-slate-300">{assignment.assignee_name ?? "No eligible counsellor"}</td>
                       <td className="px-3 py-2 text-slate-400">{assignment.rule_name ?? "Default pool"}</td>
                       <td className="px-3 py-2 text-xs text-slate-400">{assignment.outcome}</td>
                     </tr>
                   ))}
-                  {!preview.assignments.length ? <tr><td colSpan={4} className="px-3 py-6 text-center text-slate-400">No unassigned open leads to preview.</td></tr> : null}
+                  {!preview.assignments.length ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-6 text-center text-slate-400">
+                        No unassigned open leads to preview.
+                      </td>
+                    </tr>
+                  ) : null}
                 </tbody>
               </table>
             </div>
           ) : (
-            <p role="alert" className="mt-4 rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">The dry-run could not be completed. Confirm that the distribution migration is applied and retry.</p>
+            <p role="alert" className="mt-4 rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">
+              The preview could not be completed. Confirm that the distribution migration is applied and retry.
+            </p>
           )
         ) : null}
       </section>
 
+      {/* Recent assignments */}
       <section className="lead-surface overflow-hidden rounded-xl border">
-        <div className="border-b border-slate-800 px-5 py-4">
-          <h3 className="text-sm font-bold text-slate-100">Recent assignments</h3>
-          <p className="mt-1 text-xs text-slate-400">Manual, automatic and quiet-lead assignment history.</p>
+        <div className="px-5 py-4">
+          <h3 className="text-base font-bold text-slate-100">Recent assignments</h3>
+          {data.history.length === 0 ? (
+            <p className="mt-1 text-sm text-slate-400">Nothing has been assigned automatically yet.</p>
+          ) : null}
         </div>
         {data.history.length ? (
-          <ul className="divide-y divide-slate-800">
+          <ul className="divide-y divide-slate-800 border-t border-slate-800">
             {data.history.map((item) => (
               <li key={item.id} className="flex flex-col justify-between gap-2 px-5 py-3 text-sm sm:flex-row sm:items-center">
                 <div className="min-w-0">
@@ -270,77 +464,16 @@ export function LeadDistributionPage({
                 </div>
                 <div className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
                   <span className="rounded-full border border-slate-700 px-2 py-1 capitalize">{item.assignment_type}</span>
-                  <time dateTime={item.changed_at}>{new Date(item.changed_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</time>
+                  <time dateTime={item.changed_at}>
+                    {new Date(item.changed_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                  </time>
                 </div>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="px-5 py-8 text-center text-sm text-slate-400">No lead assignments have been recorded yet.</p>
-        )}
+        ) : null}
       </section>
     </div>
-  );
-}
-
-function Metric({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number | string;
-}) {
-  return (
-    <article className="lead-surface rounded-xl border p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-2xl font-bold text-slate-100">{value}</p>
-        <Icon aria-hidden="true" className="size-4 text-slate-500" />
-      </div>
-      <p className="mt-1 text-xs text-slate-400">{label}</p>
-    </article>
-  );
-}
-
-function SectionTitle({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#19233a] text-[#91a7ff]">
-        <Icon aria-hidden="true" className="size-4" />
-      </span>
-      <span>
-        <h3 className="text-sm font-bold text-slate-100">{title}</h3>
-        <p className="mt-1 text-xs text-slate-400">{description}</p>
-      </span>
-    </div>
-  );
-}
-
-function ListInput({
-  label,
-  name,
-  values,
-  placeholder,
-}: {
-  label: string;
-  name: string;
-  values: string[];
-  placeholder: string;
-}) {
-  return (
-    <label className="text-xs font-semibold text-slate-400">
-      {label}
-      <input name={name} defaultValue={commaList(values)} placeholder={placeholder} className="lead-input mt-1" />
-    </label>
   );
 }
 
@@ -360,7 +493,7 @@ function RuleForm({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="text-xs font-semibold text-slate-400">
           Rule name
-          <input name="name" required maxLength={100} defaultValue={existing?.name ?? ""} placeholder="Example: Canada nursing leads" className="lead-input mt-1" />
+          <input name="name" required maxLength={100} defaultValue={existing?.name ?? ""} placeholder="Example: Facebook ads → Bina" className="lead-input mt-1" />
         </label>
         <label className="text-xs font-semibold text-slate-400">
           Order (lower runs first)
@@ -368,18 +501,19 @@ function RuleForm({
         </label>
         <label className="text-xs font-semibold text-slate-400">
           Source contains
-          <input name="match_source" defaultValue={existing?.match_source ?? ""} placeholder="e.g. walk-in" className="lead-input mt-1" />
+          <input name="match_source" defaultValue={existing?.match_source ?? ""} placeholder="e.g. facebook" className="lead-input mt-1" />
         </label>
         <label className="text-xs font-semibold text-slate-400">
           Course contains
           <input name="match_course" defaultValue={existing?.match_course ?? ""} placeholder="e.g. nursing" className="lead-input mt-1" />
         </label>
         <label className="text-xs font-semibold text-slate-400 sm:col-span-2">
-          Counselor targets
+          Counsellor targets (Ctrl + click for many)
           <select name="target_staff_ids" multiple required defaultValue={existing?.target_staff_ids ?? []} className="lead-input mt-1 min-h-24">
             {staff.map((person) => (
               <option key={person.id} value={person.id}>
-                {getDistributionStaffName(person)}{person.employment_status === "active" ? "" : ` (${person.employment_status})`}
+                {getDistributionStaffName(person)}
+                {person.employment_status === "active" ? "" : ` (${person.employment_status})`}
               </option>
             ))}
           </select>
@@ -394,7 +528,13 @@ function RuleForm({
           {existing ? "Save rule" : "Add rule"}
         </button>
         {existing ? (
-          <button formAction={deleteLeadDistributionRuleAction} name="rule_id" value={existing.id} type="submit" className="inline-flex h-9 items-center justify-center rounded-lg border border-red-900 px-3 text-xs font-semibold text-red-300 hover:bg-red-950">
+          <button
+            formAction={deleteLeadDistributionRuleAction}
+            name="rule_id"
+            value={existing.id}
+            type="submit"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-red-900 px-3 text-xs font-semibold text-red-300 hover:bg-red-950"
+          >
             Delete rule
           </button>
         ) : null}
