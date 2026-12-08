@@ -44,6 +44,7 @@ export type TaskRow = {
 };
 
 export type AttendanceRow = {
+  id: string | null;
   has_details: boolean; // true once the morning plan has been saved
   check_in_at: string;
   work_mode: string;

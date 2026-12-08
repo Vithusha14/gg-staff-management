@@ -47,7 +47,7 @@ export default async function StaffDashboardPage({
     // Official attendance record (existing table)
     supabase
       .from("attendance")
-      .select("check_in_at, check_out_at")
+      .select("id, check_in_at, check_out_at")
       .eq("employee_id", profile.id)
       .eq("work_date", workDate)
       .maybeSingle(),
@@ -55,7 +55,7 @@ export default async function StaffDashboardPage({
     supabase
       .from("staff_daily_attendance")
       .select(
-        "check_in_at, check_out_at, work_mode, mood, focus, is_late, eod_summary, eod_blockers, eod_tomorrow, eod_incomplete, eod_incomplete_reason, eod_completion, eod_leads_contacted, eod_registrations, eod_offers, eod_declaration, eod_status, eod_submitted_at, eod_review_comment, eod_total_tasks, eod_completed_tasks, eod_in_progress_tasks, eod_pending_tasks, eod_overdue_tasks",
+        "check_in_at, work_mode, mood, focus, is_late, eod_summary, eod_blockers, eod_tomorrow, eod_incomplete, eod_incomplete_reason, eod_completion, eod_leads_contacted, eod_registrations, eod_offers, eod_declaration, eod_status, eod_submitted_at, eod_review_comment, eod_total_tasks, eod_completed_tasks, eod_in_progress_tasks, eod_pending_tasks, eod_overdue_tasks",
       )
       .eq("user_id", profile.id)
       .eq("work_date", workDate)
@@ -90,14 +90,15 @@ export default async function StaffDashboardPage({
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
   // Merge the official attendance row with the plan details.
-  const o = official.data as { check_in_at: string; check_out_at: string | null } | null;
+  const o = official.data as { id: string; check_in_at: string; check_out_at: string | null } | null;
   const d = details.data as Omit<AttendanceRow, "has_details"> | null;
   const checkIn = o?.check_in_at ?? d?.check_in_at ?? null;
   const attendance: AttendanceRow | null = checkIn
     ? {
         has_details: Boolean(d),
+        id: o?.id ?? null,
         check_in_at: checkIn,
-        check_out_at: o?.check_out_at ?? d?.check_out_at ?? null,
+        check_out_at: o?.check_out_at ?? null,
         work_mode: d?.work_mode ?? "",
         mood: d?.mood ?? null,
         focus: d?.focus ?? null,

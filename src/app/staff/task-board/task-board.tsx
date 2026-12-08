@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AlertTriangle, CheckCircle2, LogOut, Plus, Trash2 } from "lucide-react";
 import { addTaskAction, deleteTaskAction, markAllDoneAction, setTaskDoneAction } from "./actions";
+import { CheckOutControl } from "@/components/attendance/attendance-controls";
 
 export type Rank = 1 | 2 | 3 | 4;
 export type BoardTask = { id: string; title: string; done: boolean; rank: Rank };
@@ -17,6 +18,7 @@ type Props = {
   dateLabel: string;
   checkedInAt: string | null;
   checkedOutAt: string | null;
+  attendanceId: string | null;
   loadFailed: boolean;
 };
 
@@ -94,6 +96,7 @@ export function TaskBoard({
   dateLabel,
   checkedInAt,
   checkedOutAt,
+  attendanceId,
   loadFailed,
 }: Props) {
   const [tasks, setTasks] = useState(initialTasks);
@@ -209,6 +212,7 @@ export function TaskBoard({
             Go to check-in
           </Link>
         ) : null}
+        {state === "in" && attendanceId ? <CheckOutControl id={attendanceId} /> : null}
       </div>
 
       {loadFailed ? (
@@ -246,7 +250,7 @@ export function TaskBoard({
             <button type="button" className={ghostBtn} onClick={markAll} disabled={openCount === 0}>
               Mark all done
             </button>
-            {state === "in" ? (
+            {state !== "none" ? (
               <Link href={REPORT_HREF} className={primaryBtn}>
                 File end-of-day report
               </Link>
@@ -353,11 +357,11 @@ export function TaskBoard({
           </button>
         </div>
 
-        {state === "in" ? (
+        {state !== "none" ? (
           <div className="mt-6">
             <Link href={REPORT_HREF} className={`${primaryBtn} w-full`}>
               <LogOut className="h-4 w-4" aria-hidden />
-              Check out and file end-of-day report
+              File end-of-day report
             </Link>
             <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
               Tasks you tick here are filled into the report automatically.

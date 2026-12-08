@@ -4,14 +4,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CheckOutControl } from "@/components/attendance/attendance-controls";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   ClipboardPaste,
   Clock,
+  FileText,
   LogIn,
-  LogOut,
   MapPin,
   Plus,
   Upload,
@@ -151,6 +152,7 @@ export function DailyPlanner({
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
+
   // Open on the right tab once we know whether the person has checked in.
   const tabInit = useRef(false);
   useEffect(() => {
@@ -158,14 +160,17 @@ export function DailyPlanner({
       tabInit.current = true;
       setTab(initialTab ?? (attendance?.has_details ? "tasks" : "checkin"));
     }
-  }, [attendance]);
+  }, [attendance, initialTab]);
 
   const currentTime = now ? fmtTime(now) : "--:--";
   const isLateNow = now ? fmtTime(now) > LATE_AFTER : false;
+
+  // Attendance state comes from the database row only (attendance table).
   const checkedIn = Boolean(attendance);
-  // A legacy/partial checkout must not make the report disappear. The report
-  // is complete only after its declaration was saved successfully.
-  const checkedOut = ["submitted", "under_review", "reviewed"].includes(attendance?.eod_status ?? "");
+  const checkedOut = Boolean(attendance?.check_out_at);
+  // Report status is separate: submitting a report never closes the attendance session.
+  const reportSubmitted = ["submitted", "under_review", "reviewed"].includes(attendance?.eod_status ?? "");
+  const sessionActive = checkedIn && !checkedOut;
   const todayStr = now ? dayKey(now) : null;
 
   // ----- Today's tasks: open tasks due today/overdue/undated + tasks done today
@@ -304,6 +309,10 @@ export function DailyPlanner({
       });
       if (res.ok) {
         setNotice(res.message);
+        // Return to the check-in / attendance view. It is rebuilt from the
+        // database row, so the Check-out button shows while still checked in.
+        setTab("checkin");
+        router.push("/staff/dashboard?tab=checkin");
         router.refresh();
       } else setError(res.message);
     });
@@ -312,6 +321,17 @@ export function DailyPlanner({
   const modeLabel =
     WORK_MODES.find((m) => m.value === attendance?.work_mode)?.label ?? (attendance?.work_mode || "Not recorded");
   const declarationLabel = DECLARATIONS.find((d) => d.value === attendance?.eod_declaration)?.label;
+
+  const eveningLabel =
+    attendance?.eod_status === "revision_requested"
+      ? "Correction requested"
+      : reportSubmitted
+        ? attendance?.eod_status === "reviewed"
+          ? "Reviewed"
+          : attendance?.eod_status === "under_review"
+            ? "Under review"
+            : "Submitted — Waiting for Review"
+        : "Pending";
 
   const tabs: { id: Tab; text: string }[] = [
     { id: "checkin", text: "Morning check-in" },
@@ -351,20 +371,32 @@ export function DailyPlanner({
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {now ? fmtDate(now) : ""}
               {checkedIn
-                ? ` · ${modeLabel}${attendance!.is_late ? " · Late arrival" : ""}${checkedOut ? ` · Out ${fmtTime(new Date(attendance!.check_out_at!))}` : " · File your end-of-day report before leaving"}`
+                ? ` · ${modeLabel}${attendance!.is_late ? " · Late arrival" : ""}${
+                    checkedOut
+                      ? ` · Out ${fmtTime(new Date(attendance!.check_out_at!))}`
+                      : reportSubmitted
+                        ? " · Report submitted. Check out when you leave"
+                        : " · File your end-of-day report before leaving"
+                  }`
                 : isLateNow
                   ? ` · Check-in window closed at ${LATE_AFTER}`
                   : ` · Check in before ${LATE_AFTER}`}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 dark:border-slate-600 dark:text-slate-200">
             Morning: {checkedIn ? "Done" : "Pending"}
           </span>
           <span className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 dark:border-slate-600 dark:text-slate-200">
-            Evening: {attendance?.eod_status === "revision_requested" ? "Correction requested" : checkedOut ? attendance?.eod_status === "reviewed" ? "Reviewed" : "Submitted — Waiting for Review" : "Pending"}
+            Evening: {eveningLabel}
           </span>
+          {checkedIn ? (
+            <span className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 dark:border-slate-600 dark:text-slate-200">
+              Check-out: {checkedOut ? "Done" : "Pending"}
+            </span>
+          ) : null}
+          {sessionActive && attendance?.id ? <CheckOutControl id={attendance.id} /> : null}
         </div>
       </div>
 
@@ -385,8 +417,8 @@ export function DailyPlanner({
         </p>
       ) : null}
 
-      {/* Today's checklist: tick what you finish, then check out */}
-      {checkedIn && !checkedOut ? (
+      {/* Today's checklist: tick what you finish, then file the report */}
+      {sessionActive && !reportSubmitted ? (
         <div className={card}>
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -432,11 +464,11 @@ export function DailyPlanner({
           )}
 
           <button className={`${primaryBtn} mt-4 w-full`} onClick={goToReport}>
-            <LogOut className="h-4 w-4" aria-hidden />
-            Check out and file end-of-day report
+            <FileText className="h-4 w-4" aria-hidden />
+            File end-of-day report
           </button>
           <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
-            Your ticked tasks are filled into the report automatically.
+            Your ticked tasks are filled into the report automatically. Check out after you submit.
           </p>
         </div>
       ) : null}
@@ -477,13 +509,32 @@ export function DailyPlanner({
               </div>
             ))}
           </dl>
+          {sessionActive && reportSubmitted ? (
+            <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+              Your report is submitted. Use the Check out button above when you finish for the day.
+            </p>
+          ) : null}
+          {checkedOut ? (
+            <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+              You checked out at {fmtTime(new Date(attendance!.check_out_at!))}. You can check in again on the next working day.
+            </p>
+          ) : null}
           <button className={`${primaryBtn} mt-5`} onClick={() => setTab("tasks")}>
             Go to task board
           </button>
         </div>
       ) : null}
 
-      {tab === "checkin" && !attendance?.has_details ? (
+      {tab === "checkin" && !attendance?.has_details && checkedOut ? (
+        <div className={card}>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Day completed</h2>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            You checked out at {fmtTime(new Date(attendance!.check_out_at!))}. You can check in again on the next working day.
+          </p>
+        </div>
+      ) : null}
+
+      {tab === "checkin" && !attendance?.has_details && !checkedOut ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className={card}>
             <div className="flex items-center gap-2">
@@ -789,14 +840,14 @@ export function DailyPlanner({
         </div>
       ) : null}
 
-      {tab === "report" && checkedIn && checkedOut ? (
+      {tab === "report" && checkedIn && reportSubmitted ? (
         <div className={card}>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Evening report submitted</h2>
           <p className="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">
             {attendance?.eod_status === "reviewed" ? "Reviewed" : attendance?.eod_status === "under_review" ? "Under Review" : "Submitted – Waiting for Review"}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Out at {fmtTime(new Date(attendance!.check_out_at!))}
+            {checkedOut ? `Out at ${fmtTime(new Date(attendance!.check_out_at!))}` : "Not checked out yet"}
             {declarationLabel ? ` · Declaration: ${declarationLabel}` : ""}
             {attendance!.eod_completion != null ? ` · Completion ${attendance!.eod_completion}%` : ""}
           </p>
@@ -829,7 +880,7 @@ export function DailyPlanner({
         </div>
       ) : null}
 
-      {tab === "report" && checkedIn && !checkedOut ? (
+      {tab === "report" && checkedIn && !reportSubmitted ? (
         <div className="space-y-4">
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             {attendance?.eod_status === "revision_requested"
@@ -851,7 +902,7 @@ export function DailyPlanner({
           <div className={`${card} space-y-5`}>
             <div className="grid gap-5 sm:grid-cols-2">
               <p className="self-end rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                Your check-out time is recorded by the system when you submit.
+                Submitting the report does not check you out. Use the Check out button when you leave.
               </p>
               <div>
                 <label htmlFor="co-pct" className={label}>Self-assessment: {selfPct}%</label>
@@ -942,8 +993,8 @@ export function DailyPlanner({
 
           <div className="flex justify-end">
             <button className={primaryBtn} onClick={submitReport} disabled={pending || !declaration}>
-              <LogOut className="h-4 w-4" aria-hidden />
-              {pending ? "Submitting..." : "Submit evening report and check out"}
+              <FileText className="h-4 w-4" aria-hidden />
+              {pending ? "Submitting..." : "Submit evening report"}
             </button>
           </div>
         </div>

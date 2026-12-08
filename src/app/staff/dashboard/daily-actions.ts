@@ -73,8 +73,7 @@ function failMessage(base: string, error: { message: string; code?: string }) {
 }
 
 function refresh() {
-  revalidatePath("/staff/dashboard");
-  revalidatePath("/staff/task-board");
+  revalidatePath("/staff", "layout");
   revalidatePath("/admin/staff/dashboard");
   revalidatePath("/admin/staff/activity");
   revalidatePath("/hr/dashboard");
@@ -108,6 +107,18 @@ async function ensureAttendance(supabase: Supabase, userId: string, date: string
       .insert({ employee_id: userId, work_date: date, check_in_at: new Date().toISOString() })
       .select("id, check_in_at")
       .single();
+  }
+  if (res.error?.code === "23505") {
+    // Double click / parallel request: the row already exists, so reuse it.
+    const again = await supabase
+      .from("attendance")
+      .select("id, check_in_at")
+      .eq("employee_id", userId)
+      .eq("work_date", date)
+      .maybeSingle();
+    if (again.data) {
+      return { ok: true as const, checkInAt: String(again.data.check_in_at), existed: true };
+    }
   }
   if (res.error || !res.data) {
     return { ok: false as const, error: res.error ?? { message: "No row returned" } };
@@ -169,6 +180,20 @@ export async function checkInAction(input: CheckInInput): Promise<ActionResult> 
     return { ok: false, message: "Select how you are feeling today." };
   }
   const { date } = colomboNow();
+
+  // A closed attendance session cannot be reopened on the same day.
+  const todayRow = await supabase
+    .from("attendance")
+    .select("id, check_out_at")
+    .eq("employee_id", profile.id)
+    .eq("work_date", date)
+    .maybeSingle();
+  if (todayRow.data?.check_out_at) {
+    return {
+      ok: false,
+      message: "You have already checked out for today. You can check in again on the next working day.",
+    };
+  }
 
   const details = await supabase
     .from("staff_daily_attendance")
@@ -328,7 +353,6 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
   }
   const int = (n: number, max: number) => Math.min(Math.max(Math.trunc(Number(n) || 0), 0), max);
   const { date } = colomboNow();
-  const nowIso = new Date().toISOString();
 
   const att = await supabase
     .from("attendance")
@@ -398,27 +422,15 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
     };
   }
 
-  // Preserve the existing official attendance record used by HR attendance.
-  let warning = "";
-  if (!att.data.check_out_at) {
-    const upd = await supabase
-      .from("attendance")
-      .update({ check_out_at: nowIso })
-      .eq("id", att.data.id)
-      .select("check_out_at")
-      .maybeSingle();
-    if (upd.error || !upd.data) {
-      warning = " The report was saved, but official check-out could not be recorded. Contact HR to complete it.";
-    }
-  }
-
+  // The report no longer closes the attendance session. Check-out is a
+  // separate action, so the staff member can still press Check-out afterwards.
   refresh();
   revalidatePath("/hr/daily-work-reports");
   revalidatePath("/hr/dashboard");
   revalidatePath("/admin/daily-work-reports");
   revalidatePath("/admin/staff/activity");
   revalidatePath("/admin/staff/dashboard");
-  return { ok: true, message: `Your daily work report has been submitted successfully to HR and Admin.${warning}` };
+  return { ok: true, message: "Your daily work report has been submitted successfully to HR and Admin." };
 }
 
 export async function reviewDailyReportAction(

@@ -54,10 +54,10 @@ export function CheckOutControl({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isPending || state.status === "success"}
         className="rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isPending ? "Checking out..." : "Check out"}
+        {isPending ? "Checking out..." : state.status === "success" ? "Checked out" : "Check out"}
       </button>
       <ActionMessage state={state} />
     </form>

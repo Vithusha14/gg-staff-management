@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
+import { colomboDate } from "@/lib/attendance/today";
 
 export type AttendanceActionState = {
   status?: "success" | "error";
@@ -11,6 +12,13 @@ export type AttendanceActionState = {
 };
 
 const recordIdSchema = z.object({ id: z.string().uuid() });
+
+function refreshAttendance() {
+  revalidatePath("/staff", "layout");
+  revalidatePath("/hr/attendance");
+  revalidatePath("/hr/dashboard");
+  revalidatePath("/admin/attendance");
+}
 
 export async function checkInAction(
   _previousState: AttendanceActionState,
@@ -20,12 +28,36 @@ export async function checkInAction(
   void _formData;
   const profile = await requireRole("staff");
   const supabase = await createClient();
+  const workDate = colomboDate();
+
+  const existing = await supabase
+    .from("attendance")
+    .select("id, check_out_at")
+    .eq("employee_id", profile.id)
+    .eq("work_date", workDate)
+    .maybeSingle();
+
+  if (existing.error) {
+    console.error("Attendance lookup failed.", existing.error.code ?? "unknown");
+    return { status: "error", message: "Check-in could not be recorded. Please try again." };
+  }
+  if (existing.data) {
+    refreshAttendance();
+    return {
+      status: "error",
+      message: existing.data.check_out_at
+        ? "You have already checked out for today. You can check in again on the next working day."
+        : "You are already checked in.",
+    };
+  }
+
   const { error } = await supabase
     .from("attendance")
-    .insert({ employee_id: profile.id });
+    .insert({ employee_id: profile.id, work_date: workDate });
 
   if (error) {
     console.error("Attendance check-in failed.", error.code ?? "unknown");
+    if (error.code === "23505") refreshAttendance();
     return {
       status: "error",
       message:
@@ -35,8 +67,7 @@ export async function checkInAction(
     };
   }
 
-  revalidatePath("/staff/attendance");
-  revalidatePath("/staff/dashboard");
+  refreshAttendance();
   return { status: "success", message: "Check-in recorded." };
 }
 
@@ -61,17 +92,16 @@ export async function checkOutAction(
     .maybeSingle();
 
   if (error || !data) {
-    console.error(
-      "Attendance check-out failed.",
-      error?.code ?? "attendance_not_updated",
-    );
+    console.error("Attendance check-out failed.", error?.code ?? "attendance_not_updated");
+    refreshAttendance();
     return {
       status: "error",
-      message: "Check-out could not be recorded. Refresh and try again.",
+      message: error
+        ? "Check-out could not be recorded. Please try again."
+        : "This attendance session is already checked out.",
     };
   }
 
-  revalidatePath("/staff/attendance");
-  revalidatePath("/staff/dashboard");
+  refreshAttendance();
   return { status: "success", message: "Check-out recorded." };
 }

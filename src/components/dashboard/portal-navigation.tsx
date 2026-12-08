@@ -118,6 +118,9 @@ const hrGroups: NavigationGroup[] = [
       { label: "My Profile", href: "/hr/profile", icon: ContactRound },
       { label: "Policies", href: "/hr/policies", icon: FileText },
       // { label: "Settings", href: "/hr/settings", icon: Settings },
+      { label: "Salary & Payslips", href: "/hr/payslips", icon: Wallet },
+      { label: "Daily Operations", href: "/hr/daily-operations", icon: ClipboardList },
+      { label: "Task Board", href: "/staff/task-board", icon: ListTodo },
     ],
   },
 ];

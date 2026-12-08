@@ -39,7 +39,7 @@ export default async function TaskBoardPage() {
     supabase.from("leads").select("*").eq("assigned_to", profile.id).limit(200),
     supabase
       .from("attendance")
-      .select("check_in_at, check_out_at")
+      .select("id, check_in_at, check_out_at")
       .eq("employee_id", profile.id)
       .eq("work_date", today)
       .maybeSingle(),
@@ -62,7 +62,7 @@ export default async function TaskBoardPage() {
 
   const leads = (leadsRes.data ?? []) as Record<string, unknown>[];
   const visaActive = leads.filter((l) => (leadStage(l) ?? "").toLowerCase().includes("visa")).length;
-  const attendance = attendanceRes.data as { check_in_at: string; check_out_at: string | null } | null;
+  const attendance = attendanceRes.data as { id: string; check_in_at: string; check_out_at: string | null } | null;
 
   return (
     <TaskBoard
@@ -78,6 +78,7 @@ export default async function TaskBoardPage() {
       })}
       checkedInAt={attendance ? clock(attendance.check_in_at) : null}
       checkedOutAt={attendance?.check_out_at ? clock(attendance.check_out_at) : null}
+      attendanceId={attendance?.id ?? null}
       loadFailed={Boolean(tasksRes.error || leadsRes.error || attendanceRes.error)}
     />
   );
