@@ -1,7 +1,8 @@
-import { AccountSettings } from "@/components/settings/account-settings";
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/server";
 
+/** Staff settings duplicate My Profile — keep profile as the single place. */
 export default async function StaffSettingsPage() {
-  const profile = await requireRole("staff");
-  return <AccountSettings role={profile.role} userId={profile.id} />;
+  await requireRole("staff");
+  redirect("/staff/profile");
 }

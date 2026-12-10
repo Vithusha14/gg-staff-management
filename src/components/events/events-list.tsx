@@ -29,10 +29,13 @@ export function EventsList({
   const now = Date.now();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-[var(--text-primary)]">
       <SectionHeading eyebrow="Calendar" title={title} description={description} />
       {errorMessage ? (
-        <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p
+          role="alert"
+          className="rounded-xl border border-[color-mix(in_srgb,var(--warning)_40%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_12%,var(--bg-surface))] px-4 py-3 text-sm text-[var(--text-primary)]"
+        >
           {errorMessage.includes("relation") || errorMessage.includes("does not exist")
             ? "Company events are not set up yet. Ask an admin to apply the latest database migration."
             : `Events could not be loaded: ${errorMessage}`}
@@ -43,61 +46,66 @@ export function EventsList({
           description="When an admin publishes a company event, it will appear here with date and time."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {events.map((event) => {
             const start = new Date(event.starts_at).getTime();
             const isSoon = start - now < 24 * 60 * 60 * 1000 && start >= now;
             const isPast = start < now;
             return (
-              <article
-                key={event.id}
-                className={`rounded-2xl border bg-white p-5 shadow-sm ${
-                  isSoon ? "border-amber-300 ring-1 ring-amber-100" : "border-slate-200"
-                }`}
-              >
-                {event.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={event.image_url}
-                    alt=""
-                    className="mb-3 h-36 w-full rounded-xl object-cover"
-                  />
-                ) : null}
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-bold text-slate-900">{event.title}</h3>
-                      {isSoon ? (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
-                          Soon
-                        </span>
-                      ) : null}
-                      {isPast ? (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                          Started
-                        </span>
-                      ) : null}
+              <article key={event.id} className="gg-card overflow-hidden">
+                <div className="aspect-[16/10] w-full bg-[var(--bg-elevated)]">
+                  {event.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={event.image_url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-[var(--text-muted)]">
+                      <CalendarDays className="size-8 opacity-50" aria-hidden />
                     </div>
-                    {event.description ? (
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
-                        {event.description}
-                      </p>
+                  )}
+                </div>
+
+                <div className="space-y-2.5 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                      {event.title}
+                    </h3>
+                    {isSoon ? (
+                      <span className="rounded-full bg-[color-mix(in_srgb,var(--warning)_18%,var(--bg-elevated))] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--warning)]">
+                        Soon
+                      </span>
+                    ) : null}
+                    {isPast ? (
+                      <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                        Started
+                      </span>
                     ) : null}
                   </div>
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-800">
+
+                  <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
                     <CalendarDays className="size-4 shrink-0" aria-hidden />
                     {formatWhen(event.starts_at)}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">
-                  {event.location ? (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="size-3.5" aria-hidden />
-                      {event.location}
-                    </span>
+                  </p>
+
+                  {event.description ? (
+                    <p className="line-clamp-2 text-sm leading-5 text-[var(--text-muted)]">
+                      {event.description}
+                    </p>
                   ) : null}
-                  <span>Audience: {AUDIENCE_LABELS[event.audience]}</span>
-                  {event.ends_at ? <span>Ends: {formatWhen(event.ends_at)}</span> : null}
+
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--border)] pt-2.5 text-xs text-[var(--text-muted)]">
+                    {event.location ? (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="size-3.5" aria-hidden />
+                        {event.location}
+                      </span>
+                    ) : null}
+                    <span>{AUDIENCE_LABELS[event.audience]}</span>
+                    {event.ends_at ? <span>Ends {formatWhen(event.ends_at)}</span> : null}
+                  </div>
                 </div>
               </article>
             );

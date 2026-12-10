@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { CalendarClock, Phone } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +19,17 @@ type LeadSummary = {
   course_interest: string | null;
 };
 
+function formatWhen(iso: string) {
+  return new Date(iso).toLocaleString("en-LK", {
+    timeZone: "Asia/Colombo",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export async function ScheduledFollowups({ userId }: { userId: string }) {
   const supabase = await createClient();
   const { data: leadRows, error: leadError } = await supabase
@@ -31,22 +44,29 @@ export async function ScheduledFollowups({ userId }: { userId: string }) {
       : await supabase
           .from("lead_followups")
           .select("id, lead_id, interaction_type, notes, outcome, next_followup_at")
-          .in("lead_id", assignedLeads.map((lead) => lead.id))
+          .in(
+            "lead_id",
+            assignedLeads.map((lead) => lead.id),
+          )
           .not("next_followup_at", "is", null)
           .order("next_followup_at", { ascending: true })
           .limit(100);
   const followups = (followupResult.data ?? []) as ScheduledFollowup[];
   const loadError = Boolean(leadError || followupResult.error);
+  const now = Date.now();
 
   return (
     <div className="space-y-6">
       <SectionHeading
         eyebrow="Lead follow-up schedule"
         title="My Reminders"
-        description="Scheduled next-contact times for your leads. Keep the portal open to get a phone-style sound + browser alert when a follow-up is due (also listed under Notifications)."
+        description="Scheduled next-contact times for your leads. Keep the portal open for phone-style alerts when due."
       />
       {loadError ? (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p
+          role="alert"
+          className="rounded-xl border border-[color-mix(in_srgb,var(--danger)_40%,var(--border))] bg-[color-mix(in_srgb,var(--danger)_12%,var(--bg-surface))] px-4 py-3 text-sm text-[var(--text-primary)]"
+        >
           Scheduled follow-ups could not be loaded.
         </p>
       ) : followups.length === 0 ? (
@@ -55,23 +75,63 @@ export async function ScheduledFollowups({ userId }: { userId: string }) {
           description="Follow-ups with a next-contact date will appear here."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {followups.map((followup) => {
             const lead = leads.get(followup.lead_id);
+            const due = new Date(followup.next_followup_at).getTime();
+            const isDue = due <= now;
+            const isSoon = !isDue && due - now < 24 * 60 * 60 * 1000;
             return (
-              <article key={followup.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h3 className="font-bold text-slate-900">{lead?.student_name ?? "Assigned lead"}</h3>
-                    {lead?.course_interest ? <p className="mt-1 text-sm text-slate-500">{lead.course_interest}</p> : null}
+              <article
+                key={followup.id}
+                className="gg-card flex flex-col p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-semibold text-[var(--text-primary)]">
+                      {lead?.student_name ?? "Assigned lead"}
+                    </h3>
+                    {lead?.course_interest ? (
+                      <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                        {lead.course_interest}
+                      </p>
+                    ) : null}
                   </div>
-                  <time dateTime={followup.next_followup_at} className="text-sm font-semibold text-sky-800">
-                    {new Date(followup.next_followup_at).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })}
-                  </time>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                      isDue
+                        ? "bg-[color-mix(in_srgb,var(--danger)_18%,var(--bg-elevated))] text-[var(--danger)]"
+                        : isSoon
+                          ? "bg-[color-mix(in_srgb,var(--warning)_18%,var(--bg-elevated))] text-[var(--warning)]"
+                          : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                    }`}
+                  >
+                    {isDue ? "Due" : isSoon ? "Soon" : "Scheduled"}
+                  </span>
                 </div>
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{followup.notes}</p>
-                {followup.outcome ? <p className="mt-2 text-sm text-slate-500">Outcome: {followup.outcome}</p> : null}
-                <p className="mt-3 text-xs capitalize text-slate-400">{followup.interaction_type.replace(/_/g, " ")}</p>
+
+                <div className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
+                  <CalendarClock className="size-4 shrink-0" aria-hidden />
+                  <time dateTime={followup.next_followup_at}>{formatWhen(followup.next_followup_at)}</time>
+                </div>
+
+                {followup.notes ? (
+                  <p className="mt-3 line-clamp-3 flex-1 text-sm leading-5 text-[var(--text-muted)]">
+                    {followup.notes}
+                  </p>
+                ) : (
+                  <div className="flex-1" />
+                )}
+
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium capitalize text-[var(--text-muted)]">
+                    <Phone className="size-3.5" aria-hidden />
+                    {followup.interaction_type.replace(/_/g, " ")}
+                  </span>
+                  <Link href="/staff/leads" className="gg-btn text-xs">
+                    Open leads
+                  </Link>
+                </div>
               </article>
             );
           })}

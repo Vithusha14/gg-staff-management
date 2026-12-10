@@ -12,8 +12,13 @@ import { COMPANY_EVENTS_SETUP_SQL } from "@/lib/events/setup-sql";
 import { AUDIENCE_LABELS, type CompanyEvent, type EventAudience } from "@/lib/events/types";
 
 const field =
-  "h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500";
-const labelCls = "mb-1 block text-[11px] font-medium text-slate-500";
+  "h-9 w-full rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]";
+const labelCls = "mb-1 block text-[11px] font-medium text-[var(--text-muted)]";
+const panel = "rounded-lg border border-[var(--border)] bg-[var(--bg-surface)]";
+const ghostBtn =
+  "inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]";
+const iconBtn =
+  "inline-flex size-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]";
 
 function toLocalInput(iso: string | null | undefined) {
   if (!iso) return "";
@@ -47,20 +52,16 @@ function SetupMissingBanner({ detail }: { detail?: string | null }) {
   }
 
   return (
-    <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+    <div className="rounded-lg border border-[color-mix(in_srgb,var(--warning)_45%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_12%,var(--bg-surface))] px-3 py-3 text-sm text-[var(--text-primary)]">
       <p className="font-semibold">Database table missing</p>
-      <p className="mt-1 text-xs leading-5 text-amber-900/90">
+      <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
         Run the setup SQL once in Supabase → SQL Editor, then refresh this page.
       </p>
       {detail ? (
-        <p className="mt-1 font-mono text-[10px] text-amber-800/80">{detail}</p>
+        <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">{detail}</p>
       ) : null}
-      <button
-        type="button"
-        onClick={() => void copySql()}
-        className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-400 bg-white px-2.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
-      >
-        {copied ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+      <button type="button" onClick={() => void copySql()} className={`${ghostBtn} mt-2`}>
+        {copied ? <Check className="size-3.5 text-[var(--success)]" /> : <Copy className="size-3.5" />}
         {copied ? "Copied" : "Copy setup SQL"}
       </button>
     </div>
@@ -195,25 +196,28 @@ export function AdminEventsManager({
   const showImage = imagePreview || (!removeImage && existingImageUrl);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4 text-[var(--text-primary)]">
       {missingTable ? (
         <SetupMissingBanner detail={loadError} />
       ) : loadError ? (
-        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+        <p
+          role="alert"
+          className="rounded-lg border border-[color-mix(in_srgb,var(--danger)_40%,var(--border))] bg-[color-mix(in_srgb,var(--danger)_12%,var(--bg-surface))] px-3 py-2 text-xs text-[var(--text-primary)]"
+        >
           Could not load events: {loadError}
         </p>
       ) : null}
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <section className={`${panel} p-4`}>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
             {editingId ? "Edit event" : "New event"}
           </h2>
           {editingId ? (
             <button
               type="button"
               onClick={resetForm}
-              className="text-xs font-medium text-slate-500 hover:text-slate-800"
+              className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               Cancel
             </button>
@@ -288,7 +292,7 @@ export function AdminEventsManager({
           <div className="sm:col-span-4">
             <span className={labelCls}>Image (optional)</span>
             <div className="flex items-center gap-2">
-              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+              <label className={`${ghostBtn} cursor-pointer`}>
                 <ImagePlus className="size-3.5" />
                 {showImage ? "Change" : "Add image"}
                 <input
@@ -301,7 +305,7 @@ export function AdminEventsManager({
               {showImage ? (
                 <button
                   type="button"
-                  className="inline-flex h-9 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs text-slate-500 hover:text-rose-700"
+                  className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs text-[var(--text-muted)] transition hover:text-[var(--danger)]"
                   onClick={() => {
                     clearImagePicker();
                     setRemoveImage(true);
@@ -316,7 +320,7 @@ export function AdminEventsManager({
                 <img
                   src={imagePreview || existingImageUrl || ""}
                   alt=""
-                  className="h-9 w-9 rounded-md border border-slate-200 object-cover"
+                  className="h-9 w-9 rounded-md border border-[var(--border)] object-cover"
                 />
               ) : null}
             </div>
@@ -326,11 +330,11 @@ export function AdminEventsManager({
             <label className="flex items-center gap-2 sm:col-span-2">
               <input
                 type="checkbox"
-                className="size-3.5 rounded border-slate-300"
+                className="size-3.5 rounded border-[var(--border)]"
                 checked={form.isActive}
                 onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
               />
-              <span className="text-xs text-slate-600">Active</span>
+              <span className="text-xs text-[var(--text-muted)]">Active</span>
             </label>
           ) : (
             <div className="hidden sm:col-span-2 sm:block" />
@@ -341,7 +345,7 @@ export function AdminEventsManager({
               type="button"
               disabled={pending || missingTable}
               onClick={submit}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
               {editingId ? "Save" : "Add event"}
@@ -353,7 +357,9 @@ export function AdminEventsManager({
           <p
             role={notice.ok ? "status" : "alert"}
             className={`mt-2.5 rounded-md px-2.5 py-1.5 text-xs ${
-              notice.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
+              notice.ok
+                ? "bg-[color-mix(in_srgb,var(--success)_14%,var(--bg-elevated))] text-[var(--success)]"
+                : "bg-[color-mix(in_srgb,var(--danger)_14%,var(--bg-elevated))] text-[var(--danger)]"
             }`}
           >
             {notice.text}
@@ -361,47 +367,49 @@ export function AdminEventsManager({
         ) : null}
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-          <h2 className="text-sm font-semibold text-slate-900">Events</h2>
-          <span className="text-[11px] text-slate-400">{sorted.length}</span>
+      <section className={`overflow-hidden ${panel}`}>
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Events</h2>
+          <span className="text-[11px] text-[var(--text-muted)]">{sorted.length}</span>
         </div>
 
         {missingTable ? (
-          <p className="px-3 py-6 text-center text-xs text-slate-500">
+          <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
             Table not ready yet — use Copy setup SQL above.
           </p>
         ) : sorted.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-slate-500">No events yet.</p>
+          <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">No events yet.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[var(--border)]">
             {sorted.map((event) => (
               <li
                 key={event.id}
-                className="flex items-start gap-3 px-3 py-2.5 hover:bg-slate-50/80"
+                className="flex items-start gap-3 px-3 py-2.5 transition hover:bg-[var(--bg-elevated)]"
               >
                 {event.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={event.image_url}
                     alt=""
-                    className="mt-0.5 size-10 shrink-0 rounded-md border border-slate-200 object-cover"
+                    className="mt-0.5 size-10 shrink-0 rounded-md border border-[var(--border)] object-cover"
                   />
                 ) : (
-                  <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-200 text-slate-300">
+                  <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-md border border-dashed border-[var(--border)] text-[var(--text-muted)]">
                     <ImagePlus className="size-4" />
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <p className="truncate text-sm font-medium text-slate-900">{event.title}</p>
+                    <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                      {event.title}
+                    </p>
                     {!event.is_active ? (
-                      <span className="text-[10px] uppercase tracking-wide text-slate-400">
+                      <span className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
                         inactive
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                     {new Date(event.starts_at).toLocaleString("en-LK", {
                       timeZone: "Asia/Colombo",
                       day: "2-digit",
@@ -413,14 +421,16 @@ export function AdminEventsManager({
                     {` · ${AUDIENCE_LABELS[event.audience]}`}
                   </p>
                   {event.description ? (
-                    <p className="mt-0.5 truncate text-xs text-slate-400">{event.description}</p>
+                    <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                      {event.description}
+                    </p>
                   ) : null}
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <button
                     type="button"
                     title="Edit"
-                    className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-white hover:text-sky-700"
+                    className={iconBtn}
                     onClick={() => startEdit(event)}
                   >
                     <Pencil className="size-3.5" />
@@ -428,7 +438,7 @@ export function AdminEventsManager({
                   <button
                     type="button"
                     title="Delete"
-                    className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-white hover:text-rose-700"
+                    className={`${iconBtn} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                     onClick={() => remove(event.id)}
                   >
                     <Trash2 className="size-3.5" />
