@@ -38,25 +38,21 @@ export default async function StaffDashboardPage({
 
   const [leads, tasks, leave, official, details] = await Promise.all([
     supabase.from("leads").select("*").eq("assigned_to", profile.id).limit(200),
-    supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(150),
+    supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(250),
     supabase
       .from("leave_requests")
       .select("id", { count: "exact", head: true })
       .eq("employee_id", profile.id)
       .in("status", ["pending_hr", "pending_admin"]),
-    // Official attendance record (existing table)
     supabase
       .from("attendance")
       .select("id, check_in_at, check_out_at")
       .eq("employee_id", profile.id)
       .eq("work_date", workDate)
       .maybeSingle(),
-    // Plan details + evening report
     supabase
       .from("staff_daily_attendance")
-      .select(
-        "check_in_at, work_mode, mood, focus, is_late, eod_summary, eod_blockers, eod_tomorrow, eod_incomplete, eod_incomplete_reason, eod_completion, eod_leads_contacted, eod_registrations, eod_offers, eod_declaration, eod_status, eod_submitted_at, eod_review_comment, eod_total_tasks, eod_completed_tasks, eod_in_progress_tasks, eod_pending_tasks, eod_overdue_tasks",
-      )
+      .select("*")
       .eq("user_id", profile.id)
       .eq("work_date", workDate)
       .maybeSingle(),
@@ -82,16 +78,22 @@ export default async function StaffDashboardPage({
     .map((t: Record<string, unknown>) => ({
       id: String(t.id),
       title: String(t.title ?? "Untitled task"),
+      description: (t.description as string | null) ?? null,
       status: String(t.status ?? "todo"),
       priority: (t.priority as string | null) ?? null,
+      category: (t.category as string | null) ?? null,
       progress: Number(t.progress ?? t.progress_percent ?? 0) || 0,
+      progressNotes: (t.progress_notes as string | null) ?? null,
       due: (t.due_date ?? t.due_at ?? null) as string | null,
+      workDate: (t.work_date as string | null) ?? null,
+      createdAt: (t.created_at as string | null) ?? null,
+      completedAt: (t.completed_at as string | null) ?? null,
+      sortOrder: Number(t.sort_order ?? 0) || 0,
     }))
-    .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+    .sort((a, b) => a.sortOrder - b.sortOrder || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
-  // Merge the official attendance row with the plan details.
   const o = official.data as { id: string; check_in_at: string; check_out_at: string | null } | null;
-  const d = details.data as Omit<AttendanceRow, "has_details"> | null;
+  const d = (details.error ? null : details.data) as Omit<AttendanceRow, "has_details"> | null;
   const checkIn = o?.check_in_at ?? d?.check_in_at ?? null;
   const attendance: AttendanceRow | null = checkIn
     ? {
@@ -101,6 +103,7 @@ export default async function StaffDashboardPage({
         check_out_at: o?.check_out_at ?? null,
         work_mode: d?.work_mode ?? "",
         mood: d?.mood ?? null,
+        mood_label: d?.mood_label ?? null,
         focus: d?.focus ?? null,
         is_late: d?.is_late ?? false,
         eod_summary: d?.eod_summary ?? null,
@@ -108,6 +111,7 @@ export default async function StaffDashboardPage({
         eod_tomorrow: d?.eod_tomorrow ?? null,
         eod_incomplete: d?.eod_incomplete ?? null,
         eod_incomplete_reason: d?.eod_incomplete_reason ?? null,
+        eod_achievements: d?.eod_achievements ?? null,
         eod_completion: d?.eod_completion ?? null,
         eod_leads_contacted: d?.eod_leads_contacted ?? null,
         eod_registrations: d?.eod_registrations ?? null,
@@ -121,6 +125,8 @@ export default async function StaffDashboardPage({
         eod_in_progress_tasks: d?.eod_in_progress_tasks ?? 0,
         eod_pending_tasks: d?.eod_pending_tasks ?? 0,
         eod_overdue_tasks: d?.eod_overdue_tasks ?? 0,
+        report_data: (d?.report_data as Record<string, unknown> | null) ?? null,
+        pdf_path: d?.pdf_path ?? null,
       }
     : null;
 
@@ -129,48 +135,48 @@ export default async function StaffDashboardPage({
   const loadFailed = [leads.error, tasks.error, leave.error, official.error, details.error].some(Boolean);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <SectionHeading
-        eyebrow="Team workspace"
-        title={`Welcome, ${profile.fullName}`}
-        description="Check in, plan your day, and track your tasks in one place."
+        eyebrow="Staff workspace"
+        title={`Welcome Back, ${profile.fullName}`}
+        description="Check in → plan tasks → report → check out"
       />
 
       {loadFailed ? (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
         >
-          Some of your dashboard information could not be loaded. Refresh the page or contact HR if this continues.
+          Some dashboard data could not be loaded. Refresh or contact HR.
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          label="My assigned leads"
+          label="My leads"
           value={leads.error ? "-" : students.length}
-          supportingText="Leads assigned to your account"
+          supportingText="Assigned"
           icon={ClipboardList}
           tone="blue"
         />
         <MetricCard
           label="Open tasks"
           value={tasks.error ? "-" : openCount}
-          supportingText="Still to be completed"
+          supportingText="To finish"
           icon={ListTodo}
           tone="cyan"
         />
         <MetricCard
-          label="Completed tasks"
+          label="Completed"
           value={tasks.error ? "-" : doneCount}
-          supportingText="Marked as done"
+          supportingText="Done"
           icon={CheckCircle2}
           tone="neutral"
         />
         <MetricCard
-          label="Pending leave requests"
+          label="Leave pending"
           value={leave.error ? "-" : leave.count ?? 0}
-          supportingText="Awaiting HR or Admin review"
+          supportingText="Awaiting review"
           icon={CalendarDays}
           tone="navy"
         />
@@ -180,6 +186,7 @@ export default async function StaffDashboardPage({
         students={students}
         tasks={taskRows}
         attendance={attendance}
+        staffName={profile.fullName}
         initialTab={initialTab}
         historySlot={
           <Suspense
@@ -194,20 +201,20 @@ export default async function StaffDashboardPage({
         }
       />
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 sm:p-6">
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Quick access</h2>
-        <div className="mt-4 flex flex-wrap gap-3">
+      <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/60">
+        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Quick access</h2>
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {[
-            ["My leads", "/staff/leads"],
-            ["My follow-ups", "/staff/follow-ups"],
-            ["My tasks", "/staff/tasks"],
-            ["My attendance", "/staff/dashboard?tab=history"],
-            ["My leave", "/staff/leave"],
+            ["Leads", "/staff/leads"],
+            ["Follow-up", "/staff/follow-ups"],
+            ["Task matrix", "/staff/task-board"],
+            ["History", "/staff/dashboard?tab=history"],
+            ["Leave", "/staff/leave"],
           ].map(([label, href]) => (
             <Link
               key={href}
               href={href}
-              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {label}
             </Link>

@@ -7,6 +7,7 @@ import {
   CurrentPageTitle,
   PortalNavigation,
 } from "@/components/dashboard/portal-navigation";
+import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
 
@@ -87,6 +88,7 @@ export function RoleDashboardShell({
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
           {children}
         </main>
+        <ReminderWatcher />
       </div>
     </div>
   );

@@ -1,0 +1,119 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth/server";
+import { createClient } from "@/lib/supabase/server";
+import { PIPELINE_STAGES } from "@/lib/leads/pipeline-stages";
+
+export type LeadProfileResult = { ok: true; message: string } | { ok: false; message: string };
+
+export type LeadProfileInput = {
+  leadId: string;
+  phone: string;
+  email: string;
+  destination: string;
+  course: string;
+  studyLevel: string;
+  englishTest: string;
+  source: string;
+  university: string;
+  intake: string;
+  budget: string;
+  score: string;
+  pipelineStage: string;
+  nextAction: string;
+  notes: string;
+};
+
+const schema = z.object({
+  leadId: z.string().uuid(),
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((v) => !v || (/^[+()\d\s.-]+$/.test(v) && v.replace(/\D/g, "").length >= 7), "Enter a valid phone number."),
+  email: z.union([z.string().trim().email("Enter a valid email.").max(254), z.literal("")]),
+  destination: z.string().trim().max(100),
+  course: z.string().trim().max(160),
+  studyLevel: z.string().trim().max(100),
+  englishTest: z.string().trim().max(100),
+  source: z.string().trim().max(100),
+  university: z.string().trim().max(160),
+  intake: z.string().trim().max(100),
+  budget: z.string().trim().max(100),
+  score: z.string().trim().refine((v) => v === "" || (/^\d{1,3}$/.test(v) && Number(v) <= 100), "Score must be 0 to 100."),
+  pipelineStage: z.enum(PIPELINE_STAGES.map((s) => s.value) as [string, ...string[]]),
+  nextAction: z.string().trim().max(200),
+  notes: z.string().trim().max(5000),
+});
+
+function refresh(leadId: string) {
+  revalidatePath(`/staff/leads/${leadId}`);
+  revalidatePath("/staff/leads");
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/centre");
+  revalidatePath("/admin/leads/red-flags");
+  revalidatePath("/hr/leads");
+}
+
+export async function saveStaffLeadAction(input: LeadProfileInput): Promise<LeadProfileResult> {
+  await requireRole("staff");
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Review the lead details." };
+  }
+  const d = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("staff_update_lead", {
+    p_lead_id: d.leadId,
+    p_phone: d.phone,
+    p_email: d.email,
+    p_destination: d.destination,
+    p_course: d.course,
+    p_study_level: d.studyLevel,
+    p_english_test: d.englishTest,
+    p_source: d.source,
+    p_university: d.university,
+    p_intake: d.intake,
+    p_budget: d.budget,
+    p_score: d.score === "" ? null : Number(d.score),
+    p_pipeline_stage: d.pipelineStage,
+    p_next_action: d.nextAction,
+    p_notes: d.notes,
+  });
+  if (error) {
+    console.error("Staff lead update failed.", error.code ?? "unknown", error.message);
+    return {
+      ok: false,
+      message:
+        error.code === "23505"
+          ? "Another lead already uses this email or phone number."
+          : error.code === "42501"
+            ? "This lead is not assigned to you."
+            : "The lead could not be saved. Please try again.",
+    };
+  }
+  refresh(d.leadId);
+  return { ok: true, message: "Lead details saved." };
+}
+
+export async function flagLeadAction(leadId: string, reason: string): Promise<LeadProfileResult> {
+  await requireRole("staff");
+  if (!z.string().uuid().safeParse(leadId).success) return { ok: false, message: "Invalid lead." };
+  const clean = reason.trim().slice(0, 500);
+  if (!clean) return { ok: false, message: "Add a reason so Admin and HR know why this lead is important." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("staff_flag_lead", {
+    p_lead_id: leadId,
+    p_reason: clean,
+    p_flag: true,
+  });
+  if (error) {
+    console.error("Lead flag failed.", error.code ?? "unknown", error.message);
+    return { ok: false, message: "The lead could not be marked as important." };
+  }
+  refresh(leadId);
+  return { ok: true, message: "Marked as important. Admin and HR can see it in Red Flags." };
+}

@@ -1,4 +1,3 @@
-// src/app/staff/task-board/page.tsx
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
@@ -8,6 +7,8 @@ import { TaskBoard, type BoardTask, type Rank } from "./task-board";
 export const metadata: Metadata = {
   title: "Task Board | Global Guidance",
 };
+
+export const instant = false;
 
 const dayKey = (value: string | Date) =>
   new Date(value).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
@@ -35,7 +36,7 @@ export default async function TaskBoardPage() {
   const today = dayKey(now);
 
   const [tasksRes, leadsRes, attendanceRes] = await Promise.all([
-    supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(300),
+    supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(500),
     supabase.from("leads").select("*").eq("assigned_to", profile.id).limit(200),
     supabase
       .from("attendance")
@@ -45,24 +46,32 @@ export default async function TaskBoardPage() {
       .maybeSingle(),
   ]);
 
-  // Today's board: open tasks due today, overdue or undated, plus tasks finished today.
-  const tasks: BoardTask[] = ((tasksRes.data ?? []) as Record<string, unknown>[])
-    .map((t) => ({
+  // Full history for planner views (grid / schedule / charts), not only today.
+  const tasks: BoardTask[] = ((tasksRes.data ?? []) as Record<string, unknown>[]).map((t) => {
+    const due = (t.due_at ?? t.due_date ?? t.due_on ?? t.deadline ?? null) as string | null;
+    const workDate = t.work_date ? String(t.work_date).slice(0, 10) : null;
+    const status = String(t.status ?? "todo");
+    return {
       id: String(t.id),
       title: String(t.title ?? "Untitled task"),
-      done: isDoneStatus(String(t.status ?? "todo")),
+      done: isDoneStatus(status),
       rank: rankOf(t.priority),
-      due: (t.due_at ?? t.due_date ?? t.due_on ?? t.deadline ?? null) as string | null,
-    }))
-    .filter((t) => {
-      const day = t.due ? dayKey(t.due) : null;
-      return t.done ? day === today : day === null || day <= today;
-    })
-    .map(({ due: _due, ...task }) => task);
+      status,
+      category: (t.category as string | null) ?? null,
+      due,
+      workDate,
+      assigneeId: (t.assigned_to as string | null) ?? profile.id,
+      assigneeName: profile.fullName || "You",
+      createdAt: (t.created_at as string | null) ?? null,
+    };
+  });
 
   const leads = (leadsRes.data ?? []) as Record<string, unknown>[];
   const visaActive = leads.filter((l) => (leadStage(l) ?? "").toLowerCase().includes("visa")).length;
   const attendance = attendanceRes.data as { id: string; check_in_at: string; check_out_at: string | null } | null;
+  const pendingCount = tasks.filter((t) => !t.done && (t.status === "todo" || !t.status)).length;
+  const inProgressCount = tasks.filter((t) => t.status === "in_progress").length;
+  const blockedCount = tasks.filter((t) => t.status === "blocked").length;
 
   return (
     <TaskBoard
@@ -80,6 +89,10 @@ export default async function TaskBoardPage() {
       checkedOutAt={attendance?.check_out_at ? clock(attendance.check_out_at) : null}
       attendanceId={attendance?.id ?? null}
       loadFailed={Boolean(tasksRes.error || leadsRes.error || attendanceRes.error)}
+      pendingCount={pendingCount}
+      inProgressCount={inProgressCount}
+      blockedCount={blockedCount}
+      today={today}
     />
   );
 }

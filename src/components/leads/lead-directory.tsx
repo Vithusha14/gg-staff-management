@@ -188,20 +188,15 @@ export async function LeadDirectory({
   const requestedSize = Number.parseInt(firstParam(searchParams.page_size), 10);
   const allowedSizes = isLeadCentre ? [10, 25, 50, 100] : [10, 20, 50, 100];
   const pageSize = allowedSizes.includes(requestedSize) ? requestedSize : isLeadCentre ? 25 : 20;
+  const sourceGroupParam = firstParam(searchParams.source_group);
   const filters = {
     search: firstParam(searchParams.search).slice(0, 100),
     status: firstParam(searchParams.status),
     source: firstParam(searchParams.source).slice(0, 100),
     assignedTo: unassignedOnly ? "unassigned" : firstParam(searchParams.assigned_to),
-sourceGroup: (() => {
-  const value = firstParam(searchParams.source_group);
-
-  if (value === "organic" || value === "inorganic") {
-    return value;
-  }
-
-  return "";
-})() as "" | "organic" | "inorganic",
+    sourceGroup: (sourceGroupParam === "organic" || sourceGroupParam === "inorganic"
+      ? sourceGroupParam
+      : "") as "" | "organic" | "inorganic",
     dateFrom: firstParam(searchParams.date_from),
     dateTo: firstParam(searchParams.date_to),
     flaggedOnly: firstParam(searchParams.flagged) === "1",
@@ -387,10 +382,10 @@ sourceGroup: (() => {
       <form
         action={basePath}
         method="get"
-        className={`grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 ${isLeadCentre ? "lead-surface lg:grid-cols-[minmax(15rem,1fr)_12rem_12rem_9rem_auto_auto]" : "lg:grid-cols-5"}`}
+        className={`grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 sm:grid-cols-2 ${isLeadCentre ? "lead-surface lg:grid-cols-[minmax(15rem,1fr)_12rem_12rem_9rem_auto_auto]" : "lg:grid-cols-5"}`}
       >
         <label className="sm:col-span-2">
-          <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
             Search leads
           </span>
           <input
@@ -398,17 +393,17 @@ sourceGroup: (() => {
             name="search"
             defaultValue={filters.search}
             placeholder="Name, email, phone, course or exact lead ID"
-            className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"}
+            className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-sky-500/20"}
           />
         </label>
         <label>
-          <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
             Status
           </span>
           <select
             name="status"
             defaultValue={filters.status}
-            className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"}
+            className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-sky-500/20"}
           >
             <option value="">All statuses</option>
             {LEAD_STATUSES.map((status) => (
@@ -419,13 +414,13 @@ sourceGroup: (() => {
           </select>
         </label>
         <label>
-          <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
             Lead source
           </span>
           <select
             name="source"
             defaultValue={filters.source}
-            className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"}
+            className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-sky-500/20"}
           >
             <option value="">All sources</option>
             {sourcesResult.sources.map((source) => <option key={source} value={source}>{source}</option>)}
@@ -433,13 +428,13 @@ sourceGroup: (() => {
         </label>
         {role === "admin" && !unassignedOnly ? (
           <label>
-            <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
               Assignee
             </span>
             <select
               name="assigned_to"
               defaultValue={filters.assignedTo}
-              className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100"}
+              className={isLeadCentre ? "lead-input" : "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-sky-500/20"}
             >
               <option value="">All staff</option>
               <option value="unassigned">Unassigned</option>
@@ -454,14 +449,14 @@ sourceGroup: (() => {
           </label>
         ) : null}
         <label>
-          <span className="mb-1.5 block text-xs font-semibold text-slate-600">Rows per page</span>
-          <select name="page_size" defaultValue={pageSize} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">Rows per page</span>
+          <select name="page_size" defaultValue={pageSize} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
             {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
         <label>
-          <span className="mb-1.5 block text-xs font-semibold text-slate-600">Sort by</span>
-          <select name="sort" defaultValue={filters.sort} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+          <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">Sort by</span>
+          <select name="sort" defaultValue={filters.sort} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="name">Name A–Z</option>
@@ -469,20 +464,20 @@ sourceGroup: (() => {
         </label>
         <button
           type="submit"
-          className="h-10 self-end rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="h-10 self-end rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
         >
           Apply filters
         </button>
         <Link
           href={basePath}
-          className="inline-flex h-10 items-center justify-center self-end rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+          className="inline-flex h-10 items-center justify-center self-end rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           Reset filters
         </Link>
       </form>
       {!isLeadCentre && role === "admin" ? <LeadImportForm /> : null}
       {sourcesResult.ok === false ? (
-        <p role="alert" className="text-sm text-amber-800">Some source filter options could not be loaded.</p>
+        <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">Some source filter options could not be loaded.</p>
       ) : null}
       {role === "admin" && !isLeadCentre ? (
         <Link
@@ -493,7 +488,7 @@ sourceGroup: (() => {
             assigned_to: filters.assignedTo,
           }).toString()}`}
           prefetch={false}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950 dark:text-sky-300 dark:hover:text-sky-200"
         >
           <Download aria-hidden="true" className="size-4" />
           Download filtered CSV
@@ -503,7 +498,7 @@ sourceGroup: (() => {
       {!leadsResult.ok ? (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
         >
           Leads could not be loaded. Confirm your access and that the required
           lead-workflow database migration has been applied.
@@ -567,16 +562,16 @@ sourceGroup: (() => {
           </div>
         </section>
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold text-slate-900">Lead records</h2>
-            <p className="text-xs text-slate-500">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900/60">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Lead records</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {count} {count === 1 ? "lead" : "leads"}
             </p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1000px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                 <tr>
                   <th className="px-5 py-3">Lead ID</th>
                   <th className="px-5 py-3">Student</th>
@@ -589,35 +584,35 @@ sourceGroup: (() => {
                   <th className="px-5 py-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {leadsResult.leads.map((lead) => {
                   const person = assigneesResult.ok
                     ? assigneesResult.staff.find((candidate) => candidate.id === lead.assigned_to)
                     : null;
                   return (
-                    <tr key={lead.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-4 font-mono text-[10px] text-slate-500">
+                    <tr key={lead.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                      <td className="px-5 py-4 font-mono text-[10px] text-slate-500 dark:text-slate-400">
                         <span title={lead.id}>{lead.id.slice(0, 8).toUpperCase()}</span>
                       </td>
                       <td className="px-5 py-4">
-                        <p className="font-semibold text-slate-900">{lead.student_name}</p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="font-semibold text-slate-900 dark:text-white">{lead.student_name}</p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                           {lead.student_email || lead.student_phone || "Contact details not provided"}
                         </p>
                       </td>
-                      <td className="px-5 py-4 text-slate-600">
+                      <td className="px-5 py-4 text-slate-600 dark:text-slate-200">
                         {lead.course_interest || "Not specified"}
                       </td>
-                      <td className="px-5 py-4 text-slate-600">
+                      <td className="px-5 py-4 text-slate-600 dark:text-slate-200">
                         {lead.source || "Not specified"}
                       </td>
                       <td className="px-5 py-4">
-                        <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">
+                        <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">
                           {getLeadStatusLabel(lead.status)}
                         </span>
                       </td>
                       {role !== "staff" ? (
-                        <td className="px-5 py-4 text-slate-600">
+                        <td className="px-5 py-4 text-slate-600 dark:text-slate-200">
                           {person ? getAssigneeName(person) : lead.assigned_to ? "Assigned staff member" : "Unassigned"}
                         </td>
                       ) : null}
@@ -626,11 +621,11 @@ sourceGroup: (() => {
                           {assigneesResult.ok ? (
                             <LeadAssignmentForm leadId={lead.id} assignedTo={lead.assigned_to} staff={assigneesResult.staff} />
                           ) : (
-                            <span className="text-xs text-red-700">Staff options unavailable</span>
+                            <span className="text-xs text-red-700 dark:text-red-300">Staff options unavailable</span>
                           )}
                         </td>
                       ) : null}
-                      <td className="px-5 py-4 text-xs text-slate-500">
+                      <td className="px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
                         {new Date(lead.created_at).toLocaleDateString("en-LK", {
                           timeZone: "Asia/Colombo",
                         })}
@@ -638,7 +633,7 @@ sourceGroup: (() => {
                       <td className="px-5 py-4 text-right">
                         <Link
                           href={`${recordBasePath}/${lead.id}`}
-                          className="text-xs font-bold text-sky-800 hover:text-sky-950"
+                          className="text-xs font-bold text-sky-800 hover:text-sky-950 dark:text-sky-300 dark:hover:text-sky-200"
                         >
                           Open
                         </Link>
@@ -649,8 +644,8 @@ sourceGroup: (() => {
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3">
-            <p className="text-xs text-slate-500">
+          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Page {Math.min(page, pageCount)} of {pageCount}
             </p>
             <div className="flex gap-2">
@@ -664,7 +659,7 @@ sourceGroup: (() => {
                   page_size: String(pageSize),
                 }, Math.max(1, page - 1))}
                 aria-disabled={page <= 1}
-                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 ${page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-50"}`}
+                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200 ${page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" />
                 <span className="sr-only">Previous page</span>
@@ -679,7 +674,7 @@ sourceGroup: (() => {
                   page_size: String(pageSize),
                 }, Math.min(pageCount, page + 1))}
                 aria-disabled={page >= pageCount}
-                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 ${page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-slate-50"}`}
+                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200 ${page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >
                 <ChevronRight aria-hidden="true" className="size-4" />
                 <span className="sr-only">Next page</span>

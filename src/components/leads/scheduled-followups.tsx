@@ -43,7 +43,7 @@ export async function ScheduledFollowups({ userId }: { userId: string }) {
       <SectionHeading
         eyebrow="Lead follow-up schedule"
         title="My Reminders"
-        description="Scheduled next-contact times from your accessible lead follow-up records. No completion or overdue status is inferred."
+        description="Scheduled next-contact times for your leads. Keep the portal open to get a phone-style sound + browser alert when a follow-up is due (also listed under Notifications)."
       />
       {loadError ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
