@@ -17,6 +17,7 @@ export default async function AdminNotificationsPage({
   return (
     <NotificationCenter
       userId={profile.id}
+      role={profile.role}
       basePath="/admin/notifications"
       page={Number.isFinite(parsed) ? Math.max(1, parsed) : 1}
     />

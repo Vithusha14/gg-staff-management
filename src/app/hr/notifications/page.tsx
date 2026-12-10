@@ -17,6 +17,7 @@ export default async function HrNotificationsPage({
   return (
     <NotificationCenter
       userId={profile.id}
+      role={profile.role}
       basePath="/hr/notifications"
       page={Number.isFinite(parsed) ? Math.max(1, parsed) : 1}
     />

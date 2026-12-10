@@ -17,6 +17,7 @@ export default async function StaffNotificationsPage({
   return (
     <NotificationCenter
       userId={profile.id}
+      role={profile.role}
       basePath="/staff/notifications"
       page={Number.isFinite(parsed) ? Math.max(1, parsed) : 1}
     />

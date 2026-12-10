@@ -1,35 +1,35 @@
 "use client";
 
-// src/app/staff/dashboard/daily-planner.tsx
-
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CheckOutControl } from "@/components/attendance/attendance-controls";
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   ClipboardPaste,
-  Clock,
+  FileText,
   LogIn,
-  LogOut,
   MapPin,
   Plus,
+  Sparkles,
   Upload,
 } from "lucide-react";
 import {
-  checkInAction,
+  buildTodoListAction,
+  checkInOnlyAction,
   quickAddTaskAction,
-  submitEveningReportAction,
   updateTaskStatusAction,
 } from "./daily-actions";
 import {
-  DECLARATIONS,
   FOCUS_AREAS,
   LATE_AFTER,
-  TASK_STATUSES,
+  MOOD_OPTIONS,
+  TASK_PRIORITIES,
   TIMEZONE,
   WORK_MODES,
   isDoneStatus,
+  moodLabelFromScore,
   type AttendanceRow,
   type StudentOption,
   type TaskRow,
@@ -38,27 +38,30 @@ import {
 type Tab = "checkin" | "tasks" | "report" | "history";
 
 const card =
-  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 sm:p-6";
+  "rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60";
 const input =
-  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const label = "mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
-const chipBase = "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors";
+  "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
+const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
+const chipBase = "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors";
 const chipOn = "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
 const chipOff =
   "border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
 const primaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
 const ghostBtn =
-  "inline-flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
+  "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
 
 const fmtTime = (d: Date) =>
   d.toLocaleTimeString("en-GB", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false });
 const fmtDate = (d: Date) =>
-  d.toLocaleDateString("en-GB", { timeZone: TIMEZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const dayKey = (d: Date | string) =>
-  new Date(d).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
-
-const MOODS = ["Poor", "Low", "Okay", "Good", "Great"];
+  d.toLocaleDateString("en-GB", {
+    timeZone: TIMEZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+const dayKey = (d: Date | string) => new Date(d).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
 
 function getPosition(): Promise<{ lat: number; lng: number } | null> {
   return new Promise((resolve) => {
@@ -72,24 +75,24 @@ function getPosition(): Promise<{ lat: number; lng: number } | null> {
 }
 
 function Ring({ pct }: { pct: number }) {
-  const r = 28;
+  const r = 18;
   const c = 2 * Math.PI * r;
   return (
-    <svg width="72" height="72" viewBox="0 0 72 72" role="img" aria-label={`${pct}% complete`}>
-      <circle cx="36" cy="36" r={r} fill="none" strokeWidth="6" className="stroke-slate-200 dark:stroke-slate-700" />
+    <svg width="48" height="48" viewBox="0 0 48 48" role="img" aria-label={`${pct}% complete`}>
+      <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" className="stroke-slate-200 dark:stroke-slate-700" />
       <circle
-        cx="36"
-        cy="36"
+        cx="24"
+        cy="24"
         r={r}
         fill="none"
-        strokeWidth="6"
+        strokeWidth="4"
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={c - (c * pct) / 100}
-        transform="rotate(-90 36 36)"
+        transform="rotate(-90 24 24)"
         className="stroke-emerald-500"
       />
-      <text x="36" y="41" textAnchor="middle" className="fill-slate-900 text-[13px] font-bold dark:fill-slate-100">
+      <text x="24" y="27" textAnchor="middle" className="fill-slate-900 text-[10px] font-bold dark:fill-slate-100">
         {pct}%
       </text>
     </svg>
@@ -100,12 +103,14 @@ export function DailyPlanner({
   students,
   tasks: initialTasks,
   attendance,
+  staffName,
   historySlot,
   initialTab,
 }: {
   students: StudentOption[];
   tasks: TaskRow[];
   attendance: AttendanceRow | null;
+  staffName: string;
   historySlot?: ReactNode;
   initialTab?: Tab | null;
 }) {
@@ -117,63 +122,56 @@ export function DailyPlanner({
   const [error, setError] = useState<string | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
 
-  // check-in form
   const [workMode, setWorkMode] = useState("office");
-  const [mood, setMood] = useState(0);
+  const [moodLabel, setMoodLabel] = useState("");
   const [focus, setFocus] = useState("");
   const [areas, setAreas] = useState<string[]>([]);
   const [studentIds, setStudentIds] = useState<string[]>([]);
   const [extraNames, setExtraNames] = useState<string[]>([]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
+  const [customTitle, setCustomTitle] = useState("");
+  const [customPriority, setCustomPriority] = useState("normal");
+  const [customNotes, setCustomNotes] = useState("");
+  const [customQueue, setCustomQueue] = useState<
+    Array<{ title: string; priority: string; notes?: string; description?: string }>
+  >([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // tasks
   const [taskOverrides, setTaskOverrides] = useState<Record<string, TaskRow>>({});
   const tasks = initialTasks.map((task) => taskOverrides[task.id] ?? task);
   const [touched, setTouched] = useState<string[]>([]);
   const [newTitle, setNewTitle] = useState("");
-  const [showDone, setShowDone] = useState(false);
-
-  // evening report (null = not edited yet, use the auto-filled value)
-  const [repCompleted, setRepCompleted] = useState<string | null>(attendance?.eod_summary ?? null);
-  const [repIncomplete, setRepIncomplete] = useState<string | null>(attendance?.eod_incomplete ?? null);
-  const [repReason, setRepReason] = useState(attendance?.eod_incomplete_reason ?? "");
-  const [repPct, setRepPct] = useState<number | null>(attendance?.eod_completion ?? null);
-  const [leadsContacted, setLeadsContacted] = useState(String(attendance?.eod_leads_contacted ?? 0));
-  const [registrations, setRegistrations] = useState(String(attendance?.eod_registrations ?? 0));
-  const [offers, setOffers] = useState(String(attendance?.eod_offers ?? 0));
-  const [escalations, setEscalations] = useState(attendance?.eod_blockers ?? "");
-  const [tomorrow, setTomorrow] = useState(attendance?.eod_tomorrow ?? "");
-  const [declaration, setDeclaration] = useState(attendance?.eod_declaration ?? "");
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
-  // Open on the right tab once we know whether the person has checked in.
+
   const tabInit = useRef(false);
   useEffect(() => {
     if (!tabInit.current) {
       tabInit.current = true;
       setTab(initialTab ?? (attendance?.has_details ? "tasks" : "checkin"));
     }
-  }, [attendance]);
+  }, [attendance, initialTab]);
 
   const currentTime = now ? fmtTime(now) : "--:--";
   const isLateNow = now ? fmtTime(now) > LATE_AFTER : false;
   const checkedIn = Boolean(attendance);
-  // A legacy/partial checkout must not make the report disappear. The report
-  // is complete only after its declaration was saved successfully.
-  const checkedOut = ["submitted", "under_review", "reviewed"].includes(attendance?.eod_status ?? "");
+  const checkedOut = Boolean(attendance?.check_out_at);
+  const reportSubmitted = ["submitted", "under_review", "reviewed"].includes(attendance?.eod_status ?? "");
+  const sessionActive = checkedIn && !checkedOut;
+  const needsTodoBuilder = checkedIn && !checkedOut && !attendance?.has_details;
+  // has_details means morning plan row exists; after checkInOnly we always create the row.
+  // Use task count / focus as signal that todo was built: if checked in with details but zero today tasks, still allow builder.
   const todayStr = now ? dayKey(now) : null;
 
-  // ----- Today's tasks: open tasks due today/overdue/undated + tasks done today
   const todayTasks = useMemo(
     () =>
       tasks.filter((t) => {
         if (touched.includes(t.id)) return true;
-        const day = t.due ? dayKey(t.due) : null;
+        const day = t.workDate ?? (t.due ? dayKey(t.due) : null);
         if (isDoneStatus(t.status)) return todayStr ? day === todayStr : false;
         return !todayStr || day === null || day <= todayStr;
       }),
@@ -182,16 +180,12 @@ export function DailyPlanner({
   const todayDone = todayTasks.filter((t) => isDoneStatus(t.status));
   const todayOpen = todayTasks.filter((t) => !isDoneStatus(t.status));
   const pct = todayTasks.length ? Math.round((todayDone.length / todayTasks.length) * 100) : 0;
-
-  const openTasks = tasks.filter((t) => !isDoneStatus(t.status));
-  const doneTasks = tasks.filter((t) => isDoneStatus(t.status));
-  const visibleTasks = showDone ? doneTasks : openTasks;
-
-  const autoCompleted = todayDone.map((t) => `- ${t.title}`).join("\n");
-  const autoIncomplete = todayOpen.map((t) => `- ${t.title}`).join("\n");
-  const completedText = repCompleted ?? autoCompleted;
-  const incompleteText = repIncomplete ?? autoIncomplete;
-  const selfPct = repPct ?? pct;
+  const todayPlannedCount = todayTasks.filter((t) => {
+    const day = t.workDate ?? (t.due ? dayKey(t.due) : null);
+    return todayStr ? day === todayStr : false;
+  }).length;
+  const showTodoBuilder =
+    sessionActive && !reportSubmitted && (needsTodoBuilder || todayPlannedCount === 0);
 
   const areaCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -205,7 +199,10 @@ export function DailyPlanner({
   }, [students]);
 
   const estimatedTasks =
-    areas.reduce((sum, k) => sum + Math.max(areaCounts[k] ?? 1, 1), 0) + studentIds.length + extraNames.length;
+    areas.reduce((sum, k) => sum + Math.max(areaCounts[k] ?? 1, 1), 0) +
+    studentIds.length +
+    extraNames.length +
+    customQueue.length;
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
     set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -226,22 +223,37 @@ export function DailyPlanner({
   function handleCheckIn() {
     setError(null);
     setNotice(null);
-    if (!mood) return setError("Select how you are feeling today.");
+    if (!moodLabel) return setError("Select how you are feeling today.");
     startTransition(async () => {
       const pos = await getPosition();
-      const res = await checkInAction({
+      const res = await checkInOnlyAction({
         workMode,
-        mood,
+        moodLabel,
         focus,
         latitude: pos?.lat ?? null,
         longitude: pos?.lng ?? null,
+      });
+      if (res.ok) {
+        setNotice(res.message);
+        router.refresh();
+      } else setError(res.message);
+    });
+  }
+
+  function handleBuildTodo() {
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      const res = await buildTodoListAction({
         focusAreas: areas,
         studentIds,
         extraNames,
+        customTasks: customQueue,
       });
       if (res.ok) {
         setNotice(res.message);
         router.push("/staff/task-board");
+        router.refresh();
       } else setError(res.message);
     });
   }
@@ -281,50 +293,38 @@ export function DailyPlanner({
     });
   }
 
-  function goToReport() {
-    setTab("report");
-    tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function submitReport() {
-    setError(null);
-    setNotice(null);
-    startTransition(async () => {
-      const res = await submitEveningReportAction({
-        summary: completedText,
-        incomplete: incompleteText,
-        incompleteReason: repReason,
-        completion: selfPct,
-        leadsContacted: Number(leadsContacted),
-        registrations: Number(registrations),
-        offers: Number(offers),
-        escalations,
-        tomorrow,
-        declaration,
-      });
-      if (res.ok) {
-        setNotice(res.message);
-        router.refresh();
-      } else setError(res.message);
-    });
-  }
-
   const modeLabel =
     WORK_MODES.find((m) => m.value === attendance?.work_mode)?.label ?? (attendance?.work_mode || "Not recorded");
-  const declarationLabel = DECLARATIONS.find((d) => d.value === attendance?.eod_declaration)?.label;
+  const moodDisplay =
+    attendance?.mood_label
+      ? MOOD_OPTIONS.find((m) => m.value === attendance.mood_label)?.label ?? attendance.mood_label
+      : moodLabelFromScore(attendance?.mood);
+
+  const eveningLabel =
+    attendance?.eod_status === "revision_requested"
+      ? "Correction requested"
+      : reportSubmitted
+        ? attendance?.eod_status === "reviewed"
+          ? "Reviewed"
+          : attendance?.eod_status === "under_review"
+            ? "Under review"
+            : "Submitted"
+        : "Pending";
 
   const tabs: { id: Tab; text: string }[] = [
     { id: "checkin", text: "Morning check-in" },
-    { id: "tasks", text: `Task board (${openTasks.length})` },
+    { id: "tasks", text: `Task board (${todayOpen.length})` },
     { id: "report", text: "Evening report" },
     { id: "history", text: "Attendance history" },
   ];
 
+  const urgentStudents = students.slice(0, Math.min(10, students.length));
+  const otherStudents = students.slice(urgentStudents.length);
+
   return (
-    <section aria-label="Attendance and daily plan" className="space-y-4">
-      {/* Status banner */}
+    <section aria-label="Attendance and daily plan" className="space-y-3">
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4 ${
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 ${
           checkedOut
             ? "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/60"
             : checkedIn
@@ -334,310 +334,234 @@ export function DailyPlanner({
                 : "border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10"
         }`}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2">
           {checkedIn ? (
-            <CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-600" aria-hidden />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-600" aria-hidden />
           ) : (
-            <AlertTriangle className={`mt-0.5 h-5 w-5 ${isLateNow ? "text-red-600" : "text-amber-600"}`} aria-hidden />
+            <AlertTriangle className={`mt-0.5 h-4 w-4 ${isLateNow ? "text-red-600" : "text-amber-600"}`} aria-hidden />
           )}
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {!checkedIn ? `Welcome Back, ${staffName}` : null}
               {checkedOut
-                ? "Day completed"
+                ? "Checked out"
                 : checkedIn
                   ? `Checked in at ${fmtTime(new Date(attendance!.check_in_at))}`
-                  : "You have not checked in yet"}
+                  : " — not checked in yet"}
             </p>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {now ? fmtDate(now) : ""}
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              {now ? fmtDate(now) : ""} · {currentTime}
               {checkedIn
-                ? ` · ${modeLabel}${attendance!.is_late ? " · Late arrival" : ""}${checkedOut ? ` · Out ${fmtTime(new Date(attendance!.check_out_at!))}` : " · File your end-of-day report before leaving"}`
+                ? ` · ${modeLabel}${attendance!.is_late ? " · Late" : ""}${
+                    checkedOut
+                      ? ` · Out ${fmtTime(new Date(attendance!.check_out_at!))}`
+                      : reportSubmitted
+                        ? " · Report submitted"
+                        : " · Report pending"
+                  }`
                 : isLateNow
-                  ? ` · Check-in window closed at ${LATE_AFTER}`
+                  ? ` · Late after ${LATE_AFTER}`
                   : ` · Check in before ${LATE_AFTER}`}
+              {sessionActive ? ` · Tasks ${todayDone.length}/${todayTasks.length}` : ""}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 dark:border-slate-600 dark:text-slate-200">
             Morning: {checkedIn ? "Done" : "Pending"}
           </span>
           <span className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 dark:border-slate-600 dark:text-slate-200">
-            Evening: {attendance?.eod_status === "revision_requested" ? "Correction requested" : checkedOut ? attendance?.eod_status === "reviewed" ? "Reviewed" : "Submitted — Waiting for Review" : "Pending"}
+            Evening: {eveningLabel}
           </span>
+          {checkedIn ? (
+            <span className="rounded-full border border-slate-300 px-3 py-1 text-slate-700 dark:border-slate-600 dark:text-slate-200">
+              Check-out: {checkedOut ? "Done" : "Pending"}
+            </span>
+          ) : null}
+          {/* Check-out only on the main Dashboard */}
+          {sessionActive && attendance?.id ? (
+            <CheckOutControl id={attendance.id} reportPending={!reportSubmitted} />
+          ) : null}
         </div>
       </div>
 
       {attendance?.eod_status === "revision_requested" ? (
-        <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          HR/Admin requested a report correction. {attendance.eod_review_comment || "Open the Evening report tab to update and resubmit."}
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          HR/Admin requested a report correction.{" "}
+          {attendance.eod_review_comment || "Open the End of Day Report to update and resubmit."}
         </p>
       ) : null}
 
       {notice ? (
-        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+        >
           {notice}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
+        >
           {error}
         </p>
       ) : null}
 
-      {/* Today's checklist: tick what you finish, then check out */}
-      {checkedIn && !checkedOut ? (
+      {!checkedIn && !checkedOut ? (
         <div className={card}>
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Today&apos;s tasks</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {todayDone.length} of {todayTasks.length} done. Tick each task as you finish it.
-              </p>
-            </div>
-            <Ring pct={pct} />
-          </div>
-
-          {todayTasks.length === 0 ? (
-            <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              No tasks for today. Add one in the task board.
-            </p>
-          ) : (
-            <ul className="mt-4 max-h-72 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-              {todayTasks.map((t) => {
-                const done = isDoneStatus(t.status);
-                return (
-                  <li key={t.id}>
-                    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 shrink-0 accent-emerald-600"
-                        checked={done}
-                        disabled={pending}
-                        onChange={(e) => setStatus(t.id, e.target.checked ? "done" : "todo")}
-                      />
-                      <span className={`min-w-0 flex-1 text-sm ${done ? "text-slate-400 line-through" : "text-slate-900 dark:text-slate-100"}`}>
-                        {t.title}
-                      </span>
-                      {t.priority && t.priority !== "normal" ? (
-                        <span className="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-semibold capitalize text-slate-600 dark:border-slate-600 dark:text-slate-300">
-                          {t.priority}
-                        </span>
-                      ) : null}
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <button className={`${primaryBtn} mt-4 w-full`} onClick={goToReport}>
-            <LogOut className="h-4 w-4" aria-hidden />
-            Check out and file end-of-day report
-          </button>
-          <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
-            Your ticked tasks are filled into the report automatically.
-          </p>
-        </div>
-      ) : null}
-
-      {/* Tabs */}
-      <div ref={tabsRef} role="tablist" className="flex scroll-mt-20 gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold ${
-              tab === t.id
-                ? "border-sky-500 text-sky-600 dark:text-sky-300"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            {t.text}
-          </button>
-        ))}
-      </div>
-
-      {/* ---------------- Check-in tab ---------------- */}
-      {tab === "checkin" && attendance?.has_details ? (
-        <div className={card}>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Today&apos;s check-in</h2>
-          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-4">
-            {[
-              ["Checked in", fmtTime(new Date(attendance!.check_in_at))],
-              ["Work mode", modeLabel ?? "-"],
-              ["Mood", attendance!.mood ? `${attendance!.mood} of 5 (${MOODS[attendance!.mood - 1]})` : "-"],
-              ["Main focus", attendance!.focus || "Not specified"],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{k}</dt>
-                <dd className="mt-1 font-medium text-slate-900 dark:text-slate-100">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <button className={`${primaryBtn} mt-5`} onClick={() => setTab("tasks")}>
-            Go to task board
-          </button>
-        </div>
-      ) : null}
-
-      {tab === "checkin" && !attendance?.has_details ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className={card}>
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MapPin className="h-4 w-4 text-sky-500" aria-hidden />
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Your check-in</h2>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Check in</h2>
             </div>
-            <p className="mt-4 text-center font-mono text-5xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {currentTime}
-            </p>
-            <p className="mt-1 text-center text-xs text-slate-500 dark:text-slate-400">
-              Location is captured when you check in. Allow location access if your browser asks.
-            </p>
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">{currentTime}</p>
+          </div>
 
-            <div className="mt-5 space-y-5">
-              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                {checkedIn
-                  ? "You are already checked in. Complete your plan below to build today's to-do list."
-                  : "Your check-in time is recorded by the system when you submit."}
-              </p>
-
-              <div>
-                <span className={label}>Work mode</span>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Work mode">
-                  {WORK_MODES.map((m) => (
-                    <button
-                      key={m.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={workMode === m.value}
-                      onClick={() => setWorkMode(m.value)}
-                      className={`${chipBase} ${workMode === m.value ? chipOn : chipOff}`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+          <div className="mt-3 space-y-3">
+            <div>
+              <span className={label}>Location</span>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Work location">
+                {WORK_MODES.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={workMode === m.value}
+                    onClick={() => setWorkMode(m.value)}
+                    className={`${chipBase} ${workMode === m.value ? chipOn : chipOff}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
+            </div>
 
-              <div>
-                <span className={label}>How are you feeling?</span>
-                <div className="flex gap-2" role="radiogroup" aria-label="Mood from 1 to 5">
-                  {MOODS.map((m, i) => (
-                    <button
-                      key={m}
-                      type="button"
-                      role="radio"
-                      aria-checked={mood === i + 1}
-                      onClick={() => setMood(i + 1)}
-                      className={`flex-1 rounded-xl border px-2 py-2 text-center text-xs font-semibold ${mood === i + 1 ? chipOn : chipOff}`}
-                    >
-                      <span className="block text-sm">{i + 1}</span>
-                      {m}
-                    </button>
-                  ))}
-                </div>
+            <div>
+              <span className={label}>Mood</span>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Mood">
+                {MOOD_OPTIONS.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={moodLabel === m.value}
+                    onClick={() => setMoodLabel(m.value)}
+                    className={`${chipBase} ${moodLabel === m.value ? chipOn : chipOff}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
+            </div>
 
-              <div>
-                <label htmlFor="ci-focus" className={label}>Main focus today</label>
-                <input
-                  id="ci-focus"
-                  className={input}
-                  maxLength={200}
-                  placeholder="For example: visa files, CAS follow-ups, interview preparation"
-                  value={focus}
-                  onChange={(e) => setFocus(e.target.value)}
-                />
-              </div>
+            <div>
+              <label htmlFor="ci-focus" className={label}>
+                Main focus today (optional)
+              </label>
+              <input
+                id="ci-focus"
+                className={input}
+                maxLength={200}
+                placeholder="For example: visa files, CAS follow-ups"
+                value={focus}
+                onChange={(e) => setFocus(e.target.value)}
+              />
+            </div>
+
+            <button className={`${primaryBtn} w-full`} disabled={pending} onClick={handleCheckIn}>
+              <LogIn className="h-4 w-4" aria-hidden />
+              Check In
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* -------- After check-in: Build My To-do List -------- */}
+      {showTodoBuilder ? (
+        <div className={card}>
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-sky-500" aria-hidden />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
+              <p className="text-[11px] text-slate-500">Select focus areas — tasks are created for you.</p>
             </div>
           </div>
 
-          <div className={card}>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Select the areas you will focus on. Tasks are created from your assigned leads.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {FOCUS_AREAS.map((a) => (
-                <button
-                  key={a.key}
-                  type="button"
-                  aria-pressed={areas.includes(a.key)}
-                  onClick={() => toggle(areas, setAreas, a.key)}
-                  className={`${chipBase} ${areas.includes(a.key) ? chipOn : chipOff}`}
-                >
-                  {a.label}
-                  {a.stages.length ? ` (${areaCounts[a.key]})` : ""}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
-              {estimatedTasks === 0
-                ? "No areas selected. You can still check in and add tasks manually."
-                : `${areas.length} area${areas.length === 1 ? "" : "s"} and ${studentIds.length + extraNames.length} student${studentIds.length + extraNames.length === 1 ? "" : "s"} selected. About ${estimatedTasks} tasks will be created.`}
-            </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {FOCUS_AREAS.map((a) => (
+              <button
+                key={a.key}
+                type="button"
+                aria-pressed={areas.includes(a.key)}
+                onClick={() => toggle(areas, setAreas, a.key)}
+                className={`${chipBase} relative ${areas.includes(a.key) ? chipOn : chipOff}`}
+              >
+                {areas.includes(a.key) ? (
+                  <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-rose-500" aria-hidden />
+                ) : null}
+                {a.label}
+                {a.stages.length ? ` (${areaCounts[a.key]})` : ""}
+              </button>
+            ))}
+          </div>
 
-            <div className="mt-5">
-              <span className={label}>Add tasks for specific students (optional)</span>
-              {students.length === 0 && extraNames.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  No leads are assigned to you yet. Import a list below or add tasks manually later.
-                </p>
-              ) : (
-                <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
-                  {students.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-pressed={studentIds.includes(s.id)}
-                      onClick={() => toggle(studentIds, setStudentIds, s.id)}
-                      className={`${chipBase} ${studentIds.includes(s.id) ? chipOn : chipOff}`}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                  {extraNames.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setExtraNames(extraNames.filter((x) => x !== n))}
-                      className={`${chipBase} ${chipOn}`}
-                      title="Click to remove"
-                    >
-                      {n} (imported)
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+            {estimatedTasks === 0
+              ? "Select categories, students, or add a custom task."
+              : `${areas.length} selected · ~${estimatedTasks} tasks`}
+          </p>
 
-            <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
-              <span className={label}>Import student list</span>
-              <div className="flex flex-wrap gap-2">
+          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            <div>
+              <span className={label}>Students (optional)</span>
+              <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                {[...urgentStudents, ...otherStudents].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={studentIds.includes(s.id)}
+                    onClick={() => toggle(studentIds, setStudentIds, s.id)}
+                    className={`${chipBase} ${studentIds.includes(s.id) ? chipOn : chipOff}`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+                {extraNames.map((n) => (
+                  <span key={n} className={`${chipBase} ${chipOn}`}>
+                    {n}
+                  </span>
+                ))}
+                {!students.length && !extraNames.length ? (
+                  <p className="text-[11px] text-slate-500">No assigned leads yet.</p>
+                ) : null}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 <button type="button" className={ghostBtn} onClick={() => fileRef.current?.click()}>
-                  <Upload className="h-3.5 w-3.5" aria-hidden /> Upload CSV
-                </button>
-                <button type="button" className={ghostBtn} onClick={() => setPasteOpen((v) => !v)}>
-                  <ClipboardPaste className="h-3.5 w-3.5" aria-hidden /> Paste names
+                  <Upload className="h-3 w-3" aria-hidden />
+                  CSV
                 </button>
                 <input
                   ref={fileRef}
                   type="file"
-                  accept=".csv,.txt"
+                  accept=".csv,text/csv,text/plain"
                   className="hidden"
-                  onChange={(e) => {
-                    onFile(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
+                  onChange={(e) => onFile(e.target.files?.[0])}
                 />
+                <button type="button" className={ghostBtn} onClick={() => setPasteOpen((v) => !v)}>
+                  <ClipboardPaste className="h-3 w-3" aria-hidden />
+                  Paste
+                </button>
               </div>
               {pasteOpen ? (
-                <div className="mt-3 space-y-2">
+                <div className="mt-2 space-y-1.5">
                   <textarea
-                    className={`${input} min-h-24`}
+                    className={input}
+                    rows={2}
                     placeholder="One name per line"
                     value={pasteText}
                     onChange={(e) => setPasteText(e.target.value)}
@@ -656,298 +580,222 @@ export function DailyPlanner({
                 </div>
               ) : null}
             </div>
+
+            <div className="space-y-1.5">
+              <span className={label}>Custom task</span>
+              <input
+                className={input}
+                placeholder="Task title"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+              />
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  className={input}
+                  value={customPriority}
+                  onChange={(e) => setCustomPriority(e.target.value)}
+                  aria-label="Priority"
+                >
+                  {TASK_PRIORITIES.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className={input}
+                  placeholder="Notes"
+                  value={customNotes}
+                  onChange={(e) => setCustomNotes(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className={ghostBtn}
+                onClick={() => {
+                  const title = customTitle.trim();
+                  if (!title) return setError("Enter a custom task title.");
+                  setCustomQueue((q) => [
+                    ...q,
+                    { title, priority: customPriority, notes: customNotes.trim() || undefined },
+                  ]);
+                  setCustomTitle("");
+                  setCustomNotes("");
+                  setError(null);
+                }}
+              >
+                <Plus className="h-3 w-3" aria-hidden />
+                Queue task
+              </button>
+              {customQueue.length ? (
+                <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
+                  {customQueue.map((t, i) => (
+                    <li
+                      key={`${t.title}-${i}`}
+                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-2 py-1 dark:border-slate-700"
+                    >
+                      <span>
+                        {t.title}{" "}
+                        <span className="text-slate-500">
+                          ({TASK_PRIORITIES.find((p) => p.value === t.priority)?.label})
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className="font-semibold text-rose-600"
+                        onClick={() => setCustomQueue((q) => q.filter((_, idx) => idx !== i))}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 lg:col-span-2">
-            <button
-              type="button"
-              className={ghostBtn}
-              onClick={() => {
-                setMood(0);
-                setFocus("");
-                setAreas([]);
-                setStudentIds([]);
-                setExtraNames([]);
-                setWorkMode("office");
-              }}
-            >
-              Reset form
-            </button>
-            <button type="button" className={primaryBtn} onClick={handleCheckIn} disabled={pending}>
-              <LogIn className="h-4 w-4" aria-hidden />
-              {pending ? "Saving..." : checkedIn ? "Save plan and build my to-do list" : "Check in and build my to-do list"}
-            </button>
-          </div>
+          <button className={`${primaryBtn} mt-3 w-full`} disabled={pending} onClick={handleBuildTodo}>
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            Build My To-do List
+          </button>
         </div>
       ) : null}
 
-      {/* ---------------- Task board ---------------- */}
-      {tab === "tasks" ? (
+      {/* -------- Active day: progress + EOD CTA -------- */}
+      {sessionActive && todayTasks.length > 0 && !reportSubmitted ? (
         <div className={card}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Task board</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {openTasks.length} open, {doneTasks.length} completed
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Today&apos;s tasks</h2>
+              <p className="text-[11px] text-slate-500">
+                {todayDone.length}/{todayTasks.length} done · tick as you finish
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="inline-flex overflow-hidden rounded-xl border border-slate-300 text-xs font-semibold dark:border-slate-700">
-                <button
-                  className={`px-3 py-2 ${!showDone ? "bg-sky-600 text-white" : "text-slate-700 dark:text-slate-300"}`}
-                  onClick={() => setShowDone(false)}
-                >
-                  Open
-                </button>
-                <button
-                  className={`px-3 py-2 ${showDone ? "bg-sky-600 text-white" : "text-slate-700 dark:text-slate-300"}`}
-                  onClick={() => setShowDone(true)}
-                >
-                  Completed
-                </button>
-              </div>
-              <Link href="/staff/tasks" className={ghostBtn}>
-                Open My Tasks
-              </Link>
-            </div>
+            <Ring pct={pct} />
           </div>
-
-          <div className="mt-4 flex gap-2">
-            <label htmlFor="quick-task" className="sr-only">New task title</label>
-            <input
-              id="quick-task"
-              className={input}
-              placeholder="Add a task for today"
-              value={newTitle}
-              maxLength={160}
-              onChange={(e) => setNewTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newTitle.trim()) addTask();
-              }}
-            />
-            <button className={primaryBtn} onClick={addTask} disabled={pending || !newTitle.trim()}>
-              <Plus className="h-4 w-4" aria-hidden /> Add
-            </button>
-          </div>
-
-          {visibleTasks.length === 0 ? (
-            <p className="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              {showDone
-                ? "No completed tasks yet."
-                : checkedIn
-                  ? "No open tasks. Add one above or review My Tasks."
-                  : "No open tasks. Check in to build your to-do list automatically."}
-            </p>
-          ) : (
-            <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
-              {visibleTasks.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate text-sm font-semibold ${isDoneStatus(t.status) ? "text-slate-400 line-through" : "text-slate-900 dark:text-slate-100"}`}>
+          <ul className="mt-2 max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            {todayTasks.map((t) => {
+              const done = isDoneStatus(t.status);
+              return (
+                <li key={t.id}>
+                  <label className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 shrink-0 accent-emerald-600"
+                      checked={done}
+                      disabled={pending}
+                      onChange={(e) => setStatus(t.id, e.target.checked ? "completed" : "todo")}
+                    />
+                    <span
+                      className={`min-w-0 flex-1 text-xs ${done ? "text-slate-400 line-through" : "text-slate-900 dark:text-slate-100"}`}
+                    >
                       {t.title}
-                    </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500 dark:text-slate-400">
-                      {t.priority ? <span className="capitalize">{t.priority} priority</span> : null}
-                      {t.due ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" aria-hidden />
-                          Due {new Date(t.due).toLocaleString("en-GB", { timeZone: TIMEZONE, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}
-                        </span>
-                      ) : null}
-                      {t.progress > 0 ? <span>{t.progress}% complete</span> : null}
-                    </p>
-                  </div>
-                  <label className="sr-only" htmlFor={`st-${t.id}`}>Status for {t.title}</label>
-                  <select
-                    id={`st-${t.id}`}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    value={isDoneStatus(t.status) ? "done" : t.status}
-                    disabled={pending}
-                    onChange={(e) => setStatus(t.id, e.target.value)}
-                  >
-                    {TASK_STATUSES.map((s) => (
-                      <option key={s.value} value={s.value}>{s.label}</option>
-                    ))}
-                  </select>
+                    </span>
+                  </label>
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <Link href="/staff/task-board" className={ghostBtn}>
+              Prioritization matrix
+            </Link>
+            <Link href="/staff/end-of-day-report" className={primaryBtn}>
+              <FileText className="h-3.5 w-3.5" aria-hidden />
+              End of Day Report
+            </Link>
+          </div>
         </div>
       ) : null}
 
-      {/* ---------------- Attendance history (existing Attendance Center) ---------------- */}
-      {tab === "history" ? <div>{historySlot}</div> : null}
-
-      {/* ---------------- Evening report ---------------- */}
-      {tab === "report" && !checkedIn ? (
+      {sessionActive && reportSubmitted ? (
         <div className={card}>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Evening report</h2>
-          <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
-            Check in first. The evening report is available once your day has started.
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Report submitted</h2>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            Your end-of-day report is with HR/Admin. Check out when you finish for the day.
           </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/staff/end-of-day-report" className={ghostBtn}>
+              View report
+            </Link>
+            <Link href="/staff/follow-ups?view=reports" className={ghostBtn}>
+              Report history
+            </Link>
+          </div>
         </div>
       ) : null}
 
-      {tab === "report" && checkedIn && checkedOut ? (
+      {/* Tabs */}
+      <div
+        ref={tabsRef}
+        role="tablist"
+        className="flex scroll-mt-20 gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800"
+      >
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => {
+              if (t.id === "report") {
+                router.push("/staff/end-of-day-report");
+                return;
+              }
+              if (t.id === "tasks") {
+                router.push("/staff/task-board");
+                return;
+              }
+              setTab(t.id);
+            }}
+            className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold ${
+              tab === t.id
+                ? "border-sky-500 text-sky-600 dark:text-sky-300"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+            }`}
+          >
+            {t.text}
+          </button>
+        ))}
+      </div>
+
+      {tab === "checkin" && checkedIn && showTodoBuilder === false ? (
         <div className={card}>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Evening report submitted</h2>
-          <p className="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">
-            {attendance?.eod_status === "reviewed" ? "Reviewed" : attendance?.eod_status === "under_review" ? "Under Review" : "Submitted – Waiting for Review"}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Out at {fmtTime(new Date(attendance!.check_out_at!))}
-            {declarationLabel ? ` · Declaration: ${declarationLabel}` : ""}
-            {attendance!.eod_completion != null ? ` · Completion ${attendance!.eod_completion}%` : ""}
-          </p>
-          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
+          <dl className="grid gap-2 text-sm sm:grid-cols-4">
             {[
-              ["Leads contacted", attendance!.eod_leads_contacted ?? 0],
-              ["Registrations", attendance!.eod_registrations ?? 0],
-              ["Offers / CAS / COE", attendance!.eod_offers ?? 0],
+              ["Checked in", fmtTime(new Date(attendance!.check_in_at))],
+              ["Location", modeLabel],
+              ["Mood", moodDisplay],
+              ["Focus", attendance!.focus || "—"],
             ].map(([k, v]) => (
-              <div key={String(k)} className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800">
-                <dt className="text-xs text-slate-500 dark:text-slate-400">{k}</dt>
-                <dd className="text-lg font-bold text-slate-900 dark:text-slate-100">{v}</dd>
+              <div key={k}>
+                <dt className={label}>{k}</dt>
+                <dd className="font-medium text-slate-900 dark:text-slate-100">{v}</dd>
               </div>
             ))}
           </dl>
-          {[
-            ["Completed today", attendance!.eod_summary],
-            ["Not completed", attendance!.eod_incomplete],
-            ["Reason", attendance!.eod_incomplete_reason],
-            ["Escalations and issues", attendance!.eod_blockers],
-            ["Tomorrow's top priorities", attendance!.eod_tomorrow],
-          ]
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <div key={String(k)} className="mt-4">
-                <p className={label}>{k}</p>
-                <p className="whitespace-pre-line text-sm text-slate-800 dark:text-slate-200">{v}</p>
-              </div>
-            ))}
         </div>
       ) : null}
 
-      {tab === "report" && checkedIn && !checkedOut ? (
-        <div className="space-y-4">
-          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-            {attendance?.eod_status === "revision_requested"
-              ? `HR/Admin requested a correction: ${attendance.eod_review_comment || "Review your report and submit the corrected version."}`
-              : "Required: file this report before you leave. Completed and pending tasks are filled in from your checklist, and you can edit them."}
-          </p>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className={`${card} text-center`}>
-              <p className="text-3xl font-bold text-slate-900 dark:text-slate-100">{todayDone.length}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Tasks done</p>
-            </div>
-            <div className={`${card} text-center`}>
-              <p className="text-3xl font-bold text-slate-900 dark:text-slate-100">{todayOpen.length}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Incomplete</p>
-            </div>
-          </div>
-
-          <div className={`${card} space-y-5`}>
-            <div className="grid gap-5 sm:grid-cols-2">
-              <p className="self-end rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                Your check-out time is recorded by the system when you submit.
-              </p>
-              <div>
-                <label htmlFor="co-pct" className={label}>Self-assessment: {selfPct}%</label>
-                <input
-                  id="co-pct"
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  className="w-full accent-sky-600"
-                  value={selfPct}
-                  onChange={(e) => setRepPct(Number(e.target.value))}
-                />
-                <p className="text-xs text-slate-500 dark:text-slate-400">Starts at your checklist completion ({pct}%).</p>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="rep-done" className={label}>Tasks completed today</label>
-              <textarea id="rep-done" className={`${input} min-h-28`} maxLength={4000} value={completedText} onChange={(e) => setRepCompleted(e.target.value)} placeholder="Tick tasks in your checklist, or list what you completed here" />
-            </div>
-
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label htmlFor="rep-inc" className={label}>Tasks not completed</label>
-                <textarea id="rep-inc" className={`${input} min-h-24`} maxLength={4000} value={incompleteText} onChange={(e) => setRepIncomplete(e.target.value)} />
-              </div>
-              <div>
-                <label htmlFor="rep-reason" className={label}>Reason for incomplete tasks</label>
-                <textarea id="rep-reason" className={`${input} min-h-24`} maxLength={2000} value={repReason} onChange={(e) => setRepReason(e.target.value)} placeholder="For example: waiting on the student, system issue, management dependency" />
-              </div>
-            </div>
-          </div>
-
-          <div className={card}>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Numbers for today</h3>
-            <div className="mt-3 grid gap-4 sm:grid-cols-3">
-              {[
-                ["Leads contacted", leadsContacted, setLeadsContacted, "num-leads"],
-                ["Registrations", registrations, setRegistrations, "num-reg"],
-                ["Offers / CAS / COE", offers, setOffers, "num-off"],
-              ].map(([text, value, setter, id]) => (
-                <div key={String(id)}>
-                  <label htmlFor={String(id)} className={label}>{String(text)}</label>
-                  <input
-                    id={String(id)}
-                    type="number"
-                    min={0}
-                    max={9999}
-                    inputMode="numeric"
-                    className={input}
-                    value={String(value)}
-                    onChange={(e) => (setter as (v: string) => void)(e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className={`${card} space-y-5`}>
-            <div>
-              <label htmlFor="rep-esc" className={label}>Escalations and issues</label>
-              <textarea id="rep-esc" className={`${input} min-h-24`} maxLength={2000} value={escalations} onChange={(e) => setEscalations(e.target.value)} placeholder="Student issues handled, urgent matters raised" />
-            </div>
-            <div>
-              <label htmlFor="rep-tom" className={label}>Tomorrow&apos;s top 3 priorities</label>
-              <textarea id="rep-tom" className={`${input} min-h-24`} maxLength={2000} value={tomorrow} onChange={(e) => setTomorrow(e.target.value)} placeholder={"1. \n2. \n3. "} />
-            </div>
-          </div>
-
-          <div className={card}>
-            <span className={label}>Self-declaration (required)</span>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Self-declaration">
-              {DECLARATIONS.map((d) => (
-                <button
-                  key={d.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={declaration === d.value}
-                  onClick={() => setDeclaration(d.value)}
-                  className={`${chipBase} ${declaration === d.value ? chipOn : chipOff}`}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <button className={primaryBtn} onClick={submitReport} disabled={pending || !declaration}>
-              <LogOut className="h-4 w-4" aria-hidden />
-              {pending ? "Submitting..." : "Submit evening report and check out"}
+      {tab === "tasks" ? (
+        <div className={card}>
+          <div className="flex flex-wrap gap-1.5">
+            <input
+              className={`${input} min-w-0 flex-1`}
+              placeholder="Quick add a task"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+            <button className={primaryBtn} disabled={pending || !newTitle.trim()} onClick={addTask}>
+              Add
             </button>
+            <Link href="/staff/task-board" className={ghostBtn}>
+              Open matrix
+            </Link>
           </div>
         </div>
       ) : null}
+
+      {tab === "history" ? <div className="space-y-3">{historySlot}</div> : null}
     </section>
   );
 }

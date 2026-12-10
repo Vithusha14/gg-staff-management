@@ -1,30 +1,44 @@
 import Link from "next/link";
-import { Bell, ChevronLeft, ChevronRight } from "lucide-react";
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, Phone } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { NotificationReadButton } from "@/components/notifications/notification-read-button";
+import type { AppRole } from "@/lib/auth/types";
 import { getNotifications } from "@/lib/notifications/server";
+import { getNotificationReminders } from "@/lib/reminders/upcoming";
+
+function formatColombo(iso: string) {
+  return new Date(iso).toLocaleString("en-LK", { timeZone: "Asia/Colombo" });
+}
 
 export async function NotificationCenter({
   userId,
+  role,
   basePath,
   page,
 }: {
   userId: string;
+  role: AppRole;
   basePath: string;
   page: number;
 }) {
   const pageSize = 25;
-  const result = await getNotifications(userId, page, pageSize);
+  const [result, reminders] = await Promise.all([
+    getNotifications(userId, page, pageSize),
+    getNotificationReminders({ userId, role }),
+  ]);
   const count = result.ok ? result.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
+  const eventsPath =
+    role === "admin" ? "/admin/events" : role === "hr_manager" ? "/hr/events" : "/staff/events";
+  const followupsPath = role === "staff" ? "/staff/reminders" : role === "admin" ? "/admin/leads/follow-ups" : "/hr/events";
 
   return (
     <div className="space-y-6">
       <SectionHeading
         eyebrow="Your updates"
         title="Notifications"
-        description="Review updates addressed to your account."
+        description="Inbox plus upcoming lead calls and company events. Keep this tab open for phone-style alerts at the scheduled time."
         action={
           result.ok ? (
             <span className="rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">
@@ -33,6 +47,71 @@ export async function NotificationCenter({
           ) : undefined
         }
       />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Phone className="size-4 text-emerald-700" aria-hidden />
+              Upcoming lead calls
+            </h2>
+            <Link href={followupsPath} className="text-xs font-semibold text-sky-700 hover:underline">
+              View all
+            </Link>
+          </div>
+          {reminders.leadCalls.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">No upcoming follow-up calls scheduled.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-100">
+              {reminders.leadCalls.slice(0, 6).map((call) => (
+                <li key={call.id} className="py-3">
+                  <p className="text-sm font-semibold text-slate-900">{call.studentName}</p>
+                  <p className="mt-0.5 text-xs font-medium text-emerald-800">
+                    {formatColombo(call.nextFollowupAt)}
+                  </p>
+                  <p className="mt-1 text-xs capitalize text-slate-500">
+                    {call.interactionType.replace(/_/g, " ")}
+                    {call.notes ? ` · ${call.notes.slice(0, 80)}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <CalendarDays className="size-4 text-sky-700" aria-hidden />
+              Upcoming events
+            </h2>
+            <Link href={eventsPath} className="text-xs font-semibold text-sky-700 hover:underline">
+              View all
+            </Link>
+          </div>
+          {reminders.events.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">
+              No upcoming company events. Admin publishes these from Company Events.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-100">
+              {reminders.events.slice(0, 6).map((event) => (
+                <li key={event.id} className="py-3">
+                  <p className="text-sm font-semibold text-slate-900">{event.title}</p>
+                  <p className="mt-0.5 text-xs font-medium text-sky-800">
+                    {formatColombo(event.starts_at)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {[event.location, event.description?.slice(0, 80)].filter(Boolean).join(" · ") ||
+                      "Company event"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
       {!result.ok ? (
         <p
           role="alert"
@@ -44,10 +123,13 @@ export async function NotificationCenter({
       ) : result.notifications.length === 0 ? (
         <EmptyState
           title="You're all caught up"
-          description="Notifications addressed to you will appear here."
+          description="Alerts for due follow-ups and company events will appear here when they fire."
         />
       ) : (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 px-5 py-3">
+            <h2 className="text-sm font-bold text-slate-900">Alert inbox</h2>
+          </div>
           <div className="divide-y divide-slate-100">
             {result.notifications.map((notification) => (
               <article
@@ -82,9 +164,7 @@ export async function NotificationCenter({
                     </p>
                     <p className="mt-2 text-xs capitalize text-slate-400">
                       {notification.notification_type.replace(/_/g, " ")} ·{" "}
-                      {new Date(notification.created_at).toLocaleString("en-LK", {
-                        timeZone: "Asia/Colombo",
-                      })}
+                      {formatColombo(notification.created_at)}
                     </p>
                   </div>
                 </div>

@@ -94,6 +94,7 @@ const adminGroups: NavigationGroup[] = [
       { label: "Attendance", href: "/admin/attendance", icon: CalendarCheck },
       { label: "Leave Management", href: "/admin/leave", icon: CalendarDays },
       { label: "Petty Cash", href: "/admin/petty-cash", icon: Wallet },
+      { label: "Company Events", href: "/admin/events", icon: CalendarDays },
       { label: "Notifications", href: "/admin/notifications", icon: Bell },
       { label: "Reports & Analytics", href: "/admin/reports", icon: ChartNoAxesCombined },
       { label: "Planner", href: "/admin/planner", icon: CalendarClock },
@@ -114,10 +115,14 @@ const hrGroups: NavigationGroup[] = [
       { label: "Daily Work Reports", href: "/hr/daily-work-reports", icon: FileClock },
       { label: "Task Monitoring", href: "/hr/tasks", icon: ListTodo },
       { label: "HR Reports", href: "/hr/reports", icon: ChartNoAxesCombined },
+      { label: "Company Events", href: "/hr/events", icon: CalendarDays },
       { label: "Notifications", href: "/hr/notifications", icon: Bell },
       { label: "My Profile", href: "/hr/profile", icon: ContactRound },
       { label: "Policies", href: "/hr/policies", icon: FileText },
       // { label: "Settings", href: "/hr/settings", icon: Settings },
+      { label: "Salary & Payslips", href: "/hr/payslips", icon: Wallet },
+      { label: "Daily Operations", href: "/hr/daily-operations", icon: ClipboardList },
+      { label: "Task Board", href: "/staff/task-board", icon: ListTodo },
     ],
   },
 ];
@@ -127,17 +132,16 @@ const staffGroups: NavigationGroup[] = [
     label: "My Workspace",
     items: [
       { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
+      { label: "My Tasks", href: "/staff/task-board", icon: ListTodo },
+      { label: "End of Day Report", href: "/staff/end-of-day-report", icon: FileClock },
+      { label: "My Follow-up", href: "/staff/follow-ups", icon: CalendarClock },
       { label: "My Leads", href: "/staff/leads", icon: ClipboardList },
-      { label: "My Follow-Ups", href: "/staff/follow-ups", icon: CalendarClock },
-      { label: "My Tasks", href: "/staff/tasks", icon: ListTodo },
       { label: "My Reminders", href: "/staff/reminders", icon: Bell },
       { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Leave", href: "/staff/leave", icon: CalendarDays },
-      { label: "My Petty Cash", href: "/staff/petty-cash", icon: Wallet },
-      { label: "My Work Reports", href: "/staff/work-reports", icon: FileClock },
+      { label: "Company Events", href: "/staff/events", icon: CalendarDays },
       { label: "Notifications", href: "/staff/notifications", icon: Bell },
       { label: "My Profile", href: "/staff/profile", icon: ContactRound },
-      { label: "Settings", href: "/staff/settings", icon: Settings },
     ],
   },
 ];
@@ -162,7 +166,7 @@ function NavigationLinks({ role }: { role: AppRole }) {
     <nav aria-label="Primary navigation" className="space-y-6">
       {groupByRole[role].map((group) => (
         <section key={group.label}>
-          <h2 className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
+          <h2 className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
             {group.label}
           </h2>
           <ul className="mt-2 space-y-1">
@@ -177,13 +181,13 @@ function NavigationLinks({ role }: { role: AppRole }) {
                     aria-current={active ? "page" : undefined}
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                       active
-                        ? "bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-100"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                        ? "bg-[color-mix(in_srgb,var(--accent)_18%,var(--bg-elevated))] text-[var(--text-primary)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--accent)_45%,var(--border))]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     <Icon
                       aria-hidden="true"
-                      className={`size-[18px] shrink-0 ${active ? "text-sky-700" : "text-slate-400"}`}
+                      className={`size-[18px] shrink-0 ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
                     />
                     <span>{item.label}</span>
                   </Link>
@@ -200,16 +204,16 @@ function NavigationLinks({ role }: { role: AppRole }) {
 export function PortalNavigation({ role }: { role: AppRole }) {
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 overflow-y-auto border-r border-slate-200 bg-white px-4 py-6 lg:block">
+      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-surface)] px-4 py-6 lg:block">
         <div className="mb-8 flex items-center gap-3 px-2">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-[#0b1830] text-sky-300">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-[var(--bg-card)] text-[var(--accent)] ring-1 ring-[var(--border)]">
             <ShieldCheck aria-hidden="true" className="size-6" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-extrabold tracking-wide text-slate-900">
+            <span className="block truncate text-sm font-extrabold tracking-wide text-[var(--text-primary)]">
               GLOBAL GUIDANCE
             </span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">
               Staff Management
             </span>
           </span>
@@ -217,11 +221,11 @@ export function PortalNavigation({ role }: { role: AppRole }) {
         <NavigationLinks role={role} />
       </aside>
 
-      <details className="group border-b border-slate-200 bg-white lg:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-slate-700">
+      <details className="group border-b border-[var(--border)] bg-[var(--bg-surface)] lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
           <span>Portal navigation</span>
-          <span className="text-xs text-slate-500 group-open:hidden">Open</span>
-          <span className="hidden text-xs text-slate-500 group-open:inline">Close</span>
+          <span className="text-xs text-[var(--text-muted)] group-open:hidden">Open</span>
+          <span className="hidden text-xs text-[var(--text-muted)] group-open:inline">Close</span>
         </summary>
         <div className="max-h-[65vh] overflow-y-auto px-4 pb-5">
           <NavigationLinks role={role} />
@@ -245,10 +249,10 @@ export function CurrentPageTitle({ role }: { role: AppRole }) {
 
   return (
     <div>
-      <p className="text-xs font-medium text-slate-500">
-        Global Guidance <span className="px-1 text-slate-300">/</span> {title}
+      <p className="text-xs font-medium text-[var(--text-muted)]">
+        Global Guidance <span className="px-1 text-[var(--border)]">/</span> {title}
       </p>
-      <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+      <h1 className="mt-1 text-lg font-bold tracking-tight text-[var(--text-primary)] sm:text-xl">
         {title}
       </h1>
     </div>
