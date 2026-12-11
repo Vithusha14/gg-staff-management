@@ -36,7 +36,7 @@ type Props = {
 };
 
 const card =
-  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 sm:p-6";
+  "rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6";
 
 function inRange(date: string, range: RangeKey, customFrom: string, customTo: string, today: string) {
   if (range === "today") return date === today;
@@ -126,7 +126,7 @@ export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialVie
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -134,8 +134,8 @@ export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialVie
             onClick={() => setView(t.id)}
             className={`border-b-2 px-4 py-2.5 text-sm font-semibold ${
               view === t.id
-                ? "border-sky-500 text-sky-600 dark:text-sky-300"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                ? "border-sky-500 text-sky-700"
+                : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             }`}
           >
             {t.label}
@@ -159,8 +159,8 @@ export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialVie
               onClick={() => setRange(id)}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
                 range === id
-                  ? "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
-                  : "border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                  ? "border-sky-500 bg-sky-50 text-sky-800"
+                  : "border-[var(--border)] text-[var(--text-secondary)]"
               }`}
             >
               {text}

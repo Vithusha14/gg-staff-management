@@ -470,7 +470,7 @@ export default async function StaffDashboardPage({
           </p>
           <Link
             href="/staff/task-board"
-            className="mt-4 inline-flex h-9 items-center rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-500"
+            className="mt-4 inline-flex h-9 items-center rounded-lg bg-sky-500 px-3 text-xs font-semibold text-white hover:bg-sky-600"
           >
             View Tasks
           </Link>
@@ -520,7 +520,7 @@ export default async function StaffDashboardPage({
                 href={a.href}
                 className={`flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold ${
                   a.primary
-                    ? "bg-sky-600 text-white hover:bg-sky-500"
+                    ? "bg-sky-500 text-white hover:bg-sky-600"
                     : "border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-sky-400"
                 }`}
               >

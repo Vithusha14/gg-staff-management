@@ -154,20 +154,20 @@ function openWhatsAppChat(
 }
 
 const card =
-  "rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60";
+  "rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm";
 const input =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60";
+const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]";
 const primaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60";
 const ghostBtn =
-  "inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
+  "inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]";
 
 function PreviewBlock({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="border-b border-slate-200 pb-3 last:border-0 last:pb-0 dark:border-slate-700">
-      <h3 className="text-xs font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">{title}</h3>
-      <div className="mt-2 text-sm text-slate-700 dark:text-slate-200">{children}</div>
+    <div className="border-b border-[var(--border)] pb-3 last:border-0 last:pb-0">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-sky-700">{title}</h3>
+      <div className="mt-2 text-sm text-[var(--text-secondary)]">{children}</div>
     </div>
   );
 }
@@ -261,32 +261,32 @@ export function EndOfDayReportForm({
       {locked ? (
         <p
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900"
         >
           Report status: <strong className="capitalize">{eodStatus.replaceAll("_", " ")}</strong>. Check out from
           the Dashboard when you leave.
         </p>
       ) : (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        <p className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-950">
           File this report before you leave. Task/lead totals are calculated automatically. Submitting does not check
           you out.
         </p>
       )}
 
       {notice ? (
-        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+        <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           {notice}
         </p>
       ) : null}
       {error ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+        <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
           {error}
         </p>
       ) : null}
 
       <section className={card}>
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">A. Employee information</h2>
-        <p className="mt-1 text-xs text-slate-500">Automatically filled from attendance (read-only).</p>
+        <h2 className="text-base font-bold text-[var(--text-primary)]">A. Employee information</h2>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">Automatically filled from attendance (read-only).</p>
         <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
           {[
             ["Staff name", staffName],
@@ -298,25 +298,25 @@ export function EndOfDayReportForm({
           ].map(([k, v]) => (
             <div key={k}>
               <dt className={label}>{k}</dt>
-              <dd className="font-medium text-slate-900 dark:text-slate-100">{v}</dd>
+              <dd className="font-medium text-[var(--text-primary)]">{v}</dd>
             </div>
           ))}
         </dl>
       </section>
 
       <section className={card}>
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Task comparison</h2>
-        <p className="mt-1 text-xs text-slate-500">Calculated from today&apos;s saved task records.</p>
+        <h2 className="text-base font-bold text-[var(--text-primary)]">Task comparison</h2>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">Calculated from today&apos;s saved task records.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {comparisonCards.map((c) => (
-            <div key={c.label} className="rounded-xl border border-slate-200 px-3 py-3 dark:border-slate-700">
-              <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{c.value}</p>
-              <p className="text-xs font-medium text-slate-500">{c.label}</p>
+            <div key={c.label} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-3">
+              <p className="text-2xl font-bold tabular-nums text-[var(--text-primary)]">{c.value}</p>
+              <p className="text-xs font-medium text-[var(--text-muted)]">{c.label}</p>
             </div>
           ))}
         </div>
         <div
-          className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+          className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--bg-elevated)]"
           role="progressbar"
           aria-valuenow={stats.completion}
           aria-valuemin={0}
@@ -327,7 +327,7 @@ export function EndOfDayReportForm({
       </section>
 
       <section className={card}>
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">B. Daily work summary</h2>
+        <h2 className="text-base font-bold text-[var(--text-primary)]">B. Daily work summary</h2>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
             <label className={label}>Main work completed (editable)</label>
@@ -375,8 +375,8 @@ export function EndOfDayReportForm({
       </section>
 
       <section className={card}>
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">C. Lead management summary</h2>
-        <p className="mt-1 text-xs text-slate-500">
+        <h2 className="text-base font-bold text-[var(--text-primary)]">C. Lead management summary</h2>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
           Retrieved from Lead Centre / follow-ups. Totals below are calculated; only contact counts can be adjusted.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -387,9 +387,9 @@ export function EndOfDayReportForm({
             ["Follow-ups completed today", leadSummary.followupsCompleted],
             ["Follow-ups remaining", leadSummary.followupsRemaining],
           ].map(([k, v]) => (
-            <div key={String(k)} className="rounded-xl border border-slate-200 px-3 py-3 dark:border-slate-700">
-              <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{v}</p>
-              <p className="text-xs text-slate-500">{k}</p>
+            <div key={String(k)} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-3">
+              <p className="text-xl font-bold tabular-nums text-[var(--text-primary)]">{v}</p>
+              <p className="text-xs text-[var(--text-muted)]">{k}</p>
             </div>
           ))}
         </div>
@@ -429,7 +429,7 @@ export function EndOfDayReportForm({
           </div>
         </div>
         {followupNotes.length ? (
-          <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">
+          <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-[var(--text-secondary)]">
             {followupNotes.map((n, i) => (
               <li key={i}>{n}</li>
             ))}
@@ -438,7 +438,7 @@ export function EndOfDayReportForm({
       </section>
 
       <section className={card}>
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">D. Challenges and next day</h2>
+        <h2 className="text-base font-bold text-[var(--text-primary)]">D. Challenges and next day</h2>
         <div className="mt-4 space-y-4">
           <div>
             <label className={label}>Challenges / escalations</label>
@@ -473,8 +473,8 @@ export function EndOfDayReportForm({
                   onClick={() => setDeclaration(d.value)}
                   className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
                     declaration === d.value
-                      ? "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
-                      : "border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300"
+                      ? "border-sky-500 bg-sky-50 text-sky-800"
+                      : "border-[var(--border)] text-[var(--text-primary)]"
                   }`}
                 >
                   {d.label}
@@ -487,12 +487,12 @@ export function EndOfDayReportForm({
 
       {preview ? (
         <section className={`${card} max-w-3xl`}>
-          <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-slate-700">
+          <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Global Guidance</p>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Daily Work Report Preview</h2>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Global Guidance</p>
+              <h2 className="text-base font-bold text-[var(--text-primary)]">Daily Work Report Preview</h2>
             </div>
-            <span className="rounded-full border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:border-slate-600 dark:text-slate-300">
+            <span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
               Document view
             </span>
           </div>
@@ -501,22 +501,22 @@ export function EndOfDayReportForm({
             <PreviewBlock title="Employee">
               <div className="grid gap-2 sm:grid-cols-3">
                 <p>
-                  <span className="text-slate-500">Name:</span> {staffName}
+                  <span className="text-[var(--text-muted)]">Name:</span> {staffName}
                 </p>
                 <p>
-                  <span className="text-slate-500">Date:</span> {workDate}
+                  <span className="text-[var(--text-muted)]">Date:</span> {workDate}
                 </p>
                 <p>
-                  <span className="text-slate-500">Check-in:</span> {checkInAt}
+                  <span className="text-[var(--text-muted)]">Check-in:</span> {checkInAt}
                 </p>
                 <p>
-                  <span className="text-slate-500">Location:</span> {location}
+                  <span className="text-[var(--text-muted)]">Location:</span> {location}
                 </p>
                 <p>
-                  <span className="text-slate-500">Mood:</span> {mood}
+                  <span className="text-[var(--text-muted)]">Mood:</span> {mood}
                 </p>
                 <p>
-                  <span className="text-slate-500">Staff ID:</span> {staffId.slice(0, 8)}…
+                  <span className="text-[var(--text-muted)]">Staff ID:</span> {staffId.slice(0, 8)}…
                 </p>
               </div>
             </PreviewBlock>
@@ -524,15 +524,15 @@ export function EndOfDayReportForm({
             <PreviewBlock title="Task summary">
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {comparisonCards.map((c) => (
-                  <div key={c.label} className="rounded-lg bg-slate-50 px-2 py-1.5 text-center dark:bg-slate-950">
-                    <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">{c.value}</p>
-                    <p className="text-[10px] text-slate-500">{c.label}</p>
+                  <div key={c.label} className="rounded-lg bg-[var(--bg-elevated)] px-2 py-1.5 text-center">
+                    <p className="text-lg font-bold tabular-nums text-[var(--text-primary)]">{c.value}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">{c.label}</p>
                   </div>
                 ))}
               </div>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <div>
-                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Completed</p>
+                  <p className="text-[11px] font-semibold text-emerald-800">Completed</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
                     {(completedTitles.length ? completedTitles : ["None"]).map((t) => (
                       <li key={t}>{t}</li>
@@ -540,7 +540,7 @@ export function EndOfDayReportForm({
                   </ul>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Still open</p>
+                  <p className="text-[11px] font-semibold text-amber-900">Still open</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
                     {(openTitles.length ? openTitles : ["None"]).map((t) => (
                       <li key={t}>{t}</li>
@@ -595,9 +595,9 @@ export function EndOfDayReportForm({
       ) : null}
 
       {showWhatsApp ? (
-        <section className={`${card} border-emerald-200 dark:border-emerald-500/30`}>
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">WhatsApp chat — HR / Admin</h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <section className={`${card} border-emerald-300`}>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">WhatsApp chat — HR / Admin</h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Report is already saved. Choose HR or Admin — opens in this tab (Desktop app if installed, otherwise
             WhatsApp Web).
           </p>
@@ -605,7 +605,7 @@ export function EndOfDayReportForm({
           {whatsappContacts.length === 0 ? (
             <p
               role="alert"
-              className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+              className="mt-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-medium text-amber-950"
             >
               No HR/Admin WhatsApp number found. Add a phone on the HR/Admin profile, or set{" "}
               <code className="font-mono">NEXT_PUBLIC_HR_WHATSAPP</code> /{" "}
@@ -623,8 +623,8 @@ export function EndOfDayReportForm({
                     onClick={() => setSelectedContactId(c.id)}
                     className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
                       selectedContact?.id === c.id
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"
-                        : "border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-300"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-900"
+                        : "border-[var(--border)] text-[var(--text-primary)]"
                     }`}
                   >
                     {c.role === "admin" ? "Admin" : "HR"} · {c.name}
@@ -632,7 +632,7 @@ export function EndOfDayReportForm({
                 ))}
               </div>
               {selectedContact ? (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-[var(--text-muted)]">
                   Direct chat → +{selectedContact.phone} ({selectedContact.label})
                 </p>
               ) : null}
@@ -665,7 +665,7 @@ export function EndOfDayReportForm({
                 Open WhatsApp Desktop with {selectedContact?.role === "admin" ? "Admin" : "HR"}
               </button>
               {whatsappWebFallbackUrl ? (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+                <div className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-medium text-amber-950">
                   <p>
                     WhatsApp Desktop did not open? If Chrome asked &quot;Open WhatsApp?&quot;, click{" "}
                     <strong>Open</strong>. If the app is not installed, use the button below (same tab).
@@ -682,7 +682,7 @@ export function EndOfDayReportForm({
                   </button>
                 </div>
               ) : (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-[var(--text-muted)]">
                   This opens the WhatsApp Desktop app. If the browser asks for permission, choose Allow / Open.
                 </p>
               )}

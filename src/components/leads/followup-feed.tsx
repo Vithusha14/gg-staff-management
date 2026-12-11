@@ -50,7 +50,7 @@ export async function FollowupFeed({
         title={rolePrefix === "staff" ? "Follow-up records" : "Follow-up history"}
         description="Review recorded interactions, notes, outcomes, and the next contact dates entered by the team."
       />
-      <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 shadow-sm">
+      <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-medium leading-6 text-[var(--text-primary)] shadow-sm">
         Follow-up history stores interactions and an optional next contact date.
         Dates here are for reference — open a lead to log a new follow-up.
         {canEdit
@@ -71,8 +71,8 @@ export async function FollowupFeed({
           description="Follow-up interactions will appear here after they are logged on a lead."
         />
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm">
+          <div className="divide-y divide-[var(--border)]">
             {result.items.map((item) => (
               <article
                 key={item.id}
@@ -81,21 +81,21 @@ export async function FollowupFeed({
                 <div>
                   <Link
                     href={`${leadBasePath}/${item.lead.id}`}
-                    className="font-semibold text-sky-800 hover:text-sky-950 dark:text-sky-300 dark:hover:text-sky-200"
+                    className="font-semibold text-sky-700 hover:text-sky-800"
                   >
                     {item.lead.student_name}
                   </Link>
-                  <p className="mt-1 text-xs font-semibold capitalize text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-xs font-semibold capitalize text-[var(--text-muted)]">
                     {item.interaction_type} ·{" "}
                     {new Date(item.created_at).toLocaleString("en-LK", {
                       timeZone: "Asia/Colombo",
                     })}
                   </p>
-                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">
+                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">
                     {item.notes}
                   </p>
                   {item.outcome ? (
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                    <p className="mt-2 text-sm text-[var(--text-secondary)]">
                       <span className="font-semibold">Outcome:</span> {item.outcome}
                     </p>
                   ) : null}
@@ -119,15 +119,15 @@ export async function FollowupFeed({
               </article>
             ))}
           </div>
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 dark:border-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3">
+            <p className="text-xs font-medium text-[var(--text-muted)]">
               Page {Math.min(page, pageCount)} of {pageCount}
             </p>
             <div className="flex gap-2">
               <Link
                 href={pageHref(Math.max(1, page - 1))}
                 aria-disabled={page <= 1}
-                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200 ${page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                className={`flex size-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-primary)] ${page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-[var(--bg-elevated)]"}`}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" />
                 <span className="sr-only">Previous page</span>
@@ -135,7 +135,7 @@ export async function FollowupFeed({
               <Link
                 href={pageHref(Math.min(pageCount, page + 1))}
                 aria-disabled={page >= pageCount}
-                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200 ${page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                className={`flex size-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-primary)] ${page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-[var(--bg-elevated)]"}`}
               >
                 <ChevronRight aria-hidden="true" className="size-4" />
                 <span className="sr-only">Next page</span>

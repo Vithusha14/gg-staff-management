@@ -85,7 +85,7 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+        className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
         aria-label={`Open calendar for ${followup.leadName}`}
       >
         <CalendarClock className="h-4 w-4" aria-hidden />
@@ -203,7 +203,7 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
                   type="button"
                   onClick={save}
                   disabled={pending || !notes.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" aria-hidden /> {pending ? "Saving..." : "Save changes"}
                 </button>

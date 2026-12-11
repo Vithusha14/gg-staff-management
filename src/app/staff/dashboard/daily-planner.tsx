@@ -37,18 +37,18 @@ import {
 type Tab = "checkin" | "tasks" | "report" | "history";
 
 const card =
-  "rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60";
+  "rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-card)_88%,transparent)] p-3.5 shadow-sm backdrop-blur-sm";
 const input =
-  "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60";
+const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]";
 const chipBase = "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors";
 const chipOn = "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
 const chipOff =
-  "border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
+  "border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-elevated)_70%,transparent)] text-[var(--text-primary)] hover:border-sky-400/50";
 const primaryBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
+  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_80%,transparent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-400/50";
 
 const fmtTime = (d: Date) =>
   d.toLocaleTimeString("en-GB", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -650,12 +650,12 @@ export function DailyPlanner({
             </div>
             <Ring pct={pct} />
           </div>
-          <ul className="mt-2 max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+          <ul className="mt-2 max-h-48 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_75%,transparent)]">
             {todayTasks.map((t) => {
               const done = isDoneStatus(t.status);
               return (
                 <li key={t.id}>
-                  <label className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                  <label className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-sky-50/60 dark:hover:bg-sky-500/10">
                     <input
                       type="checkbox"
                       className="h-3.5 w-3.5 shrink-0 accent-emerald-600"
@@ -664,7 +664,7 @@ export function DailyPlanner({
                       onChange={(e) => setStatus(t.id, e.target.checked ? "completed" : "todo")}
                     />
                     <span
-                      className={`min-w-0 flex-1 text-xs ${done ? "text-slate-400 line-through" : "text-slate-900 dark:text-slate-100"}`}
+                      className={`min-w-0 flex-1 text-xs ${done ? "text-[var(--text-muted)] line-through" : "text-[var(--text-primary)]"}`}
                     >
                       {t.title}
                     </span>

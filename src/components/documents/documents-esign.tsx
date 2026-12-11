@@ -109,7 +109,7 @@ export function DocumentsEsign({
       </header>
 
       {setupNeeded ? (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+        <p className="rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-950">
           Documents tables are missing. Apply the Communications &amp; Documents SQL setup, then refresh.
         </p>
       ) : null}
@@ -128,8 +128,8 @@ export function DocumentsEsign({
             onClick={() => setTab(id)}
             className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold ${
               tab === id
-                ? "border-sky-500/50 bg-sky-600/20 text-sky-100"
-                : "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                ? "border-sky-500 bg-sky-500 text-white"
+                : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-sky-400"
             }`}
           >
             <Icon className="size-4" />
@@ -200,7 +200,7 @@ export function DocumentsEsign({
               value={itemsText}
               onChange={(e) => setItemsText(e.target.value)}
             />
-            <button type="submit" disabled={pending} className="h-10 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white">
+            <button type="submit" disabled={pending} className="h-10 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-600">
               Save checklist
             </button>
           </form>
@@ -249,13 +249,13 @@ export function DocumentsEsign({
                     </div>
                     <div className="space-y-1">
                       {needed.length === 0 ? (
-                        <p className="text-xs text-emerald-300">All received</p>
+                        <p className="text-xs font-semibold text-emerald-700">All received</p>
                       ) : (
                         needed.map((item) => (
                           <button
                             key={item.id}
                             type="button"
-                            className="block text-left text-xs text-amber-200 hover:underline"
+                            className="block rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-left text-xs font-semibold text-amber-950 hover:bg-amber-200"
                             disabled={pending}
                             onClick={() =>
                               run(() => updateChecklistItemStatusAction(item.id, "received"))
@@ -309,7 +309,7 @@ export function DocumentsEsign({
               onChange={(e) => setSignerEmail(e.target.value)}
               placeholder="Signer email / phone for e-sign"
             />
-            <button type="submit" disabled={pending} className="h-10 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white sm:col-span-2">
+            <button type="submit" disabled={pending} className="h-10 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-600 sm:col-span-2">
               Create agreement (saved)
             </button>
           </form>
@@ -378,7 +378,7 @@ export function DocumentsEsign({
               value={interviewNotes}
               onChange={(e) => setInterviewNotes(e.target.value)}
             />
-            <button type="submit" disabled={pending} className="h-10 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white sm:col-span-2">
+            <button type="submit" disabled={pending} className="h-10 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-600 sm:col-span-2">
               Log interview
             </button>
           </form>

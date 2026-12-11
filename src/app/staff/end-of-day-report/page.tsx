@@ -45,14 +45,14 @@ export default async function EndOfDayReportPage() {
 
   if (!attendanceRes.data) {
     return (
-      <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-6 dark:border-amber-500/30 dark:bg-amber-500/10">
-        <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">Check in required</h1>
-        <p className="text-sm text-slate-700 dark:text-slate-200">
+      <div className="space-y-4 rounded-2xl border border-amber-300 bg-amber-100 p-6">
+        <h1 className="text-lg font-bold text-amber-950">Check in required</h1>
+        <p className="text-sm font-medium text-amber-950">
           You need an active check-in before filing today&apos;s end-of-day report.
         </p>
         <Link
           href="/staff/dashboard"
-          className="inline-flex rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700"
+          className="inline-flex rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-600"
         >
           Go to Dashboard
         </Link>
@@ -98,8 +98,8 @@ export default async function EndOfDayReportPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-3">
       <div>
-        <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">End of Day Report</h1>
-        <p className="text-xs text-slate-600 dark:text-slate-300">
+        <h1 className="text-lg font-bold text-[var(--text-primary)]">End of Day Report</h1>
+        <p className="text-xs font-medium text-[var(--text-secondary)]">
           Review totals, edit notes, preview as a document, then submit. Does not check you out.
         </p>
       </div>

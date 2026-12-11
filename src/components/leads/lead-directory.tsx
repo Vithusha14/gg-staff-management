@@ -106,7 +106,7 @@ function LeadCentreView({
         importForm={<LeadImportForm />}
       />
       {sourcesFailed ? (
-        <p role="alert" className="text-sm text-amber-300">Some source filter options could not be loaded.</p>
+        <p role="alert" className="text-sm font-medium text-amber-900">Some source filter options could not be loaded.</p>
       ) : null}
       <SourceTabs
         currentParams={currentParams}
@@ -141,7 +141,7 @@ function LeadCentreView({
       ) : (
         <>
           {cardData.ok === false ? (
-            <p role="alert" className="text-xs text-amber-300">Applications and follow-up details could not be loaded for these leads.</p>
+            <p role="alert" className="text-xs font-medium text-amber-900">Applications and follow-up details could not be loaded for these leads.</p>
           ) : null}
           <div className="space-y-3">
             {leadsResult.leads.map((lead) => (

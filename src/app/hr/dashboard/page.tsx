@@ -516,7 +516,7 @@ export default async function HrDashboardPage({
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-400"
+            className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-600"
           >
             Apply
           </button>
@@ -668,7 +668,7 @@ export default async function HrDashboardPage({
           </dl>
           <Link
             href="/hr/leave/new"
-            className="mt-auto block rounded-lg bg-indigo-500 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-indigo-400"
+            className="mt-auto block rounded-lg bg-sky-500 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-sky-600"
           >
             Apply for leave
           </Link>

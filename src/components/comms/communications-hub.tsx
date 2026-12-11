@@ -405,59 +405,59 @@ export function CommunicationsHub({
     setAiNote(`Summary of latest ${Math.min(8, thread.length)} messages:\n${last}`);
   }
 
-  const shell = fullscreen ? "fixed inset-0 z-50 overflow-auto bg-[#0b0f16] p-4" : "space-y-4";
+  const shell = fullscreen ? "fixed inset-0 z-50 overflow-auto bg-[var(--bg-app)] p-4" : "space-y-4";
 
   return (
     <div className={shell}>
-      <header className="rounded-2xl border border-[#243044] bg-gradient-to-r from-[#121a28] via-[#152033] to-[#121a28] p-5">
+      <header className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <MessageSquare className="size-5 text-sky-300" aria-hidden />
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-50">Communications Hub</h1>
+              <MessageSquare className="size-5 text-sky-600" aria-hidden />
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">Communications Hub</h1>
             </div>
-            <p className="mt-1 max-w-2xl text-sm text-slate-400">
+            <p className="mt-1 max-w-2xl text-sm font-medium text-[var(--text-secondary)]">
               Team messaging, screen capture, location sharing, and Microsoft Teams connect.
             </p>
-            <p className="mt-1 text-xs text-slate-500">{roleLabel} · {currentUserName}</p>
+            <p className="mt-1 text-xs font-medium text-[var(--text-muted)]">{roleLabel} · {currentUserName}</p>
           </div>
           <div className="flex gap-6 text-right">
             <div>
-              <p className="text-2xl font-semibold text-slate-50">{teammates.length}</p>
-              <p className="text-[10px] uppercase tracking-wide text-slate-500">Team members</p>
+              <p className="text-2xl font-semibold text-[var(--text-primary)]">{teammates.length}</p>
+              <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Team members</p>
             </div>
             <div>
-              <p className="text-2xl font-semibold text-slate-50">{channelList.length}</p>
-              <p className="text-[10px] uppercase tracking-wide text-slate-500">Channels</p>
+              <p className="text-2xl font-semibold text-[var(--text-primary)]">{channelList.length}</p>
+              <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Channels</p>
             </div>
             <div>
-              <p className="text-2xl font-semibold text-slate-50">{weekCount}</p>
-              <p className="text-[10px] uppercase tracking-wide text-slate-500">Msgs this week</p>
+              <p className="text-2xl font-semibold text-[var(--text-primary)]">{weekCount}</p>
+              <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Msgs this week</p>
             </div>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
           {[
-            { label: "Import WhatsApp Chat", onClick: () => setShowWa((v) => !v), className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" },
-            { label: "Share Screen", onClick: () => void screenShare(), className: "border-teal-500/40 bg-teal-500/10 text-teal-100", icon: MonitorUp },
+            { label: "Import WhatsApp Chat", onClick: () => setShowWa((v) => !v), className: "border-emerald-300 bg-emerald-50 text-emerald-900" },
+            { label: "Share Screen", onClick: () => void screenShare(), className: "border-teal-300 bg-teal-50 text-teal-900", icon: MonitorUp },
             {
               label: recording ? "Stop Recording" : "Record Screen",
               onClick: () => void recordScreen(),
               className: recording
-                ? "border-rose-500/50 bg-rose-600/90 text-white"
-                : "border-indigo-500/40 bg-indigo-500/10 text-indigo-100",
+                ? "border-rose-500 bg-rose-600 text-white"
+                : "border-indigo-300 bg-indigo-50 text-indigo-900",
               icon: recording ? CircleStop : Video,
             },
-            { label: "Screenshot", onClick: () => void takeScreenshotNote(), className: "border-amber-500/40 bg-amber-500/10 text-amber-100", icon: Camera },
-            { label: "Webcam Snap", onClick: () => void webcamSnap(), className: "border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-100", icon: Camera },
-            { label: "Share My Location", onClick: () => void shareLocation(), className: "border-sky-500/40 bg-sky-500/10 text-sky-100", icon: MapPin },
-            { label: "Teams Chat", onClick: connectTeamsChat, className: "border-purple-500/40 bg-purple-500/15 text-purple-100", icon: UsersRound },
-            { label: "Teams Meet", onClick: connectTeamsMeet, className: "border-purple-400/50 bg-purple-600/80 text-white", icon: Video },
-            { label: "Analytics", onClick: () => setAiNote(`This week: ${weekCount} messages across ${channelList.length} channels.`), className: "border-slate-500/40 bg-slate-500/10 text-slate-200", icon: BarChart3 },
-            { label: focusMode ? "Exit Focus" : "Focus", onClick: () => setFocusMode((v) => !v), className: "border-slate-500/40 bg-slate-500/10 text-slate-200", icon: Focus },
-            { label: fullscreen ? "Exit full screen" : "Full screen", onClick: () => setFullscreen((v) => !v), className: "border-sky-500/40 bg-sky-600/80 text-white", icon: Expand },
-            { label: "Email Hub", onClick: () => setShowMail((v) => !v), className: "border-violet-500/40 bg-violet-500/10 text-violet-100", icon: Mail },
+            { label: "Screenshot", onClick: () => void takeScreenshotNote(), className: "border-amber-400 bg-amber-100 text-amber-950", icon: Camera },
+            { label: "Webcam Snap", onClick: () => void webcamSnap(), className: "border-fuchsia-300 bg-fuchsia-50 text-fuchsia-900", icon: Camera },
+            { label: "Share My Location", onClick: () => void shareLocation(), className: "border-sky-300 bg-sky-50 text-sky-900", icon: MapPin },
+            { label: "Teams Chat", onClick: connectTeamsChat, className: "border-purple-300 bg-purple-50 text-purple-900", icon: UsersRound },
+            { label: "Teams Meet", onClick: connectTeamsMeet, className: "border-sky-500 bg-sky-500 text-white", icon: Video },
+            { label: "Analytics", onClick: () => setAiNote(`This week: ${weekCount} messages across ${channelList.length} channels.`), className: "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)]", icon: BarChart3 },
+            { label: focusMode ? "Exit Focus" : "Focus", onClick: () => setFocusMode((v) => !v), className: "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)]", icon: Focus },
+            { label: fullscreen ? "Exit full screen" : "Full screen", onClick: () => setFullscreen((v) => !v), className: "border-sky-500 bg-sky-500 text-white", icon: Expand },
+            { label: "Email Hub", onClick: () => setShowMail((v) => !v), className: "border-violet-300 bg-violet-50 text-violet-900", icon: Mail },
           ].map((btn) => (
             <button
               key={btn.label}
@@ -474,15 +474,15 @@ export function CommunicationsHub({
       </header>
 
       {setupNeeded ? (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+        <div className="rounded-xl border border-amber-300 bg-amber-100 p-4 text-sm font-medium text-amber-950">
           <p className="font-semibold">Database setup required</p>
-          <p className="mt-1 text-amber-100/80">
+          <p className="mt-1 text-amber-950/90">
             Run the Communications &amp; Documents SQL in Supabase, then refresh. You can also click Seed channels after applying SQL.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-400/40 px-3 text-xs font-semibold"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-950"
               onClick={async () => {
                 await navigator.clipboard.writeText(COMMS_AND_DOCUMENTS_SETUP_SQL);
                 setNotice("Setup SQL copied.");
@@ -492,7 +492,7 @@ export function CommunicationsHub({
             </button>
             <button
               type="button"
-              className="inline-flex h-9 items-center rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white"
+              className="inline-flex h-9 items-center rounded-lg bg-sky-500 px-3 text-xs font-semibold text-white hover:bg-sky-600"
               onClick={() => run("seed", () => ensureDefaultChannelsAction())}
             >
               Seed channels
@@ -501,26 +501,26 @@ export function CommunicationsHub({
         </div>
       ) : null}
 
-      {notice ? <p className="text-xs text-slate-300">{busyTool ? `${busyTool}: ${notice}` : notice}</p> : null}
+      {notice ? <p className="text-xs font-medium text-[var(--text-secondary)]">{busyTool ? `${busyTool}: ${notice}` : notice}</p> : null}
       {previewUrl ? (
-        <div className="rounded-xl border border-[#243044] bg-[#121926] p-3">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-slate-200">Latest capture preview</p>
-            <button type="button" className="text-[11px] font-semibold text-slate-400 hover:text-slate-200" onClick={() => setPreviewUrl(null)}>
+            <p className="text-xs font-semibold text-[var(--text-primary)]">Latest capture preview</p>
+            <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]" onClick={() => setPreviewUrl(null)}>
               Dismiss
             </button>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={previewUrl} alt="Capture preview" className="max-h-56 rounded-lg border border-[#2b3a52] object-contain" />
+          <img src={previewUrl} alt="Capture preview" className="max-h-56 rounded-lg border border-[var(--border)] object-contain" />
         </div>
       ) : null}
 
       {showWa ? (
-        <div className="rounded-xl border border-[#243044] bg-[#121926] p-4">
-          <h2 className="text-sm font-semibold text-slate-100">Import WhatsApp chat</h2>
-          <p className="mt-1 text-xs text-slate-500">Paste exported chat lines. They are stored as WhatsApp import messages in the active channel.</p>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Import WhatsApp chat</h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">Paste exported chat lines. They are stored as WhatsApp import messages in the active channel.</p>
           <textarea
-            className="mt-2 min-h-28 w-full rounded-lg border border-[#2b3a52] bg-[#0d121c] px-3 py-2 text-sm text-slate-100"
+            className="mt-2 min-h-28 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
             value={waImport}
             onChange={(e) => setWaImport(e.target.value)}
             placeholder="Paste WhatsApp export…"
@@ -542,14 +542,14 @@ export function CommunicationsHub({
       ) : null}
 
       {showMail ? (
-        <div className="rounded-xl border border-[#243044] bg-[#121926] p-4">
-          <h2 className="text-sm font-semibold text-slate-100">Add mailbox</h2>
-          <p className="mt-1 text-xs text-slate-500">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Add mailbox</h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Yes — you can register Gmail, Outlook, IMAP, or @global-guidance.lk webmail here. Addresses are saved in the database (OAuth/IMAP sync can be connected next without removing this UI).
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-[10rem_1fr_auto]">
             <select
-              className="h-10 rounded-lg border border-[#2b3a52] bg-[#0d121c] px-3 text-sm text-slate-100"
+              className="h-10 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]"
               value={mailProvider}
               onChange={(e) => setMailProvider(e.target.value as typeof mailProvider)}
             >
@@ -559,7 +559,7 @@ export function CommunicationsHub({
               <option value="webmail">Webmail</option>
             </select>
             <input
-              className="h-10 rounded-lg border border-[#2b3a52] bg-[#0d121c] px-3 text-sm text-slate-100"
+              className="h-10 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]"
               placeholder="you@global-guidance.lk"
               value={mailEmail}
               onChange={(e) => setMailEmail(e.target.value)}
@@ -581,7 +581,7 @@ export function CommunicationsHub({
               Save mailbox
             </button>
           </div>
-          <ul className="mt-3 space-y-1 text-xs text-slate-400">
+          <ul className="mt-3 space-y-1 text-xs text-[var(--text-muted)]">
             {mailAccounts.length === 0 ? <li>No mailboxes connected yet.</li> : null}
             {mailAccounts.map((m) => (
               <li key={m.id}>
@@ -594,14 +594,14 @@ export function CommunicationsHub({
 
       <div className={`grid gap-3 ${focusMode ? "lg:grid-cols-1" : "xl:grid-cols-[16rem_minmax(0,1fr)_16rem]"}`}>
         {!focusMode ? (
-          <aside className="rounded-2xl border border-[#243044] bg-[#121926] p-3">
+          <aside className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
             <input
-              className="mb-3 h-9 w-full rounded-lg border border-[#2b3a52] bg-[#0d121c] px-3 text-xs text-slate-100"
+              className="mb-3 h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)]"
               placeholder="Search messages & people…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Channels</p>
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Channels</p>
             <ul className="mb-3 space-y-0.5">
               {channelList.map((c) => (
                 <li key={c.id}>
@@ -609,7 +609,7 @@ export function CommunicationsHub({
                     type="button"
                     onClick={() => setActiveId(c.id)}
                     className={`w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${
-                      activeId === c.id ? "bg-sky-600/20 text-sky-100" : "text-slate-300 hover:bg-[#1a2436]"
+                      activeId === c.id ? "bg-sky-100 text-sky-900" : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                     }`}
                   >
                     {c.kind === "mail" ? "Email Hub" : `#${c.name}`}
@@ -617,17 +617,17 @@ export function CommunicationsHub({
                 </li>
               ))}
             </ul>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Direct messages</p>
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Direct messages</p>
             <ul className="space-y-0.5">
               {filteredTeammates.map((t) => (
                 <li key={t.id}>
                   <button
                     type="button"
-                    className="w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-300 hover:bg-[#1a2436]"
+                    className="w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                     onClick={() => run("dm", () => openOrCreateDmAction(t.id))}
                   >
                     {t.name}
-                    <span className="mt-0.5 block text-[10px] text-slate-500">{t.role}</span>
+                    <span className="mt-0.5 block text-[10px] text-[var(--text-muted)]">{t.role}</span>
                   </button>
                 </li>
               ))}
@@ -637,7 +637,7 @@ export function CommunicationsHub({
                     type="button"
                     onClick={() => setActiveId(c.id)}
                     className={`w-full rounded-lg px-2.5 py-1.5 text-left text-xs ${
-                      activeId === c.id ? "bg-sky-600/20 text-sky-100" : "text-slate-400"
+                      activeId === c.id ? "bg-sky-100 text-sky-900" : "text-[var(--text-muted)]"
                     }`}
                   >
                     Open DM thread
@@ -648,18 +648,18 @@ export function CommunicationsHub({
           </aside>
         ) : null}
 
-        <section className="flex min-h-[28rem] flex-col rounded-2xl border border-[#243044] bg-[#121926]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#243044] px-4 py-3">
+        <section className="flex min-h-[28rem] flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 {active?.kind === "mail" ? "Email Hub" : active?.kind === "dm" ? "Direct message" : active ? `#${active.name}` : "Select a channel"}
               </h2>
-              <p className="text-[11px] text-slate-500">{active?.description || "Team conversation"}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{active?.description || "Team conversation"}</p>
             </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                className="rounded-lg border border-[#2b3a52] p-2 text-emerald-300"
+                className="rounded-lg border border-[var(--border)] p-2 text-emerald-700"
                 title="Teams voice / chat"
                 onClick={connectTeamsChat}
               >
@@ -667,7 +667,7 @@ export function CommunicationsHub({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#2b3a52] p-2 text-sky-300"
+                className="rounded-lg border border-[var(--border)] p-2 text-sky-700"
                 title="Teams video meeting"
                 onClick={connectTeamsMeet}
               >
@@ -675,7 +675,7 @@ export function CommunicationsHub({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#2b3a52] p-2 text-slate-300"
+                className="rounded-lg border border-[var(--border)] p-2 text-[var(--text-secondary)]"
                 title="Share screen + Teams"
                 onClick={() => void screenShare()}
               >
@@ -686,37 +686,37 @@ export function CommunicationsHub({
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {!thread.length ? (
-              <p className="py-16 text-center text-sm text-slate-500">
+              <p className="py-16 text-center text-sm text-[var(--text-muted)]">
                 No messages yet — send a message or import a WhatsApp archive to save history here.
               </p>
             ) : (
               thread.map((m) => (
-                <article key={m.id} className="rounded-xl border border-[#243044] bg-[#0f1520] px-3 py-2">
+                <article key={m.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-slate-200">{m.author_name}</p>
-                    <p className="text-[10px] text-slate-500">{fmt(m.created_at)}</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">{m.author_name}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">{fmt(m.created_at)}</p>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{m.body}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{m.body}</p>
                   {m.message_type !== "text" ? (
-                    <p className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">{m.message_type.replace(/_/g, " ")}</p>
+                    <p className="mt-1 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">{m.message_type.replace(/_/g, " ")}</p>
                   ) : null}
                 </article>
               ))
             )}
           </div>
 
-          <div className="border-t border-[#243044] p-3">
+          <div className="border-t border-[var(--border)] p-3">
             <div className="flex items-end gap-2">
               <div className="flex gap-1">
-                <button type="button" className="rounded-lg p-2 text-slate-400" title="Attach note" onClick={() => setDraft((d) => `${d}${d ? "\n" : ""}[attachment]`)}>
+                <button type="button" className="rounded-lg p-2 text-[var(--text-muted)]" title="Attach note" onClick={() => setDraft((d) => `${d}${d ? "\n" : ""}[attachment]`)}>
                   <Paperclip className="size-4" />
                 </button>
-                <button type="button" className="rounded-lg p-2 text-slate-400" title="Location" onClick={shareLocation}>
+                <button type="button" className="rounded-lg p-2 text-[var(--text-muted)]" title="Location" onClick={shareLocation}>
                   <Crosshair className="size-4" />
                 </button>
               </div>
               <textarea
-                className="min-h-11 flex-1 rounded-lg border border-[#2b3a52] bg-[#0d121c] px-3 py-2 text-sm text-slate-100"
+                className="min-h-11 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 placeholder="Write a message…"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -730,7 +730,7 @@ export function CommunicationsHub({
               <button
                 type="button"
                 disabled={pending || !draft.trim() || !activeId}
-                className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+                className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white disabled:opacity-50"
                 onClick={() => send("text", draft)}
               >
                 <Send className="size-4" />
@@ -742,18 +742,18 @@ export function CommunicationsHub({
 
         {!focusMode ? (
           <aside className="space-y-3">
-            <div className="rounded-2xl border border-[#243044] bg-[#121926] p-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Shared files</h3>
-              <p className="mt-2 text-sm text-slate-400">No files shared yet. Attachment notes appear in the thread when logged.</p>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Shared files</h3>
+              <p className="mt-2 text-sm text-[var(--text-muted)]">No files shared yet. Attachment notes appear in the thread when logged.</p>
             </div>
-            <div className="rounded-2xl border border-[#243044] bg-[#121926] p-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">AI assistant</h3>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">AI assistant</h3>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {["Summarize", "Draft reply", "Find urgent"].map((a) => (
                   <button
                     key={a}
                     type="button"
-                    className="rounded-full border border-[#2b3a52] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-[#1a2436]"
+                    className="rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                     onClick={() => {
                       if (a === "Summarize") summarizeThread();
                       else if (a === "Draft reply") setDraft((d) => d || "Thanks for the update — I will follow up and confirm next steps.");
@@ -764,13 +764,13 @@ export function CommunicationsHub({
                   </button>
                 ))}
               </div>
-              {aiNote ? <p className="mt-2 whitespace-pre-wrap text-xs text-slate-400">{aiNote}</p> : null}
+              {aiNote ? <p className="mt-2 whitespace-pre-wrap text-xs text-[var(--text-muted)]">{aiNote}</p> : null}
             </div>
-            <div className="rounded-2xl border border-[#243044] bg-[#121926] p-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">This week</h3>
-              <p className="mt-2 text-2xl font-semibold text-slate-100">{weekCount}</p>
-              <p className="text-xs text-slate-500">Messages saved</p>
-              <p className="mt-2 text-sm text-slate-300">{mailAccounts.length} mailbox(es) linked</p>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">This week</h3>
+              <p className="mt-2 text-2xl font-semibold text-[var(--text-primary)]">{weekCount}</p>
+              <p className="text-xs text-[var(--text-muted)]">Messages saved</p>
+              <p className="mt-2 text-sm text-[var(--text-secondary)]">{mailAccounts.length} mailbox(es) linked</p>
             </div>
           </aside>
         ) : null}

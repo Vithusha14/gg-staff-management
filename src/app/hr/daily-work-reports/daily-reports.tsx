@@ -168,7 +168,7 @@ export default async function DailyReportsPage({
         </div>
         <button
           type="submit"
-          className="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700"
+          className="rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-600"
         >
           View reports
         </button>
@@ -240,7 +240,7 @@ export default async function DailyReportsPage({
                       </summary>
 
                       <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-                        <Link href={`/${role === "admin" ? "admin" : "hr"}/daily-work-reports/${r.id}`} className="inline-flex rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-800">Open report details</Link>
+                        <Link href={`/${role === "admin" ? "admin" : "hr"}/daily-work-reports/${r.id}`} className="inline-flex rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-600">Open report details</Link>
                         <dl className="grid gap-4 text-sm sm:grid-cols-4">
                           {[
                             ["Report date", r.work_date ?? "-"],

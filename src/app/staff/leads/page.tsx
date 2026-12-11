@@ -138,7 +138,7 @@ export default async function StaffLeadsPage({
                   </p>
                   <p className="mt-1 text-sm text-[var(--text-secondary)]">{item.notes}</p>
                   {item.next_followup_at ? (
-                    <p className="mt-1 text-[11px] text-amber-300">
+                    <p className="mt-1 text-[11px] font-semibold text-amber-900">
                       Next:{" "}
                       {new Date(item.next_followup_at).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })}
                     </p>

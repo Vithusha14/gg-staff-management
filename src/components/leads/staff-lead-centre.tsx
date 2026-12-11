@@ -172,10 +172,10 @@ function IconBtn({
         e.stopPropagation();
         onClick();
       }}
-      className={`inline-flex size-8 items-center justify-center rounded-lg border border-[#26334f] transition ${
+      className={`inline-flex size-8 items-center justify-center rounded-lg border border-[var(--border)] transition ${
         danger
-          ? "text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"
-          : "text-slate-400 hover:bg-[#182440] hover:text-white"
+          ? "text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+          : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
       }`}
     >
       {children}
@@ -1169,37 +1169,37 @@ export function StaffLeadCentre({
                   openLead(item.id, "profile");
                 }
               }}
-              className="lead-card cursor-pointer rounded-2xl border border-[#26334f] bg-[#111722] p-4 transition hover:border-[#3a4d7a]"
+              className="lead-card cursor-pointer rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 transition hover:border-sky-400"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#1a2746] text-sm font-bold text-[#aebeff]">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sm font-bold text-sky-800">
                     {item.student_name.trim().charAt(0).toUpperCase() || "?"}
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-base font-bold text-[#91a7ff]">{item.student_name}</span>
-                      <span className="rounded-full border border-[#344267] bg-[#19233a] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#c6d1e8]">
+                      <span className="truncate text-base font-bold text-[var(--text-primary)]">{item.student_name}</span>
+                      <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold capitalize text-sky-900">
                         {getLeadStatusLabel(item.status)}
                       </span>
                       {source ? (
-                        <span className="rounded-full border border-[#344267] px-2 py-0.5 text-[10px] font-semibold capitalize text-slate-400">
+                        <span className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold capitalize text-[var(--text-secondary)]">
                           {source}
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 font-mono text-[10px] text-slate-500">ID: {item.id}</p>
+                    <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">ID: {item.id}</p>
                   </div>
                 </div>
               </div>
 
-              <div className="mt-3 grid gap-3 border-t border-slate-800 pt-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-3 grid gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-2 xl:grid-cols-4">
                 <div>
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Contact</p>
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Contact</p>
                   {item.student_phone ? (
                     <button
                       type="button"
-                      className="block truncate text-xs text-[#9bb0ff] hover:underline"
+                      className="block truncate text-xs font-semibold text-sky-700 hover:underline"
                       onClick={(e) => {
                         e.stopPropagation();
                         openLead(item.id, "phone_calls");
@@ -1208,28 +1208,28 @@ export function StaffLeadCentre({
                       {item.student_phone}
                     </button>
                   ) : (
-                    <p className="text-xs text-slate-500">No phone</p>
+                    <p className="text-xs text-[var(--text-muted)]">No phone</p>
                   )}
-                  <p className="mt-1 truncate text-xs text-slate-300">{item.student_email || "No email"}</p>
+                  <p className="mt-1 truncate text-xs font-medium text-[var(--text-primary)]">{item.student_email || "No email"}</p>
                 </div>
                 <div>
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Preferences</p>
-                  <p className="text-xs text-slate-300">Country: {item.destination || "—"}</p>
-                  <p className="mt-1 text-xs text-slate-300">Program: {item.course_interest || "—"}</p>
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Preferences</p>
+                  <p className="text-xs font-medium text-[var(--text-primary)]">Country: {item.destination || "—"}</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Program: {item.course_interest || "—"}</p>
                 </div>
                 <div>
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Stage</p>
-                  <p className="text-xs text-slate-300">{item.pipeline_stage || getLeadStatusLabel(item.status)}</p>
-                  <p className="mt-1 text-xs text-slate-300">Intake: {item.intake || "—"}</p>
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Stage</p>
+                  <p className="text-xs font-medium text-[var(--text-primary)]">{item.pipeline_stage || getLeadStatusLabel(item.status)}</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Intake: {item.intake || "—"}</p>
                 </div>
                 <div>
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Application status</p>
-                  <p className="text-xs text-slate-500">No Applications</p>
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Application status</p>
+                  <p className="text-xs font-medium text-[var(--text-secondary)]">No Applications</p>
                 </div>
               </div>
 
-              <footer className="mt-3 flex flex-col gap-3 border-t border-slate-800 pt-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-400">
+              <footer className="mt-3 flex flex-col gap-3 border-t border-[var(--border)] pt-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-medium text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarDays className="size-3.5" aria-hidden />
                     {fmt(item.created_at)}
@@ -1271,7 +1271,7 @@ export function StaffLeadCentre({
           );
         })}
         {!filtered.length ? (
-          <div className="rounded-2xl border border-dashed border-[#26334f] px-4 py-10">
+          <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-10">
             <Empty text="No leads match these filters." />
           </div>
         ) : null}
