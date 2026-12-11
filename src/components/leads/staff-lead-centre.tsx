@@ -61,7 +61,7 @@ function StaffStageSelect({ leadId, status }: { leadId: string; status: Lead["st
         defaultValue={status}
         disabled={pending}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        className="max-w-40 rounded-full border border-[#344267] bg-[#19233a] px-3 py-1.5 text-xs font-semibold text-[#d5def0] outline-none focus:border-[#6179ff]"
+        className="max-w-40 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-sky-500"
       >
         {LEAD_STATUSES.map((item) => (
           <option key={item} value={item}>
@@ -214,7 +214,7 @@ function LogForm({
 
   return (
     <form
-      className="space-y-3 rounded-xl border border-[#26334f] bg-[#111722] p-3"
+      className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3"
       onSubmit={(e) => {
         e.preventDefault();
         setOk(false);
@@ -260,11 +260,11 @@ function LogForm({
       {showCallFields ? (
         <div className="grid gap-2 sm:grid-cols-3">
           <label className="block">
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               Direction
             </span>
             <select
-              className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100"
+              className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]"
               value={direction}
               onChange={(e) => setDirection(e.target.value)}
             >
@@ -273,24 +273,24 @@ function LogForm({
             </select>
           </label>
           <label className="block sm:col-span-2">
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               Outcome
             </span>
             <input
-              className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100 outline-none focus:border-[#5b6cff]"
+              className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
               value={outcome}
               onChange={(e) => setOutcome(e.target.value)}
               placeholder="Answered, no answer, voicemail…"
             />
           </label>
           <label className="block sm:col-span-3">
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               Duration (seconds)
             </span>
             <input
               type="number"
               min={0}
-              className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100 outline-none focus:border-[#5b6cff]"
+              className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
             />
@@ -298,11 +298,11 @@ function LogForm({
         </div>
       ) : null}
       <label className="block">
-        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
           {showCallFields ? "Summary" : requireDue ? "What to remember" : "Notes"}
         </span>
         <textarea
-          className="min-h-20 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 py-2 text-sm text-slate-100 outline-none focus:border-[#5b6cff]"
+          className="min-h-20 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
           placeholder={placeholder}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
@@ -311,13 +311,13 @@ function LogForm({
       </label>
       {requireDue ? (
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             Due (required)
           </span>
           <input
             type="datetime-local"
             required
-            className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100 outline-none focus:border-[#5b6cff]"
+            className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
           />
@@ -325,11 +325,11 @@ function LogForm({
       ) : null}
       {!showCallFields && !requireDue ? (
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             Outcome (optional)
           </span>
           <input
-            className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100 outline-none focus:border-[#5b6cff]"
+            className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
             value={outcome}
             onChange={(e) => setOutcome(e.target.value)}
           />
@@ -338,14 +338,14 @@ function LogForm({
       <button
         type="submit"
         disabled={pending}
-        className="inline-flex h-10 items-center justify-center rounded-lg bg-[#5b6cff] px-4 text-sm font-semibold text-white hover:bg-[#4a5bf0] disabled:opacity-60"
+        className="inline-flex h-10 items-center justify-center rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
       >
         {pending ? "Saving…" : buttonLabel}
       </button>
       {msg ? (
         <p
           role={ok ? "status" : "alert"}
-          className={`text-xs ${ok ? "text-emerald-300" : "text-rose-300"}`}
+          className={`text-xs ${ok ? "text-emerald-700" : "text-rose-700"}`}
         >
           {msg}
         </p>
@@ -393,7 +393,7 @@ function ProfileSaveForm({
 
   return (
     <form
-      className="mt-4 space-y-3 rounded-xl border border-[#26334f] bg-[#111722] p-3"
+      className="mt-4 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3"
       onSubmit={(e) => {
         e.preventDefault();
         setOk(false);
@@ -435,7 +435,7 @@ function ProfileSaveForm({
         });
       }}
     >
-      <p className="text-xs font-semibold text-slate-300">Edit &amp; save profile to database</p>
+      <p className="text-xs font-semibold text-[var(--text-secondary)]">Edit &amp; save profile to database</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {(
           [
@@ -448,22 +448,22 @@ function ProfileSaveForm({
           ] as const
         ).map(([label, value, set]) => (
           <label key={label} className="block">
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               {label}
             </span>
             <input
-              className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100"
+              className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]"
               value={value}
               onChange={(e) => set(e.target.value)}
             />
           </label>
         ))}
         <label className="block sm:col-span-2">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             Pipeline stage
           </span>
           <select
-            className="h-10 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 text-sm text-slate-100"
+            className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]"
             value={pipelineStage}
             onChange={(e) => setPipelineStage(e.target.value)}
           >
@@ -475,11 +475,11 @@ function ProfileSaveForm({
           </select>
         </label>
         <label className="block sm:col-span-2">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             Notes
           </span>
           <textarea
-            className="min-h-20 w-full rounded-lg border border-[#344267] bg-[#0d121c] px-3 py-2 text-sm text-slate-100"
+            className="min-h-20 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
@@ -488,12 +488,12 @@ function ProfileSaveForm({
       <button
         type="submit"
         disabled={pending}
-        className="inline-flex h-10 items-center rounded-lg bg-[#5b6cff] px-4 text-sm font-semibold text-white disabled:opacity-60"
+        className="inline-flex h-10 items-center rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white disabled:opacity-60"
       >
         {pending ? "Saving…" : "Save profile"}
       </button>
       {msg ? (
-        <p role={ok ? "status" : "alert"} className={`text-xs ${ok ? "text-emerald-300" : "text-rose-300"}`}>
+        <p role={ok ? "status" : "alert"} className={`text-xs ${ok ? "text-emerald-700" : "text-rose-700"}`}>
           {msg}
         </p>
       ) : null}
@@ -506,10 +506,10 @@ function EntryList({ rows }: { rows: LeadFollowup[] }) {
   return (
     <ul className="space-y-2">
       {rows.map((row) => (
-        <li key={row.id} className="rounded-lg border border-[#26334f] bg-[#111722] px-3 py-2 text-sm">
-          <p className="whitespace-pre-wrap text-slate-100">{row.notes}</p>
-          {row.outcome ? <p className="mt-1 text-xs text-slate-400">Outcome: {row.outcome}</p> : null}
-          <p className="mt-1 text-[10px] text-slate-500">
+        <li key={row.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-sm">
+          <p className="whitespace-pre-wrap text-[var(--text-primary)]">{row.notes}</p>
+          {row.outcome ? <p className="mt-1 text-xs text-[var(--text-muted)]">Outcome: {row.outcome}</p> : null}
+          <p className="mt-1 text-[10px] text-[var(--text-muted)]">
             {fmt(row.created_at)}
             {row.next_followup_at ? ` · Due ${fmt(row.next_followup_at)}` : ""}
           </p>
@@ -598,25 +598,25 @@ function DrawerPanel({
         role="dialog"
         aria-modal="true"
         aria-label={`${lead.student_name} lead details`}
-        className="relative flex h-full w-full max-w-5xl flex-col border-l border-[#26334f] bg-[#0d121c] shadow-2xl"
+        className="relative flex h-full w-full max-w-5xl flex-col border-l border-[var(--border)] bg-[var(--bg-surface)] shadow-2xl"
       >
-        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[#26334f] px-4 py-3">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[#1a2746] text-base font-bold text-[#aebeff]">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-base font-bold text-sky-800">
               {lead.student_name.trim().charAt(0).toUpperCase() || "?"}
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-bold text-slate-100">{lead.student_name}</h2>
-                <span className="rounded-full border border-orange-500/40 bg-orange-500/10 px-2 py-0.5 text-[10px] font-semibold text-orange-300">
+                <h2 className="truncate text-lg font-bold text-[var(--text-primary)]">{lead.student_name}</h2>
+                <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-950">
                   {getLeadStatusLabel(lead.status)}
                 </span>
               </div>
-              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
                 <span className="font-mono">ID: {lead.id}</span>
                 {lead.student_email ? <span>{lead.student_email}</span> : null}
                 {lead.student_phone ? (
-                  <button type="button" className="text-[#9bb0ff] hover:underline" onClick={() => onTab("phone_calls")}>
+                  <button type="button" className="text-sky-700 hover:underline" onClick={() => onTab("phone_calls")}>
                     {lead.student_phone}
                   </button>
                 ) : null}
@@ -627,7 +627,7 @@ function DrawerPanel({
             <StaffStageSelect leadId={lead.id} status={lead.status} />
             <button
               type="button"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#344267] px-3 text-xs font-semibold text-slate-300"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
               onClick={() => onTab("notes")}
             >
               <Flag className="size-3.5" />
@@ -638,7 +638,7 @@ function DrawerPanel({
             </IconBtn>
             <button
               type="button"
-              className="rounded-lg p-2 text-slate-400 hover:bg-[#182440] hover:text-white"
+              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               aria-label="Close"
               onClick={onClose}
             >
@@ -648,7 +648,7 @@ function DrawerPanel({
         </header>
 
         <div className="grid min-h-0 flex-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
-          <nav className="max-h-full space-y-0.5 overflow-y-auto border-b border-[#26334f] p-2 lg:border-b-0 lg:border-r">
+          <nav className="max-h-full space-y-0.5 overflow-y-auto border-b border-[var(--border)] p-2 lg:border-b-0 lg:border-r">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -659,13 +659,13 @@ function DrawerPanel({
                   type="button"
                   onClick={() => onTab(tab.id)}
                   className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
-                    active ? "bg-[#5b6cff] text-white" : "text-slate-300 hover:bg-[#182440]"
+                    active ? "bg-sky-500 text-white" : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                   }`}
                 >
                   <Icon className="size-3.5 shrink-0 opacity-80" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{tab.label}</span>
                   {count ? (
-                    <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${active ? "bg-white/20" : "bg-[#182440] text-slate-400"}`}>
+                    <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${active ? "bg-white/20" : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"}`}>
                       {count}
                     </span>
                   ) : null}
@@ -677,7 +677,7 @@ function DrawerPanel({
           <div className="max-h-full overflow-y-auto p-4">
             {activeTab === "profile" ? (
               <div>
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-100">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
                   <UserRound className="size-4" /> Profile Details
                 </h3>
                 <div className="grid gap-x-6 sm:grid-cols-2">
@@ -685,7 +685,7 @@ function DrawerPanel({
                     label="Mobile"
                     value={
                       lead.student_phone ? (
-                        <button type="button" className="text-[#9bb0ff] hover:underline" onClick={() => onTab("phone_calls")}>
+                        <button type="button" className="text-sky-700 hover:underline" onClick={() => onTab("phone_calls")}>
                           {lead.student_phone}
                         </button>
                       ) : (
@@ -713,22 +713,22 @@ function DrawerPanel({
 
             {activeTab === "timeline" || activeTab === "interactions" ? (
               <div>
-                <h3 className="mb-3 text-sm font-bold text-slate-100">
+                <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
                   {activeTab === "timeline" ? "Timeline" : "Interaction Logs"}
                 </h3>
                 {!followups.length ? (
                   <Empty text="No interactions logged yet." />
                 ) : (
-                  <ol className="relative space-y-4 border-l border-[#26334f] pl-4">
+                  <ol className="relative space-y-4 border-l border-[var(--border)] pl-4">
                     {followups.map((f) => (
                       <li key={f.id} className="relative">
-                        <span className="absolute -left-[1.35rem] top-1 size-2.5 rounded-full bg-[#5b6cff]" />
-                        <p className="text-sm font-semibold capitalize text-slate-100">
+                        <span className="absolute -left-[1.35rem] top-1 size-2.5 rounded-full bg-sky-500" />
+                        <p className="text-sm font-semibold capitalize text-[var(--text-primary)]">
                           {f.interaction_type.replace(/_/g, " ")} logged
                           {f.outcome ? `: ${f.outcome}` : ""}
                         </p>
-                        <p className="mt-0.5 whitespace-pre-wrap text-xs text-slate-300">{f.notes}</p>
-                        <p className="mt-1 text-[10px] text-slate-500">{fmt(f.created_at)}</p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-xs text-[var(--text-secondary)]">{f.notes}</p>
+                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">{fmt(f.created_at)}</p>
                       </li>
                     ))}
                   </ol>
@@ -738,14 +738,14 @@ function DrawerPanel({
 
             {activeTab === "staff" ? (
               <div>
-                <h3 className="mb-3 text-sm font-bold text-slate-100">Assigned Staff</h3>
-                <div className="rounded-xl border border-[#26334f] bg-[#111722] p-3">
+                <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Assigned Staff</h3>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-slate-100">{staffName}</p>
-                      <p className="text-xs text-slate-500">Current assignee</p>
+                      <p className="font-semibold text-[var(--text-primary)]">{staffName}</p>
+                      <p className="text-xs text-[var(--text-muted)]">Current assignee</p>
                     </div>
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                       Current
                     </span>
                   </div>
@@ -755,7 +755,7 @@ function DrawerPanel({
 
             {activeTab === "reminder" ? (
               <div className="space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-100">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
                   <Bell className="size-4" /> Reminders
                 </h3>
                 <LogForm
@@ -773,9 +773,9 @@ function DrawerPanel({
 
             {activeTab === "notes" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Notes</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Notes</h3>
                 {lead.notes ? (
-                  <p className="rounded-lg border border-[#26334f] bg-[#111722] p-3 text-sm whitespace-pre-wrap text-slate-300">
+                  <p className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3 text-sm whitespace-pre-wrap text-[var(--text-secondary)]">
                     {lead.notes}
                   </p>
                 ) : null}
@@ -793,20 +793,20 @@ function DrawerPanel({
             {activeTab === "phone_calls" ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-slate-100">
-                    <PhoneCall className="size-4 text-[#8ea2ff]" />
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                    <PhoneCall className="size-4 text-sky-600" />
                     Phone Call Records
                   </h3>
                   {lead.student_phone ? (
                     <a
                       href={`tel:${lead.student_phone}`}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#5b6cff] px-4 text-sm font-semibold text-white hover:bg-[#4a5bf0]"
+                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-600"
                     >
                       <Phone className="size-4" />
                       Call {lead.student_phone}
                     </a>
                   ) : (
-                    <span className="text-xs text-slate-500">No phone on file</span>
+                    <span className="text-xs text-[var(--text-muted)]">No phone on file</span>
                   )}
                 </div>
                 <LogForm
@@ -823,7 +823,7 @@ function DrawerPanel({
 
             {activeTab === "ai_calls" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">AI Call Records</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">AI Call Records</h3>
                 <LogForm
                   leadId={lead.id}
                   type="call"
@@ -840,11 +840,11 @@ function DrawerPanel({
             {activeTab === "messages" ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-100">Messages</h3>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">Messages</h3>
                   {lead.student_phone ? (
                     <a
                       href={`https://wa.me/${lead.student_phone.replace(/\D/g, "")}`}
-                      className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300"
+                      className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700"
                     >
                       Open WhatsApp
                     </a>
@@ -863,17 +863,17 @@ function DrawerPanel({
 
             {activeTab === "activity" ? (
               <div>
-                <h3 className="mb-3 text-sm font-bold text-slate-100">Activity Logs</h3>
+                <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Activity Logs</h3>
                 {!activities.length ? (
                   <Empty text="No activity entries." />
                 ) : (
                   <ul className="space-y-2">
                     {activities.map((a) => (
-                      <li key={a.id} className="rounded-lg border border-[#26334f] px-3 py-2 text-sm">
-                        <p className="font-semibold capitalize text-slate-100">
+                      <li key={a.id} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
+                        <p className="font-semibold capitalize text-[var(--text-primary)]">
                           {a.action} · {a.entity_type.replace(/_/g, " ")}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-[var(--text-muted)]">
                           {a.actor_name || "System"} · {fmt(a.created_at)}
                         </p>
                       </li>
@@ -885,7 +885,7 @@ function DrawerPanel({
 
             {activeTab === "applications" ? (
               <div className="space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-100">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
                   <FileText className="size-4" /> Applications
                 </h3>
                 <LogForm
@@ -902,7 +902,7 @@ function DrawerPanel({
 
             {activeTab === "courses" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Shortlisted Courses</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Shortlisted Courses</h3>
                 <LogForm
                   leadId={lead.id}
                   type="other"
@@ -917,7 +917,7 @@ function DrawerPanel({
 
             {activeTab === "counselling" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Counselling</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Counselling</h3>
                 <LogForm
                   leadId={lead.id}
                   type="other"
@@ -932,7 +932,7 @@ function DrawerPanel({
 
             {activeTab === "payments" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Payments</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Payments</h3>
                 <LogForm
                   leadId={lead.id}
                   type="other"
@@ -947,7 +947,7 @@ function DrawerPanel({
 
             {activeTab === "documents" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Documents</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Documents</h3>
                 <LogForm
                   leadId={lead.id}
                   type="other"
@@ -962,7 +962,7 @@ function DrawerPanel({
 
             {activeTab === "reenquiries" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Re-Enquiries</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Re-Enquiries</h3>
                 <LogForm
                   leadId={lead.id}
                   type="other"
@@ -977,7 +977,7 @@ function DrawerPanel({
 
             {activeTab === "other" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-100">Other Services</h3>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Other Services</h3>
                 <LogForm
                   leadId={lead.id}
                   type="other"

@@ -133,7 +133,7 @@ function LeadCentreView({
           Leads could not be loaded. Confirm your access and that the required lead-workflow database migration has been applied.
         </p>
       ) : leadsResult.leads.length === 0 ? (
-        <div className="rounded-xl border border-[#26334f] bg-[#111722] px-5 py-12 text-center">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-5 py-12 text-center">
           <h2 className="text-base font-bold text-slate-100">No leads found</h2>
           <p className="mt-1 text-sm text-slate-400">Try a different search or clear the selected filters.</p>
           <Link href={basePath} className="lead-chip mt-4">Reset filter</Link>
