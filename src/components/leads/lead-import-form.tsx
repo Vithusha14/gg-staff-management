@@ -65,7 +65,7 @@ export function LeadImportForm() {
       </Link>
       {previewError ? <p role="alert" className="text-xs text-red-300">{previewError}</p> : null}
       {preview ? (
-        <div className="rounded-lg border border-[#26334f] bg-[#0d121c] p-3">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-3">
           <p className="mb-2 text-xs font-semibold text-slate-200">Preview · {preview.length - 1} leads</p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px] text-slate-300">

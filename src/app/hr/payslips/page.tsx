@@ -134,7 +134,7 @@ export default function HrPayslipsPage() {
                 </p>
                 <button
                   onClick={() => window.print()}
-                  className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm"
+                  className="mt-3 rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600"
                 >
                   Download / Print
                 </button>

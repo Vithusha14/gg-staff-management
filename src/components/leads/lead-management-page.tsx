@@ -399,7 +399,7 @@ export async function LeadManagementPage({
                             {lead.student_email}
                           </a>
                         ) : (
-                          <span className="text-amber-300">No Contact</span>
+                          <span className="font-semibold text-amber-900">No Contact</span>
                         )}
                       </td>
 

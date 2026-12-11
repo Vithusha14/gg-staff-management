@@ -1062,12 +1062,16 @@ export async function saveLeadAction(
   _previousState: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
-  const actor = await requireRole("admin");
+  const actor = await requireAnyRole(["admin", "staff"]);
+  const isStaff = actor.role === "staff";
 
-  const returnTo = formData.get("return_to");
+  const returnTo = String(formData.get("return_to") ?? "");
 
-  const redirectPath =
-    returnTo === "/admin/leads/centre"
+  const redirectPath = isStaff
+    ? returnTo.startsWith("/staff/leads")
+      ? returnTo
+      : "/staff/leads/centre"
+    : returnTo === "/admin/leads/centre"
       ? "/admin/leads/centre"
       : "/admin/leads";
 
@@ -1088,7 +1092,8 @@ export async function saveLeadAction(
     source: formData.get("source") ?? "",
     status: formData.get("status"),
     notes: formData.get("notes") ?? "",
-    assigned_to: formData.get("assigned_to") ?? "",
+    // Staff-created leads are always assigned to the creating counsellor.
+    assigned_to: isStaff ? actor.id : (formData.get("assigned_to") ?? ""),
   });
 
   if (!parsed.success) {
@@ -1197,12 +1202,14 @@ export async function saveLeadAction(
   }
 
   if (parsed.data.id) {
-    const { data, error } = await supabase
+    let updateQuery = supabase
       .from("leads")
       .update(values)
-      .eq("id", parsed.data.id)
-      .select("id")
-      .maybeSingle();
+      .eq("id", parsed.data.id);
+    if (isStaff) {
+      updateQuery = updateQuery.eq("assigned_to", actor.id);
+    }
+    const { data, error } = await updateQuery.select("id").maybeSingle();
 
     if (error || !data) {
       console.error("Lead update failed.", {
@@ -1217,7 +1224,7 @@ export async function saveLeadAction(
       };
     }
 
-    revalidateLeadPaths("admin", parsed.data.id);
+    revalidateLeadPaths(isStaff ? "staff" : "admin", parsed.data.id);
 
     return {
       status: "success",
@@ -1229,6 +1236,7 @@ export async function saveLeadAction(
     .from("leads")
     .insert({
       ...values,
+      assigned_to: isStaff ? actor.id : values.assigned_to,
       created_by: actor.id,
     })
     .select("id")
@@ -1247,7 +1255,7 @@ export async function saveLeadAction(
     };
   }
 
-  revalidateLeadPaths("admin", data.id);
+  revalidateLeadPaths(isStaff ? "staff" : "admin", data.id);
   redirect(redirectPath);
 }
 
@@ -1263,6 +1271,7 @@ function revalidateLeadPaths(
   revalidatePath("/admin/leads/pipeline");
   revalidatePath("/admin/leads/follow-ups");
   revalidatePath("/staff/leads");
+  revalidatePath("/staff/leads/centre");
   revalidatePath("/staff/follow-ups");
   revalidatePath(`/${role}/leads/${leadId}`);
 }
@@ -1326,6 +1335,50 @@ export async function updateAssignedLeadStatusAction(
   return {
     status: "success",
     message: "Lead status updated.",
+  };
+}
+
+export async function releaseMyLeadAction(
+  leadId: string,
+): Promise<LeadActionState> {
+  const actor = await requireAnyRole(["staff"]);
+
+  if (!(await isLeadWorkflowReady())) {
+    return {
+      status: "error",
+      message:
+        "Lead workflows are unavailable until the database migration is applied.",
+    };
+  }
+
+  const parsed = z.string().uuid().safeParse(leadId);
+  if (!parsed.success) {
+    return { status: "error", message: "Invalid lead." };
+  }
+
+  const supabase = await createClient();
+  // SECURITY DEFINER RPC bypasses assignment trigger that blocks staff unassign.
+  const { data, error } = await supabase.rpc("staff_release_lead", {
+    p_lead_id: parsed.data,
+  });
+
+  if (error || !data) {
+    console.error("Release assigned lead failed.", {
+      code: error?.code,
+      message: error?.message,
+    });
+    return {
+      status: "error",
+      message: error?.message?.includes("Could not find the function")
+        ? "Release is unavailable until the staff live-DB repair SQL is applied in Supabase."
+        : "Could not remove this lead from your list. Ask an admin if needed.",
+    };
+  }
+
+  revalidateLeadPaths("staff", parsed.data);
+  return {
+    status: "success",
+    message: "Lead removed from your Lead Centre list.",
   };
 }
 
@@ -1403,25 +1456,33 @@ export async function addLeadFollowupAction(
 
   const supabase = await createClient();
 
-  const { error } = await supabase.from("lead_followups").insert({
-    lead_id: parsed.data.lead_id,
-    author_id: actor.id,
-    interaction_type: parsed.data.interaction_type,
-    notes: parsed.data.notes,
-    outcome: parsed.data.outcome,
-    next_followup_at: parsed.data.next_followup_at,
-  });
+  const { data, error } = await supabase
+    .from("lead_followups")
+    .insert({
+      lead_id: parsed.data.lead_id,
+      author_id: actor.id,
+      interaction_type: parsed.data.interaction_type,
+      notes: parsed.data.notes,
+      outcome: parsed.data.outcome,
+      next_followup_at: parsed.data.next_followup_at,
+    })
+    .select(
+      "id, lead_id, author_id, interaction_type, notes, outcome, next_followup_at, created_at",
+    )
+    .single();
 
-  if (error) {
+  if (error || !data) {
     console.error("Lead follow-up creation failed.", {
-      code: error.code,
-      message: error.message,
+      code: error?.code,
+      message: error?.message,
     });
 
     return {
       status: "error",
       message:
-        "The follow-up could not be saved. Check that the lead is assigned to you and try again.",
+        error?.message?.includes("policy") || error?.code === "42501"
+          ? "Could not save — confirm this lead is assigned to you."
+          : "The follow-up could not be saved. Check that the lead is assigned to you and try again.",
     };
   }
 
@@ -1432,6 +1493,7 @@ export async function addLeadFollowupAction(
 
   return {
     status: "success",
-    message: "Follow-up saved.",
+    message: "Saved to database.",
+    followup: data,
   };
 }

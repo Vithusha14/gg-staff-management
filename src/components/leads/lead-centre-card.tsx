@@ -36,7 +36,7 @@ function ActionLink({
       title={label}
       aria-label={label}
       onClick={(event) => event.stopPropagation()}
-      className="inline-flex size-8 items-center justify-center rounded-lg border border-[#26334f] text-slate-400 transition hover:border-[#536998] hover:bg-[#182440] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6179ff]"
+      className="inline-flex size-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] transition hover:border-sky-400 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500"
     >
       {children}
     </a>
@@ -71,10 +71,10 @@ export function LeadCentreCard({
 
   const sourceClass =
     sourceKey === "organic"
-      ? "border-emerald-800 bg-emerald-950 text-emerald-300"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
       : sourceKey === "inorganic"
-        ? "border-violet-800 bg-violet-950 text-violet-300"
-        : "border-[#344267] bg-[#19233a] text-[#c6d1e8]";
+        ? "border-violet-200 bg-violet-50 text-violet-900"
+        : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]";
 
   function navigateToProfile() {
     router.push(profileHref);
@@ -94,29 +94,29 @@ export function LeadCentreCard({
           navigateToProfile();
         }
       }}
-      className="lead-card cursor-pointer space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-[#6179ff]"
+      className="lead-card cursor-pointer space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div
             aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#1a2746] text-sm font-bold text-[#aebeff]"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sm font-bold text-sky-800"
           >
             {lead.student_name.trim().charAt(0).toUpperCase() || "?"}
           </div>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-base font-bold text-[#91a7ff]">
+              <span className="truncate text-base font-bold text-[var(--text-primary)]">
                 {lead.student_name}
               </span>
 
-              <span className="rounded-full border border-[#344267] bg-[#19233a] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#c6d1e8]">
+              <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold capitalize text-sky-900">
                 Status: {lead.status}
               </span>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
               <span className="break-all font-mono" title={lead.id}>
                 ID: {lead.id}
               </span>
@@ -146,53 +146,53 @@ export function LeadCentreCard({
         ) : null}
       </div>
 
-      <div className="grid gap-3 border-t border-slate-800 pt-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-2 xl:grid-cols-4">
         <InfoGroup title="Contact">
           {lead.student_phone ? (
             <a
               href={`tel:${lead.student_phone}`}
               onClick={(event) => event.stopPropagation()}
-              className="block truncate text-xs text-[#9bb0ff] hover:underline"
+              className="block truncate text-xs font-semibold text-sky-700 hover:underline"
             >
               {lead.student_phone}
             </a>
           ) : (
-            <span className="block text-xs text-slate-500">No phone</span>
+            <span className="block text-xs text-[var(--text-muted)]">No phone</span>
           )}
 
           {lead.student_email ? (
             <a
               href={`mailto:${lead.student_email}`}
               onClick={(event) => event.stopPropagation()}
-              className="mt-1 block break-all text-xs text-slate-300 hover:underline"
+              className="mt-1 block break-all text-xs font-medium text-[var(--text-primary)] hover:underline"
             >
               {lead.student_email}
             </a>
           ) : (
-            <span className="mt-1 block text-xs text-slate-500">
+            <span className="mt-1 block text-xs text-[var(--text-muted)]">
               No email
             </span>
           )}
         </InfoGroup>
 
         <InfoGroup title="Academic">
-          <p className="text-xs text-slate-300">Highest education: -</p>
-          <p className="mt-1 text-xs text-slate-300">English test: -</p>
+          <p className="text-xs font-medium text-[var(--text-primary)]">Highest education: -</p>
+          <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">English test: -</p>
         </InfoGroup>
 
         <InfoGroup title="Preferences">
-          <p className="text-xs text-slate-300">
+          <p className="text-xs font-medium text-[var(--text-primary)]">
             Course: {lead.course_interest || "-"}
           </p>
         </InfoGroup>
 
         <InfoGroup title="Tags">
-          <p className="text-xs text-slate-400">-</p>
+          <p className="text-xs font-medium text-[var(--text-secondary)]">-</p>
         </InfoGroup>
       </div>
 
-      <div className="border-t border-slate-800 pt-3">
-        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+      <div className="border-t border-[var(--border)] pt-3">
+        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
           Application status
         </p>
 
@@ -201,7 +201,7 @@ export function LeadCentreCard({
             {applications.map((application) => (
               <span
                 key={application.id}
-                className="rounded-md border border-[#26334f] bg-[#111722] px-2 py-1 text-xs text-slate-300"
+                className="rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]"
               >
                 {application.application_number} · {application.program} ·{" "}
                 {application.status}
@@ -209,12 +209,12 @@ export function LeadCentreCard({
             ))}
           </div>
         ) : (
-          <p className="mt-1 text-xs text-slate-500">No Applications</p>
+          <p className="mt-1 text-xs font-medium text-[var(--text-secondary)]">No Applications</p>
         )}
       </div>
 
-      <footer className="flex flex-col gap-3 border-t border-slate-800 pt-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-400">
+      <footer className="flex flex-col gap-3 border-t border-[var(--border)] pt-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-medium text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
             <CalendarDays aria-hidden="true" className="size-3.5" />
             {new Date(lead.created_at).toLocaleString("en-GB", {
@@ -293,12 +293,12 @@ export function LeadCentreCard({
               <summary
                 title="Assign or reassign counsellor"
                 aria-label="Assign or reassign counsellor"
-                className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-lg border border-[#26334f] text-slate-400 hover:bg-[#182440] hover:text-white"
+                className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
                 <UserRound aria-hidden="true" className="size-4" />
               </summary>
 
-              <div className="absolute right-0 z-10 mt-2 rounded-xl border border-[#26334f] bg-[#111722] p-3 shadow-xl">
+              <div className="absolute right-0 z-10 mt-2 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-xl">
                 <LeadAssignmentForm
                   leadId={lead.id}
                   assignedTo={lead.assigned_to}
@@ -322,7 +322,7 @@ function InfoGroup({
 }) {
   return (
     <div className="min-w-0">
-      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
         {title}
       </p>
       {children}

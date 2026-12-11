@@ -25,9 +25,9 @@ const colomboTime = (iso: string) =>
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
-const label = "mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-slate-400";
+const label = "mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-slate-600";
 const field =
-  "w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60";
+  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60";
 
 export function FollowupCalendarDialog({ followup, canEdit = true }: { followup: FollowupItem; canEdit?: boolean }) {
   const router = useRouter();
@@ -85,7 +85,7 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-xl bg-indigo-500/15 px-3 py-2 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
         aria-label={`Open calendar for ${followup.leadName}`}
       >
         <CalendarClock className="h-4 w-4" aria-hidden />
@@ -93,16 +93,16 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Follow-up calendar">
-          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-label="Follow-up calendar">
+          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-100">{followup.leadName}</h2>
-                <p className="text-xs text-slate-400">
+                <h2 className="text-lg font-bold text-slate-900">{followup.leadName}</h2>
+                <p className="text-xs text-slate-500">
                   Recorded {new Date(followup.createdAt).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}
                 </p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-800">
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
                 <X className="h-5 w-5" aria-hidden />
               </button>
             </div>
@@ -111,13 +111,13 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
               {/* Calendar */}
               <div>
                 <div className="mb-3 flex items-center justify-between">
-                  <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800">
+                  <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100">
                     <ChevronLeft className="h-4 w-4" aria-hidden />
                   </button>
-                  <p className="text-sm font-bold text-slate-100">
+                  <p className="text-sm font-bold text-slate-900">
                     {MONTHS[view.m]} {view.y}
                   </p>
-                  <button type="button" onClick={() => shift(1)} aria-label="Next month" className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800">
+                  <button type="button" onClick={() => shift(1)} aria-label="Next month" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100">
                     <ChevronRight className="h-4 w-4" aria-hidden />
                   </button>
                 </div>
@@ -137,10 +137,10 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
                         aria-pressed={date === key}
                         className={`aspect-square rounded-lg text-xs font-semibold transition-colors ${
                           date === key
-                            ? "bg-indigo-600 text-white"
+                            ? "bg-sky-600 text-white"
                             : key === todayKey
-                              ? "border border-indigo-400 text-indigo-200 hover:bg-slate-800"
-                              : "text-slate-200 hover:bg-slate-800"
+                              ? "border border-sky-400 text-sky-700 hover:bg-sky-50"
+                              : "text-slate-700 hover:bg-slate-100"
                         } disabled:cursor-default`}
                       >
                         {Number(key.slice(8))}
@@ -161,7 +161,7 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
                   </div>
                 </div>
                 {canEdit && date ? (
-                  <button type="button" onClick={() => setDate("")} className="mt-2 text-xs font-semibold text-slate-400 hover:text-slate-200">
+                  <button type="button" onClick={() => setDate("")} className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-800">
                     Clear next follow-up date
                   </button>
                 ) : null}
@@ -186,16 +186,16 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
                   <input id="fu-outcome" className={field} value={outcome} disabled={!canEdit} maxLength={1000} onChange={(e) => setOutcome(e.target.value)} placeholder="Optional" />
                 </div>
                 {error ? (
-                  <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>
+                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>
                 ) : null}
                 {notice ? (
-                  <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{notice}</p>
+                  <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>
                 ) : null}
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-slate-800 px-6 py-4">
-              <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800">
+            <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
+              <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 Close
               </button>
               {canEdit ? (
@@ -203,7 +203,7 @@ export function FollowupCalendarDialog({ followup, canEdit = true }: { followup:
                   type="button"
                   onClick={save}
                   disabled={pending || !notes.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" aria-hidden /> {pending ? "Saving..." : "Save changes"}
                 </button>

@@ -317,7 +317,7 @@ export function PoliciesView({
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
                 active
-                  ? "border-indigo-400 bg-indigo-500 text-white"
+                  ? "border-sky-400 bg-sky-500 text-white"
                   : "border-white/10 bg-[#0c1230] text-slate-200 hover:bg-white/5"
               }`}
             >
@@ -483,7 +483,7 @@ export function PoliciesView({
                     type="button"
                     disabled={!confirm || pending || Boolean(ackError)}
                     onClick={() => acknowledge(pendingDocs.map((d) => d.code))}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                     Acknowledge {pendingDocs.length === 1 ? pendingDocs[0].title : `all pending (${pendingDocs.length})`}
@@ -620,7 +620,7 @@ export function PoliciesView({
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Link
                       href="/hr/leave"
-                      className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-400"
+                      className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-sky-600"
                     >
                       Apply for leave
                     </Link>

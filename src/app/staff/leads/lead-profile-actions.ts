@@ -51,6 +51,8 @@ const schema = z.object({
 function refresh(leadId: string) {
   revalidatePath(`/staff/leads/${leadId}`);
   revalidatePath("/staff/leads");
+  revalidatePath("/staff/leads/centre");
+  revalidatePath("/staff/follow-ups");
   revalidatePath("/admin/leads");
   revalidatePath("/admin/leads/centre");
   revalidatePath("/admin/leads/red-flags");

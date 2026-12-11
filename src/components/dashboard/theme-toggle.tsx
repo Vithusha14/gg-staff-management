@@ -6,12 +6,15 @@ import { Moon, Sun } from "lucide-react";
 type Theme = "dark" | "light";
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
     const savedTheme = document.documentElement.dataset.theme;
     if (savedTheme === "light" || savedTheme === "dark") {
       setTheme(savedTheme);
+    } else {
+      document.documentElement.dataset.theme = "light";
+      setTheme("light");
     }
   }, []);
 
@@ -35,9 +38,9 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={action}
       title={action}
-      className="flex size-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+      className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
     >
-      <Icon aria-hidden="true" className="size-[18px]" />
+      <Icon aria-hidden="true" className="size-4" />
     </button>
   );
 }

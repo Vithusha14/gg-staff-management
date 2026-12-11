@@ -43,7 +43,7 @@ export function LeaveTabs({
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
                 active
-                  ? "border-indigo-400 bg-indigo-500 text-white"
+                  ? "border-sky-400 bg-sky-500 text-white"
                   : "border-white/10 bg-[#0c1230] text-slate-200 hover:bg-white/5"
               }`}
             >
@@ -81,7 +81,7 @@ export function ApplyPanel({ note, children }: { note: string; children: ReactNo
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-400"
+          className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-600"
         >
           {open ? <X className="h-4 w-4" /> : <CalendarPlus className="h-4 w-4" />}
           {open ? "Close form" : "Apply for leave"}

@@ -52,7 +52,7 @@ export default function DailyOperationsPage() {
         </div>
         <button
           onClick={() => setShowForm((s) => !s)}
-          className="rounded-lg bg-indigo-600 px-4 py-2 font-medium"
+          className="rounded-lg bg-sky-500 px-4 py-2 font-medium text-white hover:bg-sky-600"
         >
           + Assign Task
         </button>
@@ -72,7 +72,7 @@ export default function DailyOperationsPage() {
             placeholder="Assign to"
             className="rounded-lg border border-white/10 bg-transparent px-3 py-2"
           />
-          <button onClick={addTask} className="rounded-lg bg-indigo-600 px-4 py-2">Add</button>
+          <button onClick={addTask} className="rounded-lg bg-sky-500 px-4 py-2 font-medium text-white hover:bg-sky-600">Add</button>
         </div>
       )}
 

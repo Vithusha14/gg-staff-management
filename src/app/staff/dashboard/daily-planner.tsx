@@ -12,7 +12,6 @@ import {
   LogIn,
   MapPin,
   Plus,
-  Sparkles,
   Upload,
 } from "lucide-react";
 import {
@@ -38,18 +37,18 @@ import {
 type Tab = "checkin" | "tasks" | "report" | "history";
 
 const card =
-  "rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60";
+  "rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-card)_88%,transparent)] p-3.5 shadow-sm backdrop-blur-sm";
 const input =
-  "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60";
+const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]";
 const chipBase = "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors";
 const chipOn = "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
 const chipOff =
-  "border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
+  "border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-elevated)_70%,transparent)] text-[var(--text-primary)] hover:border-sky-400/50";
 const primaryBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
+  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_80%,transparent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-400/50";
 
 const fmtTime = (d: Date) =>
   d.toLocaleTimeString("en-GB", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -133,9 +132,6 @@ export function DailyPlanner({
   const [customTitle, setCustomTitle] = useState("");
   const [customPriority, setCustomPriority] = useState("normal");
   const [customNotes, setCustomNotes] = useState("");
-  const [customQueue, setCustomQueue] = useState<
-    Array<{ title: string; priority: string; notes?: string; description?: string }>
-  >([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [taskOverrides, setTaskOverrides] = useState<Record<string, TaskRow>>({});
@@ -201,8 +197,7 @@ export function DailyPlanner({
   const estimatedTasks =
     areas.reduce((sum, k) => sum + Math.max(areaCounts[k] ?? 1, 1), 0) +
     studentIds.length +
-    extraNames.length +
-    customQueue.length;
+    extraNames.length;
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
     set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -248,7 +243,7 @@ export function DailyPlanner({
         focusAreas: areas,
         studentIds,
         extraNames,
-        customTasks: customQueue,
+        customTasks: [],
       });
       if (res.ok) {
         setNotice(res.message);
@@ -484,12 +479,9 @@ export function DailyPlanner({
       {/* -------- After check-in: Build My To-do List -------- */}
       {showTodoBuilder ? (
         <div className={card}>
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-sky-500" aria-hidden />
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
-              <p className="text-[11px] text-slate-500">Select focus areas — tasks are created for you.</p>
-            </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
+            <p className="text-[11px] text-slate-500">Select focus areas — tasks are created for you.</p>
           </div>
 
           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -583,6 +575,7 @@ export function DailyPlanner({
 
             <div className="space-y-1.5">
               <span className={label}>Custom task</span>
+              <p className="text-[10px] text-slate-500">Adds straight to your Trello-style task board.</p>
               <input
                 className={input}
                 placeholder="Task title"
@@ -612,50 +605,34 @@ export function DailyPlanner({
               <button
                 type="button"
                 className={ghostBtn}
+                disabled={pending}
                 onClick={() => {
                   const title = customTitle.trim();
                   if (!title) return setError("Enter a custom task title.");
-                  setCustomQueue((q) => [
-                    ...q,
-                    { title, priority: customPriority, notes: customNotes.trim() || undefined },
-                  ]);
-                  setCustomTitle("");
-                  setCustomNotes("");
                   setError(null);
+                  setNotice(null);
+                  startTransition(async () => {
+                    const res = await quickAddTaskAction(title, {
+                      priority: customPriority,
+                      description: customNotes.trim() || undefined,
+                      category: "custom",
+                    });
+                    if (res.ok) {
+                      setNotice("Custom task added to your board.");
+                      setCustomTitle("");
+                      setCustomNotes("");
+                      router.refresh();
+                    } else setError(res.message);
+                  });
                 }}
               >
                 <Plus className="h-3 w-3" aria-hidden />
-                Queue task
+                Add to board
               </button>
-              {customQueue.length ? (
-                <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
-                  {customQueue.map((t, i) => (
-                    <li
-                      key={`${t.title}-${i}`}
-                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-2 py-1 dark:border-slate-700"
-                    >
-                      <span>
-                        {t.title}{" "}
-                        <span className="text-slate-500">
-                          ({TASK_PRIORITIES.find((p) => p.value === t.priority)?.label})
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        className="font-semibold text-rose-600"
-                        onClick={() => setCustomQueue((q) => q.filter((_, idx) => idx !== i))}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
             </div>
           </div>
 
           <button className={`${primaryBtn} mt-3 w-full`} disabled={pending} onClick={handleBuildTodo}>
-            <Sparkles className="h-3.5 w-3.5" aria-hidden />
             Build My To-do List
           </button>
         </div>
@@ -673,12 +650,12 @@ export function DailyPlanner({
             </div>
             <Ring pct={pct} />
           </div>
-          <ul className="mt-2 max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+          <ul className="mt-2 max-h-48 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_75%,transparent)]">
             {todayTasks.map((t) => {
               const done = isDoneStatus(t.status);
               return (
                 <li key={t.id}>
-                  <label className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                  <label className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-sky-50/60 dark:hover:bg-sky-500/10">
                     <input
                       type="checkbox"
                       className="h-3.5 w-3.5 shrink-0 accent-emerald-600"
@@ -687,7 +664,7 @@ export function DailyPlanner({
                       onChange={(e) => setStatus(t.id, e.target.checked ? "completed" : "todo")}
                     />
                     <span
-                      className={`min-w-0 flex-1 text-xs ${done ? "text-slate-400 line-through" : "text-slate-900 dark:text-slate-100"}`}
+                      className={`min-w-0 flex-1 text-xs ${done ? "text-[var(--text-muted)] line-through" : "text-[var(--text-primary)]"}`}
                     >
                       {t.title}
                     </span>

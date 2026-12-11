@@ -1,19 +1,23 @@
 @import "tailwindcss";
 
+/* Bind Tailwind dark: variants to our data-theme toggle (not OS preference). */
+@custom-variant dark (&:where(html[data-theme="dark"], html[data-theme="dark"] *));
+
 :root {
-  color-scheme: dark;
-  --bg-app: #070b16;
-  --bg-surface: #0d1424;
-  --bg-card: #111a2e;
-  --bg-elevated: #18233a;
-  --border: #243352;
-  --text-primary: #f8fafc;
-  --text-muted: #b6c0d6;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  color-scheme: light;
+  --bg-app: #f4f7fb;
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --border: #d7e0ea;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --text-secondary: #334155;
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
   --background: var(--bg-app);
   --foreground: var(--text-primary);
 }
@@ -27,18 +31,36 @@
 
 html[data-theme="light"] {
   color-scheme: light;
-  --bg-app: #eef2f7;
+  --bg-app: #f4f7fb;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
-  --bg-elevated: #f1f5f9;
-  --border: #cbd5e1;
+  --bg-elevated: #f8fafc;
+  --border: #d7e0ea;
   --text-primary: #0f172a;
   --text-muted: #475569;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+  --text-secondary: #334155;
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
   --success: #15803d;
   --warning: #b45309;
   --danger: #b91c1c;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app: #070b16;
+  --bg-surface: #0d1424;
+  --bg-card: #111a2e;
+  --bg-elevated: #18233a;
+  --border: #243352;
+  --text-primary: #f8fafc;
+  --text-muted: #b6c0d6;
+  --text-secondary: #cbd5e1;
+  --accent: #0ea5e9;
+  --accent-hover: #38bdf8;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
 }
 
 html,
@@ -243,9 +265,40 @@ html[data-theme="dark"] .text-green-800 {
 
 html[data-theme="dark"] .text-amber-700,
 html[data-theme="dark"] .text-amber-800,
+html[data-theme="dark"] .text-amber-900,
+html[data-theme="dark"] .text-amber-950,
 html[data-theme="dark"] .text-yellow-700,
-html[data-theme="dark"] .text-yellow-800 {
-  color: #fcd34d !important;
+html[data-theme="dark"] .text-yellow-800,
+html[data-theme="dark"] .text-yellow-900 {
+  color: #fde68a !important;
+}
+
+/* Pale yellows are unreadable on light cards — force stronger amber. */
+html[data-theme="light"] .text-amber-100,
+html[data-theme="light"] .text-amber-200,
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-400,
+html[data-theme="light"] .text-yellow-100,
+html[data-theme="light"] .text-yellow-200,
+html[data-theme="light"] .text-yellow-300,
+html[data-theme="light"] .text-yellow-400 {
+  color: #78350f !important;
+}
+
+/* Pale amber/yellow banners inherit dark amber text in light theme. */
+html[data-theme="light"] .bg-amber-50,
+html[data-theme="light"] .bg-amber-100,
+html[data-theme="light"] .bg-yellow-50,
+html[data-theme="light"] .bg-yellow-100 {
+  color: #78350f;
+}
+
+html[data-theme="dark"] .text-amber-100,
+html[data-theme="dark"] .text-amber-200,
+html[data-theme="dark"] .text-amber-300,
+html[data-theme="dark"] .text-yellow-100,
+html[data-theme="dark"] .text-yellow-200 {
+  color: #fde68a !important;
 }
 
 html[data-theme="dark"] .text-white {
@@ -297,17 +350,21 @@ html[data-theme="dark"] * {
   scrollbar-width: thin;
 }
 
-/* Light theme: keep strong contrast (never pale titles) */
+/* Light theme: keep strong contrast (never pale titles / body) */
 html[data-theme="light"] .text-slate-900,
 html[data-theme="light"] .text-slate-800,
-html[data-theme="light"] .text-slate-700 {
+html[data-theme="light"] .text-slate-700,
+html[data-theme="light"] .text-slate-100,
+html[data-theme="light"] .text-slate-50 {
   color: var(--text-primary);
 }
 
 html[data-theme="light"] .text-slate-600,
 html[data-theme="light"] .text-slate-500,
-html[data-theme="light"] .text-slate-400 {
-  color: var(--text-muted);
+html[data-theme="light"] .text-slate-400,
+html[data-theme="light"] .text-slate-300,
+html[data-theme="light"] .text-slate-200 {
+  color: var(--text-secondary);
 }
 
 .lead-workspace {
@@ -420,12 +477,20 @@ html[data-theme="light"] .text-slate-400 {
   border: 1px solid var(--border);
   border-radius: 0.8rem;
   background: var(--bg-card);
+  color: var(--text-primary);
   padding: 1rem;
 }
 
 .lead-workspace .lead-card:hover {
   border-color: var(--accent);
   background: var(--bg-elevated);
+}
+
+/* Pale dark-theme utility text stays readable on white lead cards */
+.lead-workspace .lead-card .text-slate-300,
+.lead-workspace .lead-card .text-slate-400,
+.lead-workspace .lead-card .text-slate-500 {
+  color: var(--text-secondary) !important;
 }
 
 .lead-workspace .lead-rule {

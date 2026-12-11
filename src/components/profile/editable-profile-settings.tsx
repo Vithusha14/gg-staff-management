@@ -51,7 +51,13 @@ export type ProfileInfo = {
 /* ------------------------------------------------------------------ */
 
 const inputCls =
-  "w-full rounded-lg border border-white/10 bg-[#0c1230] px-3 py-2 text-sm text-white placeholder:text-slate-500 transition-colors focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400 disabled:cursor-not-allowed disabled:text-slate-400 [color-scheme:dark]";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400 disabled:cursor-not-allowed disabled:opacity-60";
+const primaryBtn =
+  "inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-600 disabled:opacity-60";
+const ghostBtn =
+  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_80%,transparent)] px-3 py-1.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-sky-400/50 disabled:cursor-not-allowed disabled:opacity-40";
+const panel =
+  "rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm";
 
 function initials(name: string) {
   return (
@@ -110,8 +116,8 @@ function NoticeBar({ notice }: { notice: Notice }) {
       role={ok ? "status" : "alert"}
       className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${
         ok
-          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-          : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : "border-rose-200 bg-rose-50 text-rose-800"
       }`}
     >
       {ok ? <Check className="mt-0.5 h-4 w-4 shrink-0" /> : <Info className="mt-0.5 h-4 w-4 shrink-0" />}
@@ -130,9 +136,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-white/[0.06] bg-[#0a0f27] p-5">
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-        <Icon className="h-4 w-4 text-indigo-400" />
+    <section className={`${panel} p-5`}>
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+        <Icon className="h-4 w-4 text-sky-500" />
         {title}
       </h3>
       {children}
@@ -150,10 +156,10 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 border-b border-white/[0.06] py-3.5 first:pt-0 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+    <div className="flex flex-col gap-2 border-b border-[var(--border)] py-3.5 first:pt-0 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-white">{label}</p>
-        {hint ? <p className="mt-0.5 text-xs text-slate-400">{hint}</p> : null}
+        <p className="text-sm font-medium text-[var(--text-primary)]">{label}</p>
+        {hint ? <p className="mt-0.5 text-xs text-[var(--text-muted)]">{hint}</p> : null}
       </div>
       <div className="w-full sm:w-64 sm:shrink-0">{children}</div>
     </div>
@@ -176,8 +182,8 @@ function Toggle({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-        checked ? "bg-indigo-500" : "bg-slate-700"
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+        checked ? "bg-sky-500" : "bg-[var(--border)]"
       }`}
     >
       <span
@@ -301,14 +307,14 @@ export function ProfileSettingsForm({
     .join(" · ");
 
   return (
-    <div className="space-y-5 text-slate-100">
+    <div className="space-y-5 text-[var(--text-primary)]">
       {/* Banner */}
-      <div className="rounded-xl border border-white/[0.06] bg-gradient-to-br from-[#10204a] via-[#0c1535] to-[#0a0f27] p-5 sm:p-6">
-        <h1 className="flex items-center gap-2.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">
-          <Settings className="h-5 w-5 text-indigo-300" />
+      <div className={`${panel} bg-[var(--bg-card)] p-5 sm:p-6`}>
+        <h1 className="flex items-center gap-2.5 text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+          <Settings className="h-5 w-5 text-sky-500" />
           My Profile
         </h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
+        <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[var(--text-primary)]">
           Manage your personal profile, password and notification preferences. For
           organisation-wide settings, contact the CEO/COO or Super Admin.
         </p>
@@ -322,10 +328,10 @@ export function ProfileSettingsForm({
             .map((c) => (
               <div
                 key={c.label}
-                className="rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2"
+                className="rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_85%,transparent)] px-3.5 py-2"
               >
-                <p className="text-sm font-semibold text-indigo-300">{c.value}</p>
-                <p className="text-[11px] text-slate-400">{c.label}</p>
+                <p className="text-sm font-semibold text-sky-700">{c.value}</p>
+                <p className="text-[11px] text-[var(--text-muted)]">{c.label}</p>
               </div>
             ))}
         </div>
@@ -335,7 +341,7 @@ export function ProfileSettingsForm({
         {/* Left rail */}
         <aside className="space-y-3 lg:sticky lg:top-4 lg:self-start">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="search"
               value={query}
@@ -346,39 +352,39 @@ export function ProfileSettingsForm({
             />
           </div>
 
-          <div className="rounded-xl border border-white/[0.06] bg-[#0a0f27] p-3">
-            <p className="px-1 pb-2 text-[11px] font-medium text-slate-500">My account</p>
-            <div className="flex items-center justify-between rounded-lg border border-indigo-400/30 bg-indigo-500/10 px-3 py-2">
-              <span className="flex items-center gap-2 text-sm font-medium text-indigo-200">
+          <div className={`${panel} p-3`}>
+            <p className="px-1 pb-2 text-[11px] font-medium text-[var(--text-muted)]">My account</p>
+            <div className="flex items-center justify-between rounded-lg border border-sky-200 bg-sky-50 px-3 py-2">
+              <span className="flex items-center gap-2 text-sm font-medium text-sky-800">
                 <UserCircle2 className="h-4 w-4" />
                 My profile
               </span>
-              <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
+              <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
                 You
               </span>
             </div>
           </div>
 
-          <div className="flex gap-2 rounded-xl border border-white/[0.06] bg-[#0a0f27] p-3 text-xs leading-relaxed text-slate-400">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+          <div className={`flex gap-2 ${panel} p-3 text-xs leading-relaxed text-[var(--text-muted)]`}>
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-500" />
             <p>
               Need a different setting changed? Reach out to the{" "}
-              <span className="font-medium text-slate-200">CEO/COO</span> or{" "}
-              <span className="font-medium text-slate-200">Super Admin</span>.
+              <span className="font-medium text-[var(--text-primary)]">CEO/COO</span> or{" "}
+              <span className="font-medium text-[var(--text-primary)]">Super Admin</span>.
             </p>
           </div>
         </aside>
 
         {/* Main */}
-        <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#080c20] p-4 sm:p-5">
+        <div className={`min-w-0 ${panel} p-4 sm:p-5`}>
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-indigo-500/20 text-indigo-300">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-600">
                 <User className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-white">My profile</h2>
-                <p className="mt-0.5 text-sm text-slate-400">
+                <h2 className="text-lg font-semibold text-[var(--text-primary)]">My profile</h2>
+                <p className="mt-0.5 text-sm text-[var(--text-muted)]">
                   Manage your personal details, avatar, password and notification preferences.
                 </p>
               </div>
@@ -387,7 +393,7 @@ export function ProfileSettingsForm({
               type="button"
               onClick={handleReset}
               disabled={!dirty || saving}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              className={ghostBtn}
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset
@@ -396,30 +402,30 @@ export function ProfileSettingsForm({
 
           <div className="mt-5 space-y-4">
             {/* Hero */}
-            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-white/[0.06] bg-gradient-to-r from-[#0f2a3a] to-[#0c1535] p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
               <div
                 className={`grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xl font-bold text-white ${gradientOf(form.avatarStyle)}`}
               >
                 {initials(form.displayName)}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xl font-semibold text-white">
+                <p className="truncate text-xl font-semibold text-[var(--text-primary)]">
                   {form.displayName || "Your name"}
                 </p>
-                {heroLine ? <p className="mt-0.5 text-sm text-slate-300">{heroLine}</p> : null}
+                {heroLine ? <p className="mt-0.5 text-sm font-medium text-[var(--text-secondary)]">{heroLine}</p> : null}
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
                   {info.accessLevel ? (
-                    <span className="rounded-md bg-indigo-500/15 px-2 py-1 text-indigo-300">
+                    <span className="rounded-md border border-sky-200 bg-sky-100 px-2 py-1 text-sky-900">
                       {info.accessLevel} Access
                     </span>
                   ) : null}
                   {info.status ? (
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-1 capitalize text-emerald-400">
+                    <span className="rounded-md border border-emerald-200 bg-emerald-100 px-2 py-1 capitalize text-emerald-900">
                       {info.status}
                     </span>
                   ) : null}
                   {lastLogin ? (
-                    <span className="rounded-md bg-amber-500/15 px-2 py-1 text-amber-300">
+                    <span className="rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-amber-950">
                       Last login: {lastLogin}
                     </span>
                   ) : null}
@@ -428,7 +434,7 @@ export function ProfileSettingsForm({
             </div>
 
             {!anyVisible ? (
-              <p className="rounded-lg border border-white/[0.06] bg-[#0a0f27] px-4 py-6 text-center text-sm text-slate-400">
+              <p className={`${panel} px-4 py-6 text-center text-sm text-[var(--text-muted)]`}>
                 No settings match “{query}”.
               </p>
             ) : null}
@@ -469,7 +475,7 @@ export function ProfileSettingsForm({
             {/* Avatar */}
             {show("avatar") && (
               <Section title="Avatar style" icon={Palette}>
-                <p className="mb-3 text-sm text-slate-400">
+                <p className="mb-3 text-sm text-[var(--text-muted)]">
                   Choose a gradient that represents you across the portal.
                 </p>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
@@ -483,8 +489,8 @@ export function ProfileSettingsForm({
                         onClick={() => setForm({ ...form, avatarStyle: a.id })}
                         className={`flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 transition-colors ${
                           active
-                            ? "border-indigo-400 bg-indigo-500/10"
-                            : "border-white/[0.06] bg-[#0c1230] hover:border-white/20"
+                            ? "border-sky-400 bg-sky-50"
+                            : "border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-elevated)_80%,transparent)] hover:border-sky-300"
                         }`}
                       >
                         <span
@@ -492,7 +498,7 @@ export function ProfileSettingsForm({
                         >
                           {initials(form.displayName)}
                         </span>
-                        <span className="text-xs font-medium text-slate-200">{a.label}</span>
+                        <span className="text-xs font-medium text-[var(--text-primary)]">{a.label}</span>
                       </button>
                     );
                   })}
@@ -512,7 +518,7 @@ export function ProfileSettingsForm({
                     ] as const
                   ).map(([key, label, placeholder, auto]) => (
                     <label key={key} className="block">
-                      <span className="mb-1.5 block text-xs font-medium text-slate-300">
+                      <span className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
                         {label}
                       </span>
                       <input
@@ -534,7 +540,7 @@ export function ProfileSettingsForm({
                     type="button"
                     onClick={handlePassword}
                     disabled={pwPending}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-400 disabled:opacity-60"
+                    className={primaryBtn}
                   >
                     {pwPending ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -553,11 +559,11 @@ export function ProfileSettingsForm({
                 {NOTIFICATION_ITEMS.map((item) => (
                   <div
                     key={item.key}
-                    className="flex items-center justify-between gap-4 border-b border-white/[0.06] py-3.5 first:pt-0 last:border-0 last:pb-0"
+                    className="flex items-center justify-between gap-4 border-b border-[var(--border)] py-3.5 first:pt-0 last:border-0 last:pb-0"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-white">{item.label}</p>
-                      <p className="mt-0.5 text-xs text-slate-400">{item.hint}</p>
+                      <p className="text-sm font-medium text-[var(--text-primary)]">{item.label}</p>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">{item.hint}</p>
                     </div>
                     <Toggle
                       label={item.label}
@@ -625,7 +631,7 @@ export function ProfileSettingsForm({
                       value={form.preferences.workStart}
                       onChange={(e) => setPref("workStart", e.target.value)}
                     />
-                    <span className="text-xs text-slate-400">to</span>
+                    <span className="text-xs text-[var(--text-muted)]">to</span>
                     <input
                       type="time"
                       aria-label="Work end"
@@ -650,17 +656,17 @@ export function ProfileSettingsForm({
             {/* Sessions */}
             {show("sessions") && (
               <Section title="Active sessions" icon={Monitor}>
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-[#0c1230] px-4 py-3">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-elevated)_75%,transparent)] px-4 py-3">
                   <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-sm font-medium text-white">
-                      <Monitor className="h-4 w-4 text-slate-400" />
+                    <p className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+                      <Monitor className="h-4 w-4 text-[var(--text-muted)]" />
                       {device ? device.browser : "This browser"} · Active now
                     </p>
                     {device?.platform ? (
-                      <p className="mt-0.5 truncate text-xs text-slate-400">{device.platform}</p>
+                      <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">{device.platform}</p>
                     ) : null}
                   </div>
-                  <span className="rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-400">
+                  <span className="rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-700">
                     Current
                   </span>
                 </div>
@@ -668,7 +674,7 @@ export function ProfileSettingsForm({
                   type="button"
                   onClick={handleSignOutOthers}
                   disabled={sessionPending}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-white/5 disabled:opacity-60"
+                  className={`${ghostBtn} mt-3 w-full justify-center`}
                 >
                   {sessionPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -690,14 +696,14 @@ export function ProfileSettingsForm({
           <div className="sticky bottom-3 z-10 mt-5 space-y-2">
             {notice ? <NoticeBar notice={notice} /> : null}
             {dirty || saving ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-400/30 bg-[#0d1438]/95 px-4 py-3 shadow-lg backdrop-blur">
-                <p className="text-sm text-slate-200">You have unsaved changes.</p>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] px-4 py-3 shadow-lg backdrop-blur">
+                <p className="text-sm text-[var(--text-primary)]">You have unsaved changes.</p>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleReset}
                     disabled={saving}
-                    className="rounded-lg border border-white/10 px-3 py-1.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/5 disabled:opacity-50"
+                    className={ghostBtn}
                   >
                     Discard
                   </button>
@@ -705,7 +711,7 @@ export function ProfileSettingsForm({
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-400 disabled:opacity-60"
+                    className={primaryBtn}
                   >
                     {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                     Save changes
