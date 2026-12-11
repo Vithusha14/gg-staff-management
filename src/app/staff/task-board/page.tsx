@@ -57,6 +57,7 @@ export default async function TaskBoardPage() {
       done: isDoneStatus(status),
       rank: rankOf(t.priority),
       status,
+      description: (t.description as string | null) ?? null,
       category: (t.category as string | null) ?? null,
       due,
       workDate,

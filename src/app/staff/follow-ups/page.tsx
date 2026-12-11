@@ -85,7 +85,6 @@ export default async function StaffFollowupsPage({
   return (
     <div className="space-y-6">
       <SectionHeading
-        eyebrow="My Follow-up"
         title="History & productivity"
         description="Lead follow-ups, daily task history, report archive, and your personal productivity analytics."
       />

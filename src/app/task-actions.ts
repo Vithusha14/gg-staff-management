@@ -129,16 +129,21 @@ export async function updateTaskProgressAction(
     return { status: "error", message: "Invalid task update." };
   }
 
+  const actor = await requireAnyRole(["admin", "staff"]);
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("tasks")
     .update({
       status: parsed.data.status,
       progress_percent: parsed.data.progress,
     })
-    .eq("id", parsed.data.id)
-    .select("id")
-    .maybeSingle();
+    .eq("id", parsed.data.id);
+
+  if (actor.role === "staff") {
+    query = query.eq("assigned_to", actor.id);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
 
   if (error || !data) {
     console.error("Task update failed.", error?.code ?? "not_updated");

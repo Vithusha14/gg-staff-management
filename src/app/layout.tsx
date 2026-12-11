@@ -22,7 +22,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      data-theme="dark"
+      data-theme="light"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           id="theme-bootstrap"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: `try{var theme=localStorage.getItem("gg-theme");if(theme==="light"||theme==="dark"){document.documentElement.dataset.theme=theme}}catch(error){console.warn("Theme preference could not be read.",error)}`,
+            __html: `try{var theme=localStorage.getItem("gg-theme");if(theme!=="light"&&theme!=="dark"){theme="light";localStorage.setItem("gg-theme",theme)}document.documentElement.dataset.theme=theme}catch(error){document.documentElement.dataset.theme="light"}`,
           }}
         />
       </head>

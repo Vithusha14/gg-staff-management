@@ -93,6 +93,7 @@ export type LeadActionState = {
   status?: "success" | "error";
   message?: string;
   fieldErrors?: Partial<Record<string, string>>;
+  followup?: LeadFollowup;
 };
 
 export function getLeadStatusLabel(status: Lead["status"]) {

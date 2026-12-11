@@ -20,6 +20,7 @@ import {
   GitBranch,
   LayoutDashboard,
   ListTodo,
+  MessageSquare,
   MessageSquareText,
   Settings,
   ShieldCheck,
@@ -88,6 +89,12 @@ const adminGroups: NavigationGroup[] = [
     ],
   },
   {
+    label: "Collaboration",
+    items: [
+      { label: "Communications Hub", href: "/admin/communications", icon: MessageSquare },
+    ],
+  },
+  {
     label: "Other",
     items: [
       { label: "Tasks", href: "/admin/tasks", icon: ListTodo },
@@ -116,6 +123,7 @@ const hrGroups: NavigationGroup[] = [
       { label: "Task Monitoring", href: "/hr/tasks", icon: ListTodo },
       { label: "HR Reports", href: "/hr/reports", icon: ChartNoAxesCombined },
       { label: "Company Events", href: "/hr/events", icon: CalendarDays },
+      { label: "Communications Hub", href: "/hr/communications", icon: MessageSquare },
       { label: "Notifications", href: "/hr/notifications", icon: Bell },
       { label: "My Profile", href: "/hr/profile", icon: ContactRound },
       { label: "Policies", href: "/hr/policies", icon: FileText },
@@ -132,10 +140,13 @@ const staffGroups: NavigationGroup[] = [
     label: "My Workspace",
     items: [
       { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
+      { label: "Communications Hub", href: "/staff/communications", icon: MessageSquare },
       { label: "My Tasks", href: "/staff/task-board", icon: ListTodo },
       { label: "End of Day Report", href: "/staff/end-of-day-report", icon: FileClock },
       { label: "My Follow-up", href: "/staff/follow-ups", icon: CalendarClock },
       { label: "My Leads", href: "/staff/leads", icon: ClipboardList },
+      { label: "Lead Centre", href: "/staff/leads/centre", icon: ClipboardList },
+      { label: "Documents & E-sign", href: "/staff/documents", icon: FileText },
       { label: "My Reminders", href: "/staff/reminders", icon: Bell },
       { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Leave", href: "/staff/leave", icon: CalendarDays },
@@ -236,25 +247,8 @@ export function PortalNavigation({ role }: { role: AppRole }) {
 }
 
 export function CurrentPageTitle({ role }: { role: AppRole }) {
-  const pathname = usePathname();
-  const item = groupByRole[role]
-    .flatMap((group) => group.items)
-    .filter(
-      (candidate) =>
-        pathname === candidate.href ||
-        pathname.startsWith(`${candidate.href}/`),
-    )
-    .sort((left, right) => right.href.length - left.href.length)[0];
-  const title = item?.label ?? "Workspace";
-
-  return (
-    <div>
-      <p className="text-xs font-medium text-[var(--text-muted)]">
-        Global Guidance <span className="px-1 text-[var(--border)]">/</span> {title}
-      </p>
-      <h1 className="mt-1 text-lg font-bold tracking-tight text-[var(--text-primary)] sm:text-xl">
-        {title}
-      </h1>
-    </div>
-  );
+  // Page content owns the title (SectionHeading / page h1). Avoid repeating
+  // "Global Guidance / {page}" above every staff screen.
+  void role;
+  return null;
 }

@@ -10,18 +10,30 @@ import {
   Columns3,
   FileText,
   LayoutGrid,
+  Pencil,
   Plus,
   Trash2,
+  X,
 } from "lucide-react";
-import { addTaskAction, deleteTaskAction, markAllDoneAction, setTaskDoneAction } from "./actions";
+import {
+  addColumnTaskAction,
+  addTaskAction,
+  deleteTaskAction,
+  markAllDoneAction,
+  moveBoardTaskAction,
+  setTaskDoneAction,
+  updateBoardTaskAction,
+} from "./actions";
 
 export type Rank = 1 | 2 | 3 | 4;
+export type BoardStatus = "todo" | "in_progress" | "blocked" | "completed";
 export type BoardTask = {
   id: string;
   title: string;
   done: boolean;
   rank: Rank;
   status?: string;
+  description?: string | null;
   category?: string | null;
   due?: string | null;
   workDate?: string | null;
@@ -29,6 +41,45 @@ export type BoardTask = {
   assigneeName?: string | null;
   createdAt?: string | null;
 };
+
+const KANBAN: { id: BoardStatus; title: string }[] = [
+  { id: "todo", title: "To Do" },
+  { id: "in_progress", title: "In Progress" },
+  { id: "blocked", title: "Review / Blocked" },
+  { id: "completed", title: "Completed" },
+];
+
+function columnOf(task: BoardTask): BoardStatus {
+  if (task.done || ["completed", "done", "complete", "closed"].includes(String(task.status ?? "").toLowerCase())) {
+    return "completed";
+  }
+  if (task.status === "in_progress") return "in_progress";
+  if (task.status === "blocked") return "blocked";
+  return "todo";
+}
+
+function toLocalDateTimeValue(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatDue(iso: string | null | undefined) {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleString("en-LK", {
+      timeZone: "Asia/Colombo",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return null;
+  }
+}
 
 type Props = {
   tasks: BoardTask[];
@@ -57,13 +108,14 @@ const MATRIX: { rank: Rank; title: string; hint: string; cell: string; badge: st
   { rank: 4, title: "Later", hint: "Low", cell: "border-rose-300 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-500/10", badge: "bg-rose-500 text-white" },
 ];
 
-const card = "rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/60";
+const card =
+  "rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 shadow-sm";
 const input =
-  "rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
+  "rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]";
 const primaryBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
+  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:opacity-50";
 
 function dayKey(value: string | Date | null | undefined, fallbackToday: string) {
   if (!value) return null;
@@ -92,16 +144,62 @@ function statusLabel(task: BoardTask) {
   return "Not started";
 }
 
-function Bar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+function Bar({
+  label,
+  value,
+  max,
+  color,
+  tall,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  color: string;
+  tall?: boolean;
+}) {
   const pct = max ? Math.round((value / max) * 100) : 0;
   return (
     <div>
       <div className="mb-1 flex justify-between text-[11px]">
-        <span className="font-medium text-slate-700 dark:text-slate-200">{label}</span>
-        <span className="tabular-nums text-slate-500">{value}</span>
+        <span className="font-medium text-[var(--text-secondary)]">{label}</span>
+        <span className="tabular-nums text-[var(--text-muted)]">
+          {value} · {pct}%
+        </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+      <div className={`overflow-hidden rounded-full bg-[var(--bg-elevated)] ${tall ? "h-3.5" : "h-2.5"}`}>
+        <div
+          className={`h-full rounded-full transition-[width] duration-500 ${color}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Donut({ done, total }: { done: number; total: number }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  const offset = c - (pct / 100) * c;
+  return (
+    <div className="relative mx-auto flex size-36 items-center justify-center">
+      <svg viewBox="0 0 100 100" className="size-full -rotate-90">
+        <circle cx="50" cy="50" r={r} fill="none" stroke="var(--border)" strokeWidth="10" />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="10"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-2xl font-bold tabular-nums text-[var(--text-primary)]">{pct}%</span>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Done</span>
       </div>
     </div>
   );
@@ -127,10 +225,19 @@ export function TaskBoard({
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [rank, setRank] = useState<Rank>(2);
-  const [view, setView] = useState<ViewMode>("grid");
+  const [view, setView] = useState<ViewMode>("board");
   const [progress, setProgress] = useState<ProgressFilter>("all");
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
+  const [editing, setEditing] = useState<BoardTask | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    description: "",
+    status: "todo" as BoardStatus,
+    dueAt: "",
+  });
+  const [columnDraft, setColumnDraft] = useState<Partial<Record<BoardStatus, string>>>({});
+  const [dragOverCol, setDragOverCol] = useState<BoardStatus | null>(null);
 
   const total = tasks.length;
   const doneCount = tasks.filter((t) => t.done).length;
@@ -163,6 +270,113 @@ export function TaskBoard({
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [filtered]);
 
+  const byKanban = useMemo(() => {
+    const map: Record<BoardStatus, BoardTask[]> = {
+      todo: [],
+      in_progress: [],
+      blocked: [],
+      completed: [],
+    };
+    for (const t of filtered) map[columnOf(t)].push(t);
+    return map;
+  }, [filtered]);
+
+  function openEdit(task: BoardTask) {
+    setEditing(task);
+    setEditForm({
+      title: task.title,
+      description: task.description ?? "",
+      status: columnOf(task),
+      dueAt: toLocalDateTimeValue(task.due),
+    });
+    setError(null);
+  }
+
+  function saveEdit() {
+    if (!editing) return;
+    const titleClean = editForm.title.trim();
+    if (!titleClean) {
+      setError("Task title is required.");
+      return;
+    }
+    setError(null);
+    const dueIso = editForm.dueAt ? new Date(editForm.dueAt).toISOString() : null;
+    const snapshot = tasks;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === editing.id
+          ? {
+              ...t,
+              title: titleClean,
+              description: editForm.description.trim() || null,
+              status: editForm.status,
+              done: editForm.status === "completed",
+              due: dueIso,
+            }
+          : t,
+      ),
+    );
+    setEditing(null);
+    startTransition(async () => {
+      const res = await updateBoardTaskAction({
+        id: editing.id,
+        title: titleClean,
+        description: editForm.description,
+        status: editForm.status,
+        dueAt: dueIso,
+      });
+      if (!res.ok) {
+        setTasks(snapshot);
+        setError(res.message);
+      }
+    });
+  }
+
+  function moveToColumn(taskId: string, status: BoardStatus) {
+    const current = tasks.find((t) => t.id === taskId);
+    if (!current || columnOf(current) === status) return;
+    const snapshot = tasks;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status, done: status === "completed" }
+          : t,
+      ),
+    );
+    startTransition(async () => {
+      const res = await moveBoardTaskAction(taskId, status);
+      if (!res.ok) {
+        setTasks(snapshot);
+        setError(res.message);
+      }
+    });
+  }
+
+  function addInColumn(status: BoardStatus) {
+    const clean = (columnDraft[status] ?? "").trim();
+    if (!clean) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await addColumnTaskAction({ title: clean, status });
+      if (res.ok && res.id) {
+        setTasks((prev) => [
+          ...prev,
+          {
+            id: res.id!,
+            title: clean,
+            done: status === "completed",
+            rank: 3,
+            status,
+            due: `${today}T18:00:00+05:30`,
+            workDate: today,
+            assigneeName: "You",
+          },
+        ]);
+        setColumnDraft((d) => ({ ...d, [status]: "" }));
+      } else setError(res.message);
+    });
+  }
+
   const byDate = useMemo(() => {
     const map = new Map<string, BoardTask[]>();
     for (const t of filtered) {
@@ -179,7 +393,39 @@ export function TaskBoard({
     const inProg = filtered.filter((t) => !t.done && t.status === "in_progress").length;
     const notStarted = filtered.filter((t) => !t.done && t.status !== "in_progress" && t.status !== "blocked").length;
     const blocked = filtered.filter((t) => t.status === "blocked").length;
-    return { completed, inProg, notStarted, blocked, max: Math.max(completed, inProg, notStarted, blocked, 1) };
+    return {
+      completed,
+      inProg,
+      notStarted,
+      blocked,
+      total: filtered.length,
+      max: Math.max(completed, inProg, notStarted, blocked, 1),
+    };
+  }, [filtered]);
+
+  const chartPriority = useMemo(() => {
+    const buckets = [
+      { key: 1, label: "Urgent", color: "bg-rose-500" },
+      { key: 2, label: "High", color: "bg-amber-500" },
+      { key: 3, label: "Normal", color: "bg-sky-500" },
+      { key: 4, label: "Low", color: "bg-emerald-500" },
+    ] as const;
+    return buckets.map((b) => ({
+      ...b,
+      value: filtered.filter((t) => t.rank === b.key).length,
+    }));
+  }, [filtered]);
+
+  const chartCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of filtered) {
+      const key = (t.category || "uncategorized").replace(/_/g, " ");
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 8);
   }, [filtered]);
 
   const chartStaff = useMemo(() => {
@@ -449,40 +695,106 @@ export function TaskBoard({
           </div>
         ) : null}
 
-        {/* BOARD — group by assignee */}
+        {/* BOARD — Trello-style status columns */}
         {view === "board" ? (
-          <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {byAssignee.map(([name, list]) => (
-              <div key={name} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2 dark:border-slate-700 dark:bg-slate-950/40">
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{name}</p>
-                  <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-bold text-white">{list.length}</span>
+          <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+            {KANBAN.map((col) => {
+              const list = byKanban[col.id];
+              return (
+                <div
+                  key={col.id}
+                  className={`flex w-72 shrink-0 flex-col rounded-xl border bg-[var(--bg-elevated)] p-2 ${
+                    dragOverCol === col.id
+                      ? "border-[var(--accent)] ring-1 ring-[var(--accent)]"
+                      : "border-[var(--border)]"
+                  }`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverCol(col.id);
+                  }}
+                  onDragLeave={() => setDragOverCol((c) => (c === col.id ? null : c))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverCol(null);
+                    const id = e.dataTransfer.getData("text/task-id");
+                    if (id) moveToColumn(id, col.id);
+                  }}
+                >
+                  <div className="mb-2 flex items-center justify-between px-1">
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">{col.title}</p>
+                    <span className="rounded-full bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                      {list.length}
+                    </span>
+                  </div>
+                  <ul className="max-h-[min(60vh,28rem)] space-y-2 overflow-y-auto px-0.5">
+                    {list.map((t) => (
+                      <li
+                        key={t.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/task-id", t.id);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                        className="cursor-grab rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 active:cursor-grabbing"
+                      >
+                        <div className="flex items-start gap-2">
+                          <button
+                            type="button"
+                            className="min-w-0 flex-1 text-left"
+                            onClick={() => openEdit(t)}
+                          >
+                            <p
+                              className={`text-sm font-medium text-[var(--text-primary)] ${
+                                t.done ? "line-through opacity-60" : ""
+                              }`}
+                            >
+                              {t.title}
+                            </p>
+                            {t.description ? (
+                              <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                                {t.description}
+                              </p>
+                            ) : null}
+                            <p className="mt-1.5 text-[10px] font-medium text-[var(--accent)]">
+                              {formatDue(t.due) ?? "No date/time"}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            title="Edit"
+                            className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                            onClick={() => openEdit(t)}
+                          >
+                            <Pencil className="size-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex gap-1.5">
+                    <input
+                      className={`${input} min-w-0 flex-1 !py-1.5 text-xs`}
+                      placeholder="Add a card"
+                      value={columnDraft[col.id] ?? ""}
+                      onChange={(e) =>
+                        setColumnDraft((d) => ({ ...d, [col.id]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") addInColumn(col.id);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={primaryBtn}
+                      disabled={pending || !(columnDraft[col.id] ?? "").trim()}
+                      onClick={() => addInColumn(col.id)}
+                    >
+                      <Plus className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <ul className="max-h-64 space-y-1 overflow-y-auto">
-                  {list.map((t) => (
-                    <li key={t.id} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900">
-                      <label className="flex items-start gap-2">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 accent-emerald-600"
-                          checked={t.done}
-                          onChange={(e) => toggle(t.id, e.target.checked)}
-                        />
-                        <span className={`min-w-0 flex-1 text-xs ${t.done ? "text-slate-400 line-through" : ""}`}>
-                          {t.title}
-                          <span className="mt-0.5 block text-[10px] text-slate-500">
-                            {statusLabel(t)} · {dayKey(t.due ?? t.workDate, today) ?? "no due"}
-                          </span>
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {byAssignee.length === 0 ? (
-              <p className="col-span-full py-6 text-center text-sm text-slate-500">No tasks for board view.</p>
-            ) : null}
+              );
+            })}
           </div>
         ) : null}
 
@@ -532,34 +844,104 @@ export function TaskBoard({
 
         {/* CHARTS */}
         {view === "charts" ? (
-          <div className="mt-3 grid gap-3 lg:grid-cols-2">
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Status summary</h2>
-              <p className="mb-3 text-[11px] text-slate-500">Manager-style overview of filtered history</p>
-              <div className="space-y-2.5">
-                <Bar label="Completed (past)" value={chartStatus.completed} max={chartStatus.max} color="bg-emerald-500" />
-                <Bar label="In progress (current)" value={chartStatus.inProg} max={chartStatus.max} color="bg-sky-500" />
-                <Bar label="Not started (upcoming)" value={chartStatus.notStarted} max={chartStatus.max} color="bg-amber-500" />
-                <Bar label="Blocked" value={chartStatus.blocked} max={chartStatus.max} color="bg-rose-500" />
+          <div className="mt-3 space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: "Total tasks", value: chartStatus.total, tone: "bg-sky-500/15 text-sky-300" },
+                { label: "Completed", value: chartStatus.completed, tone: "bg-emerald-500/15 text-emerald-300" },
+                { label: "In progress", value: chartStatus.inProg, tone: "bg-amber-500/15 text-amber-300" },
+                { label: "Blocked", value: chartStatus.blocked, tone: "bg-rose-500/15 text-rose-300" },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5"
+                >
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    {kpi.label}
+                  </p>
+                  <p className={`mt-1 text-2xl font-bold tabular-nums ${kpi.tone.split(" ")[1]}`}>{kpi.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-3 lg:grid-cols-[0.9fr_1.1fr_1fr]">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">Completion rate</h2>
+                <p className="mb-2 text-[11px] text-[var(--text-muted)]">Filtered board snapshot</p>
+                <Donut done={chartStatus.completed} total={chartStatus.total} />
+                <p className="mt-2 text-center text-xs text-[var(--text-secondary)]">
+                  {chartStatus.completed} of {chartStatus.total} finished
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">Status mix</h2>
+                <p className="mb-3 text-[11px] text-[var(--text-muted)]">Column distribution</p>
+                <div className="space-y-3">
+                  <Bar label="Completed" value={chartStatus.completed} max={chartStatus.max} color="bg-emerald-500" tall />
+                  <Bar label="In progress" value={chartStatus.inProg} max={chartStatus.max} color="bg-sky-500" tall />
+                  <Bar label="To do" value={chartStatus.notStarted} max={chartStatus.max} color="bg-amber-500" tall />
+                  <Bar label="Blocked" value={chartStatus.blocked} max={chartStatus.max} color="bg-rose-500" tall />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">Priority breakdown</h2>
+                <p className="mb-3 text-[11px] text-[var(--text-muted)]">Eisenhower ranks</p>
+                <div className="space-y-3">
+                  {chartPriority.map((row) => (
+                    <Bar
+                      key={row.key}
+                      label={row.label}
+                      value={row.value}
+                      max={Math.max(...chartPriority.map((r) => r.value), 1)}
+                      color={row.color}
+                      tall
+                    />
+                  ))}
+                </div>
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Staff-wise summary</h2>
-              <p className="mb-3 text-[11px] text-slate-500">Grouped by assignee</p>
-              <div className="space-y-2.5">
-                {chartStaff.length === 0 ? (
-                  <p className="text-sm text-slate-500">No data.</p>
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">By category</h2>
+                <p className="mb-3 text-[11px] text-[var(--text-muted)]">Top categories on this filter</p>
+                {chartCategory.length === 0 ? (
+                  <p className="text-sm text-[var(--text-muted)]">No category data.</p>
                 ) : (
-                  chartStaff.map((row) => (
-                    <Bar
-                      key={row.name}
-                      label={`${row.name} (${row.done}/${row.total})`}
-                      value={row.done}
-                      max={Math.max(row.total, 1)}
-                      color="bg-violet-500"
-                    />
-                  ))
+                  <div className="space-y-2.5">
+                    {chartCategory.map((row) => (
+                      <Bar
+                        key={row.name}
+                        label={row.name}
+                        value={row.value}
+                        max={Math.max(...chartCategory.map((r) => r.value), 1)}
+                        color="bg-[var(--accent)]"
+                      />
+                    ))}
+                  </div>
                 )}
+              </div>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">Assignee progress</h2>
+                <p className="mb-3 text-[11px] text-[var(--text-muted)]">Done vs assigned</p>
+                <div className="space-y-2.5">
+                  {chartStaff.length === 0 ? (
+                    <p className="text-sm text-[var(--text-muted)]">No data.</p>
+                  ) : (
+                    chartStaff.map((row) => (
+                      <Bar
+                        key={row.name}
+                        label={`${row.name} (${row.done}/${row.total})`}
+                        value={row.done}
+                        max={Math.max(row.total, 1)}
+                        color="bg-violet-500"
+                        tall
+                      />
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -622,6 +1004,109 @@ export function TaskBoard({
           </button>
         </div>
       </section>
+
+      {editing ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-task-title"
+          onClick={() => setEditing(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="edit-task-title" className="text-sm font-semibold text-[var(--text-primary)]">
+                Edit task
+              </h2>
+              <button
+                type="button"
+                className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+                onClick={() => setEditing(null)}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">Title</span>
+                <input
+                  className={`${input} w-full`}
+                  value={editForm.title}
+                  onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
+                  maxLength={160}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
+                  Updates / notes
+                </span>
+                <textarea
+                  className={`${input} min-h-20 w-full`}
+                  value={editForm.description}
+                  onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder="Progress notes, updates…"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">Status</span>
+                  <select
+                    className={`${input} w-full`}
+                    value={editForm.status}
+                    onChange={(e) =>
+                      setEditForm((f) => ({ ...f, status: e.target.value as BoardStatus }))
+                    }
+                  >
+                    {KANBAN.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
+                    Date & time
+                  </span>
+                  <input
+                    type="datetime-local"
+                    className={`${input} w-full`}
+                    value={editForm.dueAt}
+                    onChange={(e) => setEditForm((f) => ({ ...f, dueAt: e.target.value }))}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap justify-between gap-2">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-300/50 px-3 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/10"
+                onClick={() => {
+                  const id = editing.id;
+                  setEditing(null);
+                  remove(id);
+                }}
+              >
+                <Trash2 className="size-3.5" />
+                Delete
+              </button>
+              <div className="flex gap-2">
+                <button type="button" className={ghostBtn} onClick={() => setEditing(null)}>
+                  Cancel
+                </button>
+                <button type="button" className={primaryBtn} disabled={pending} onClick={saveEdit}>
+                  Save changes
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

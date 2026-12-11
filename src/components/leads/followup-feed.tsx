@@ -26,6 +26,19 @@ export async function FollowupFeed({
   const feedPath = rolePrefix === "admin"
     ? "/admin/leads/follow-ups"
     : "/staff/follow-ups";
+  const viewParam = Array.isArray(searchParams.view)
+    ? searchParams.view[0]
+    : searchParams.view;
+  const keepView =
+    rolePrefix === "staff" && viewParam
+      ? `view=${encodeURIComponent(viewParam)}`
+      : "";
+  const pageHref = (nextPage: number) => {
+    const parts: string[] = [];
+    if (keepView) parts.push(keepView);
+    if (nextPage > 1) parts.push(`page=${nextPage}`);
+    return parts.length ? `${feedPath}?${parts.join("&")}` : feedPath;
+  };
   const count = result.ok ? result.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / 25));
   const canEdit = rolePrefix === "admin";
@@ -34,13 +47,12 @@ export async function FollowupFeed({
     <div className="space-y-6">
       <SectionHeading
         eyebrow="Lead activity"
-        title={rolePrefix === "staff" ? "My follow-ups" : "Follow-up history"}
+        title={rolePrefix === "staff" ? "Follow-up records" : "Follow-up history"}
         description="Review recorded interactions, notes, outcomes, and the next contact dates entered by the team."
       />
-      <p className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
-        The existing schema stores follow-up history and an optional next date,
-        but does not store a separate completion state. This view does not
-        present historical dates as reliably open or overdue tasks.
+      <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 shadow-sm">
+        Follow-up history stores interactions and an optional next contact date.
+        Dates here are for reference — open a lead to log a new follow-up.
         {canEdit
           ? " Click a date to open the calendar and edit the follow-up."
           : " Click a date to see it on the calendar."}
@@ -113,7 +125,7 @@ export async function FollowupFeed({
             </p>
             <div className="flex gap-2">
               <Link
-                href={`${feedPath}${page > 2 ? `?page=${page - 1}` : ""}`}
+                href={pageHref(Math.max(1, page - 1))}
                 aria-disabled={page <= 1}
                 className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200 ${page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >
@@ -121,7 +133,7 @@ export async function FollowupFeed({
                 <span className="sr-only">Previous page</span>
               </Link>
               <Link
-                href={`${feedPath}?page=${Math.min(pageCount, page + 1)}`}
+                href={pageHref(Math.min(pageCount, page + 1))}
                 aria-disabled={page >= pageCount}
                 className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200 ${page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >

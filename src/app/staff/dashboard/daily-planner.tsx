@@ -12,7 +12,6 @@ import {
   LogIn,
   MapPin,
   Plus,
-  Sparkles,
   Upload,
 } from "lucide-react";
 import {
@@ -133,9 +132,6 @@ export function DailyPlanner({
   const [customTitle, setCustomTitle] = useState("");
   const [customPriority, setCustomPriority] = useState("normal");
   const [customNotes, setCustomNotes] = useState("");
-  const [customQueue, setCustomQueue] = useState<
-    Array<{ title: string; priority: string; notes?: string; description?: string }>
-  >([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [taskOverrides, setTaskOverrides] = useState<Record<string, TaskRow>>({});
@@ -201,8 +197,7 @@ export function DailyPlanner({
   const estimatedTasks =
     areas.reduce((sum, k) => sum + Math.max(areaCounts[k] ?? 1, 1), 0) +
     studentIds.length +
-    extraNames.length +
-    customQueue.length;
+    extraNames.length;
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
     set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -248,7 +243,7 @@ export function DailyPlanner({
         focusAreas: areas,
         studentIds,
         extraNames,
-        customTasks: customQueue,
+        customTasks: [],
       });
       if (res.ok) {
         setNotice(res.message);
@@ -484,12 +479,9 @@ export function DailyPlanner({
       {/* -------- After check-in: Build My To-do List -------- */}
       {showTodoBuilder ? (
         <div className={card}>
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-sky-500" aria-hidden />
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
-              <p className="text-[11px] text-slate-500">Select focus areas — tasks are created for you.</p>
-            </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
+            <p className="text-[11px] text-slate-500">Select focus areas — tasks are created for you.</p>
           </div>
 
           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -583,6 +575,7 @@ export function DailyPlanner({
 
             <div className="space-y-1.5">
               <span className={label}>Custom task</span>
+              <p className="text-[10px] text-slate-500">Adds straight to your Trello-style task board.</p>
               <input
                 className={input}
                 placeholder="Task title"
@@ -612,50 +605,34 @@ export function DailyPlanner({
               <button
                 type="button"
                 className={ghostBtn}
+                disabled={pending}
                 onClick={() => {
                   const title = customTitle.trim();
                   if (!title) return setError("Enter a custom task title.");
-                  setCustomQueue((q) => [
-                    ...q,
-                    { title, priority: customPriority, notes: customNotes.trim() || undefined },
-                  ]);
-                  setCustomTitle("");
-                  setCustomNotes("");
                   setError(null);
+                  setNotice(null);
+                  startTransition(async () => {
+                    const res = await quickAddTaskAction(title, {
+                      priority: customPriority,
+                      description: customNotes.trim() || undefined,
+                      category: "custom",
+                    });
+                    if (res.ok) {
+                      setNotice("Custom task added to your board.");
+                      setCustomTitle("");
+                      setCustomNotes("");
+                      router.refresh();
+                    } else setError(res.message);
+                  });
                 }}
               >
                 <Plus className="h-3 w-3" aria-hidden />
-                Queue task
+                Add to board
               </button>
-              {customQueue.length ? (
-                <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
-                  {customQueue.map((t, i) => (
-                    <li
-                      key={`${t.title}-${i}`}
-                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-2 py-1 dark:border-slate-700"
-                    >
-                      <span>
-                        {t.title}{" "}
-                        <span className="text-slate-500">
-                          ({TASK_PRIORITIES.find((p) => p.value === t.priority)?.label})
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        className="font-semibold text-rose-600"
-                        onClick={() => setCustomQueue((q) => q.filter((_, idx) => idx !== i))}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
             </div>
           </div>
 
           <button className={`${primaryBtn} mt-3 w-full`} disabled={pending} onClick={handleBuildTodo}>
-            <Sparkles className="h-3.5 w-3.5" aria-hidden />
             Build My To-do List
           </button>
         </div>
