@@ -19,11 +19,16 @@ export function LeadForm({
   staff,
   staffLoadError,
   backHref,
+  lockAssigneeId,
+  lockAssigneeLabel,
 }: {
   lead?: Lead;
   staff: StaffAssignee[];
   staffLoadError: boolean;
   backHref: string;
+  /** When set (staff create), assignment is locked to this counsellor. */
+  lockAssigneeId?: string;
+  lockAssigneeLabel?: string;
 }) {
   const [state, formAction, isPending] = useActionState(
     saveLeadAction,
@@ -34,24 +39,26 @@ export function LeadForm({
     <div className="mx-auto max-w-4xl space-y-5">
       <Link
         href={backHref}
-        className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-sky-700 hover:text-sky-900"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         Back to leads
       </Link>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-8">
         <div className="mb-6">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-700">
             Lead management
           </p>
 
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             {lead ? "Edit lead" : "Create a lead"}
           </h2>
 
-          <p className="mt-2 text-sm text-slate-600">
-            Lead records and assignments are checked against database policies.
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            {lockAssigneeId
+              ? "New leads you create are assigned to you automatically."
+              : "Lead records and assignments are checked against database policies."}
           </p>
         </div>
 
@@ -129,40 +136,58 @@ export function LeadForm({
               </select>
             </label>
 
-            <label className="sm:col-span-2">
-              <span className="mb-2 block text-sm font-semibold text-slate-700">
-                Assign to staff
-              </span>
+            {lockAssigneeId ? (
+              <label className="sm:col-span-2">
+                <span className="mb-2 block text-sm font-semibold text-[var(--text-secondary)]">
+                  Assigned to
+                </span>
+                <input type="hidden" name="assigned_to" value={lockAssigneeId} />
+                <input
+                  className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-sm font-medium text-[var(--text-primary)]"
+                  value={lockAssigneeLabel || "You"}
+                  disabled
+                  readOnly
+                />
+                <span className="mt-1.5 block text-xs text-[var(--text-muted)]">
+                  Staff leads stay on your Lead Centre list.
+                </span>
+              </label>
+            ) : (
+              <label className="sm:col-span-2">
+                <span className="mb-2 block text-sm font-semibold text-slate-700">
+                  Assign to staff
+                </span>
 
-              <select
-                name="assigned_to"
-                defaultValue={lead?.assigned_to ?? ""}
-                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
-              >
-                <option value="">Unassigned</option>
+                <select
+                  name="assigned_to"
+                  defaultValue={lead?.assigned_to ?? ""}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                >
+                  <option value="">Unassigned</option>
 
-                {lead?.assigned_to &&
-                !staff.some((person) => person.id === lead.assigned_to) ? (
-                  <option value={lead.assigned_to}>
-                    Current assignee unavailable - reassign or unassign
-                  </option>
-                ) : null}
+                  {lead?.assigned_to &&
+                  !staff.some((person) => person.id === lead.assigned_to) ? (
+                    <option value={lead.assigned_to}>
+                      Current assignee unavailable - reassign or unassign
+                    </option>
+                  ) : null}
 
-                {staff.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {getAssigneeName(person)}
-                  </option>
-                ))}
-              </select>
+                  {staff.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {getAssigneeName(person)}
+                    </option>
+                  ))}
+                </select>
 
-              <span className="mt-1.5 block text-xs text-slate-500">
-                Only active staff are available for assignment.
-                {lead?.assigned_to &&
-                !staff.some((person) => person.id === lead.assigned_to)
-                  ? " This lead's current assignment is no longer available and must be changed before saving."
-                  : ""}
-              </span>
-            </label>
+                <span className="mt-1.5 block text-xs text-slate-500">
+                  Only active staff are available for assignment.
+                  {lead?.assigned_to &&
+                  !staff.some((person) => person.id === lead.assigned_to)
+                    ? " This lead's current assignment is no longer available and must be changed before saving."
+                    : ""}
+                </span>
+              </label>
+            )}
 
             <label className="sm:col-span-2">
               <span className="mb-2 block text-sm font-semibold text-slate-700">

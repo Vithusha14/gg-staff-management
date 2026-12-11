@@ -146,6 +146,7 @@ const staffGroups: NavigationGroup[] = [
       { label: "My Follow-up", href: "/staff/follow-ups", icon: CalendarClock },
       { label: "My Leads", href: "/staff/leads", icon: ClipboardList },
       { label: "Lead Centre", href: "/staff/leads/centre", icon: ClipboardList },
+      { label: "Add Lead", href: "/staff/leads/new", icon: UserPlus },
       { label: "Documents & E-sign", href: "/staff/documents", icon: FileText },
       { label: "My Reminders", href: "/staff/reminders", icon: Bell },
       { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },

@@ -62,19 +62,40 @@ function toLocalDateTimeValue(iso: string | null | undefined) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // Keep edit value in Asia/Colombo so it matches the displayed original time.
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Colombo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
 function formatDue(iso: string | null | undefined) {
   if (!iso) return null;
   try {
+    // Date-only values (YYYY-MM-DD) show calendar day without inventing a wrong clock time.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      return new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-LK", {
+        timeZone: "Asia/Colombo",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+    }
     return new Date(iso).toLocaleString("en-LK", {
       timeZone: "Asia/Colombo",
       day: "numeric",
       month: "short",
+      year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
   } catch {
     return null;
@@ -755,8 +776,11 @@ export function TaskBoard({
                                 {t.description}
                               </p>
                             ) : null}
-                            <p className="mt-1.5 text-[10px] font-medium text-[var(--accent)]">
-                              {formatDue(t.due) ?? "No date/time"}
+                            <p className="mt-1.5 text-[10px] font-medium text-sky-700">
+                              {formatDue(t.due) ??
+                                (t.createdAt
+                                  ? `Created ${formatDue(t.createdAt)}`
+                                  : "No date/time")}
                             </p>
                           </button>
                           <button

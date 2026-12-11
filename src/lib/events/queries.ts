@@ -13,19 +13,29 @@ function audiencesForRole(role: AppRole): EventAudience[] {
 const EVENT_COLUMNS =
   "id, title, description, location, image_path, starts_at, ends_at, audience, created_by, alert_sent_at, is_active, created_at, updated_at";
 
-function withImageUrls(
+async function withImageUrls(
   supabase: Awaited<ReturnType<typeof createClient>>,
   rows: Array<Omit<CompanyEvent, "image_url"> & { image_path?: string | null }>,
-): CompanyEvent[] {
-  return rows.map((row) => {
-    const image_path = row.image_path ?? null;
-    let image_url: string | null = null;
-    if (image_path) {
-      const { data } = supabase.storage.from(EVENT_IMAGE_BUCKET).getPublicUrl(image_path);
-      image_url = data.publicUrl;
-    }
-    return { ...row, image_path, image_url };
-  });
+): Promise<CompanyEvent[]> {
+  return Promise.all(
+    rows.map(async (row) => {
+      const image_path = row.image_path ?? null;
+      let image_url: string | null = null;
+      if (image_path) {
+        // Prefer signed URL so private buckets still return the uploaded image.
+        const signed = await supabase.storage
+          .from(EVENT_IMAGE_BUCKET)
+          .createSignedUrl(image_path, 60 * 60 * 12);
+        if (signed.data?.signedUrl) {
+          image_url = signed.data.signedUrl;
+        } else {
+          const { data } = supabase.storage.from(EVENT_IMAGE_BUCKET).getPublicUrl(image_path);
+          image_url = data.publicUrl;
+        }
+      }
+      return { ...row, image_path, image_url };
+    }),
+  );
 }
 
 function isMissingTable(message: string) {
@@ -72,7 +82,7 @@ export async function listUpcomingEvents(opts: {
         const rows = ((fallback.data ?? []) as Array<Omit<CompanyEvent, "image_url" | "image_path">>).map(
           (r) => ({ ...r, image_path: null }),
         );
-        return { ok: true, events: withImageUrls(supabase, rows) };
+        return { ok: true, events: await withImageUrls(supabase, rows) };
       }
     }
     console.error("company_events query failed", error.message);
@@ -84,7 +94,7 @@ export async function listUpcomingEvents(opts: {
   }
   return {
     ok: true,
-    events: withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>),
+    events: await withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>),
   };
 }
 
@@ -111,7 +121,7 @@ export async function listAllEventsForAdmin(): Promise<
         const rows = ((fallback.data ?? []) as Array<Omit<CompanyEvent, "image_url" | "image_path">>).map(
           (r) => ({ ...r, image_path: null }),
         );
-        return { ok: true, events: withImageUrls(supabase, rows) };
+        return { ok: true, events: await withImageUrls(supabase, rows) };
       }
     }
     console.error("company_events admin query failed", error.message);
@@ -123,6 +133,6 @@ export async function listAllEventsForAdmin(): Promise<
   }
   return {
     ok: true,
-    events: withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>),
+    events: await withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>),
   };
 }

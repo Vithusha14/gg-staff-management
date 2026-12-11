@@ -1062,12 +1062,16 @@ export async function saveLeadAction(
   _previousState: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
-  const actor = await requireRole("admin");
+  const actor = await requireAnyRole(["admin", "staff"]);
+  const isStaff = actor.role === "staff";
 
-  const returnTo = formData.get("return_to");
+  const returnTo = String(formData.get("return_to") ?? "");
 
-  const redirectPath =
-    returnTo === "/admin/leads/centre"
+  const redirectPath = isStaff
+    ? returnTo.startsWith("/staff/leads")
+      ? returnTo
+      : "/staff/leads/centre"
+    : returnTo === "/admin/leads/centre"
       ? "/admin/leads/centre"
       : "/admin/leads";
 
@@ -1088,7 +1092,8 @@ export async function saveLeadAction(
     source: formData.get("source") ?? "",
     status: formData.get("status"),
     notes: formData.get("notes") ?? "",
-    assigned_to: formData.get("assigned_to") ?? "",
+    // Staff-created leads are always assigned to the creating counsellor.
+    assigned_to: isStaff ? actor.id : (formData.get("assigned_to") ?? ""),
   });
 
   if (!parsed.success) {
@@ -1197,12 +1202,14 @@ export async function saveLeadAction(
   }
 
   if (parsed.data.id) {
-    const { data, error } = await supabase
+    let updateQuery = supabase
       .from("leads")
       .update(values)
-      .eq("id", parsed.data.id)
-      .select("id")
-      .maybeSingle();
+      .eq("id", parsed.data.id);
+    if (isStaff) {
+      updateQuery = updateQuery.eq("assigned_to", actor.id);
+    }
+    const { data, error } = await updateQuery.select("id").maybeSingle();
 
     if (error || !data) {
       console.error("Lead update failed.", {
@@ -1217,7 +1224,7 @@ export async function saveLeadAction(
       };
     }
 
-    revalidateLeadPaths("admin", parsed.data.id);
+    revalidateLeadPaths(isStaff ? "staff" : "admin", parsed.data.id);
 
     return {
       status: "success",
@@ -1229,6 +1236,7 @@ export async function saveLeadAction(
     .from("leads")
     .insert({
       ...values,
+      assigned_to: isStaff ? actor.id : values.assigned_to,
       created_by: actor.id,
     })
     .select("id")
@@ -1247,7 +1255,7 @@ export async function saveLeadAction(
     };
   }
 
-  revalidateLeadPaths("admin", data.id);
+  revalidateLeadPaths(isStaff ? "staff" : "admin", data.id);
   redirect(redirectPath);
 }
 

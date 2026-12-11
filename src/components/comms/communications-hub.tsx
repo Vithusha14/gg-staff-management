@@ -419,7 +419,9 @@ export function CommunicationsHub({
             <p className="mt-1 max-w-2xl text-sm font-medium text-[var(--text-secondary)]">
               Team messaging, screen capture, location sharing, and Microsoft Teams connect.
             </p>
-            <p className="mt-1 text-xs font-medium text-[var(--text-muted)]">{roleLabel} · {currentUserName}</p>
+            <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
+              {roleLabel} · {currentUserName}
+            </p>
           </div>
           <div className="flex gap-6 text-right">
             <div>
@@ -437,19 +439,66 @@ export function CommunicationsHub({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <button
+            type="button"
+            disabled={pending || Boolean(busyTool)}
+            onClick={() => void screenShare()}
+            className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-left transition hover:border-teal-400 hover:bg-teal-100 disabled:opacity-60"
+          >
+            <span className="grid size-10 place-items-center rounded-lg bg-teal-600 text-white">
+              <MonitorUp className="size-5" aria-hidden />
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-teal-950">Share Screen</span>
+              <span className="block text-[11px] font-medium text-teal-800">Live screen share via browser</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={pending || Boolean(busyTool)}
+            onClick={() => void recordScreen()}
+            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:opacity-60 ${
+              recording
+                ? "border-rose-400 bg-rose-50 hover:bg-rose-100"
+                : "border-indigo-200 bg-indigo-50 hover:border-indigo-400 hover:bg-indigo-100"
+            }`}
+          >
+            <span
+              className={`grid size-10 place-items-center rounded-lg text-white ${
+                recording ? "bg-rose-600" : "bg-indigo-600"
+              }`}
+            >
+              {recording ? <CircleStop className="size-5" aria-hidden /> : <Video className="size-5" aria-hidden />}
+            </span>
+            <span>
+              <span className={`block text-sm font-semibold ${recording ? "text-rose-950" : "text-indigo-950"}`}>
+                {recording ? "Stop Recording" : "Record Screen"}
+              </span>
+              <span className={`block text-[11px] font-medium ${recording ? "text-rose-800" : "text-indigo-800"}`}>
+                {recording ? "Recording in progress — click to stop" : "Capture a screen recording clip"}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={pending || Boolean(busyTool)}
+            onClick={() => void takeScreenshotNote()}
+            className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-100 px-4 py-3 text-left transition hover:border-amber-400 hover:bg-amber-200 disabled:opacity-60"
+          >
+            <span className="grid size-10 place-items-center rounded-lg bg-amber-600 text-white">
+              <Camera className="size-5" aria-hidden />
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-amber-950">Screenshot</span>
+              <span className="block text-[11px] font-medium text-amber-900">Capture and share via Teams</span>
+            </span>
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
           {[
             { label: "Import WhatsApp Chat", onClick: () => setShowWa((v) => !v), className: "border-emerald-300 bg-emerald-50 text-emerald-900" },
-            { label: "Share Screen", onClick: () => void screenShare(), className: "border-teal-300 bg-teal-50 text-teal-900", icon: MonitorUp },
-            {
-              label: recording ? "Stop Recording" : "Record Screen",
-              onClick: () => void recordScreen(),
-              className: recording
-                ? "border-rose-500 bg-rose-600 text-white"
-                : "border-indigo-300 bg-indigo-50 text-indigo-900",
-              icon: recording ? CircleStop : Video,
-            },
-            { label: "Screenshot", onClick: () => void takeScreenshotNote(), className: "border-amber-400 bg-amber-100 text-amber-950", icon: Camera },
             { label: "Webcam Snap", onClick: () => void webcamSnap(), className: "border-fuchsia-300 bg-fuchsia-50 text-fuchsia-900", icon: Camera },
             { label: "Share My Location", onClick: () => void shareLocation(), className: "border-sky-300 bg-sky-50 text-sky-900", icon: MapPin },
             { label: "Teams Chat", onClick: connectTeamsChat, className: "border-purple-300 bg-purple-50 text-purple-900", icon: UsersRound },

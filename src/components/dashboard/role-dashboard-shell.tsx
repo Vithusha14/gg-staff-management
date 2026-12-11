@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bell, CalendarDays, ChevronDown, MessageSquare, UserRound } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, UserRound } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
@@ -55,13 +55,6 @@ export async function RoleDashboardShell({
       : profile.role === "hr_manager"
         ? "/hr/notifications"
         : "/staff/notifications";
-
-  const messagesPath =
-    profile.role === "admin"
-      ? "/admin/communications"
-      : profile.role === "hr_manager"
-        ? "/hr/communications"
-        : "/staff/communications";
 
   const attendancePath =
     profile.role === "staff"
@@ -154,17 +147,9 @@ export async function RoleDashboardShell({
               <Link
                 href={eventsPath}
                 aria-label="Company events"
-                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] text-teal-300 transition hover:border-teal-400/50 hover:bg-[var(--bg-elevated)]"
+                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] text-teal-600 transition hover:border-teal-400/50 hover:bg-[var(--bg-elevated)]"
               >
                 <CalendarDays aria-hidden="true" className="size-4" />
-              </Link>
-
-              <Link
-                href={messagesPath}
-                aria-label="Messages"
-                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              >
-                <MessageSquare aria-hidden="true" className="size-4" />
               </Link>
 
               <ThemeToggle />

@@ -244,7 +244,7 @@ export default async function StaffDashboardPage({
       .not("next_followup_at", "is", null)
       .gte("next_followup_at", `${workDate}T00:00:00+05:30`)
       .lte("next_followup_at", `${workDate}T23:59:59+05:30`),
-    listUpcomingEvents({ role: profile.role, includePastHours: 2, limit: 1 }),
+    listUpcomingEvents({ role: profile.role, includePastHours: 36, limit: 8 }),
   ]);
 
   const students: StudentOption[] = (leads.data ?? []).map((l: Record<string, unknown>) => ({
@@ -263,7 +263,7 @@ export default async function StaffDashboardPage({
       category: (t.category as string | null) ?? null,
       progress: Number(t.progress ?? t.progress_percent ?? 0) || 0,
       progressNotes: (t.progress_notes as string | null) ?? null,
-      due: (t.due_date ?? t.due_at ?? null) as string | null,
+      due: (t.due_at ?? t.due_date ?? null) as string | null,
       workDate: (t.work_date as string | null) ?? null,
       createdAt: (t.created_at as string | null) ?? null,
       completedAt: (t.completed_at as string | null) ?? null,
@@ -389,7 +389,11 @@ export default async function StaffDashboardPage({
     });
   }
 
-  const nextEvent = upcomingEvents.ok ? upcomingEvents.events[0] ?? null : null;
+  const nextEvent = upcomingEvents.ok
+    ? upcomingEvents.events.find((e) => Boolean(e.image_url)) ??
+      upcomingEvents.events[0] ??
+      null
+    : null;
   const scheduleDate = nextEvent
     ? new Date(nextEvent.starts_at).toLocaleDateString("en-US", {
         timeZone: TIMEZONE,
@@ -423,9 +427,7 @@ export default async function StaffDashboardPage({
     : "09:00 – 17:00";
   const scheduleTitle = nextEvent?.title || "Office Check-in";
   const scheduleLocation = nextEvent?.location || "Head Office · Colombo";
-  const scheduleImage =
-    nextEvent?.image_url ||
-    "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=640&q=70";
+  const scheduleImage = nextEvent?.image_url || null;
 
   return (
     <div className="space-y-4">
@@ -512,7 +514,7 @@ export default async function StaffDashboardPage({
               { label: "Log a Call", href: "/staff/leads/centre?tab=phone_calls", primary: true, icon: Phone },
               { label: "Send WhatsApp", href: "/staff/communications", icon: MessageSquare },
               { label: "Add Task", href: "/staff/task-board", icon: ListTodo },
-              { label: "Add Lead", href: "/staff/leads/centre", icon: Plus },
+              { label: "Add Lead", href: "/staff/leads/new", icon: Plus },
               { label: "New Reminder", href: "/staff/reminders", icon: Bell },
             ].map((a) => (
               <Link
@@ -583,17 +585,28 @@ export default async function StaffDashboardPage({
                 ) : null}
               </div>
             </div>
-            <div className="relative min-h-[10rem] overflow-hidden sm:min-h-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={scheduleImage}
-                alt={nextEvent ? `${nextEvent.title} cover` : "Office schedule"}
-                className="absolute inset-0 size-full object-cover"
-              />
-              <div
-                className="absolute inset-0 bg-gradient-to-l from-transparent via-transparent to-[color-mix(in_srgb,var(--bg-card)_45%,transparent)]"
-                aria-hidden
-              />
+            <div className="relative min-h-[10rem] overflow-hidden bg-[var(--bg-elevated)] sm:min-h-0">
+              {scheduleImage ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={scheduleImage}
+                    alt={nextEvent ? `${nextEvent.title} cover` : "Event cover"}
+                    className="absolute inset-0 size-full object-cover"
+                  />
+                  <div
+                    className="absolute inset-0 bg-gradient-to-l from-transparent via-transparent to-[color-mix(in_srgb,var(--bg-card)_45%,transparent)]"
+                    aria-hidden
+                  />
+                </>
+              ) : (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-sky-50 to-slate-100 px-3 text-center">
+                  <CalendarDays className="size-8 text-sky-500" aria-hidden />
+                  <p className="text-xs font-semibold text-slate-700">
+                    {nextEvent ? "No cover image uploaded" : "No upcoming event"}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </section>

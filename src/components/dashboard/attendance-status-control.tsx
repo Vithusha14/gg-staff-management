@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Clock3, Coffee, Square } from "lucide-react";
+import { Briefcase, Clock3, Coffee, Square } from "lucide-react";
 import { checkOutTodayAction, setWorkStatusAction } from "@/app/presence-actions";
 import type { WorkStatus } from "@/lib/presence/types";
 
 const STATUS_CHIPS: { id: WorkStatus; label: string }[] = [
-  { id: "available", label: "Available" },
+  { id: "available", label: "At work" },
   { id: "busy", label: "Busy" },
   { id: "in_meeting", label: "In Meeting" },
   { id: "remote", label: "Remote" },
@@ -22,14 +22,15 @@ const STATUS_CHIPS: { id: WorkStatus; label: string }[] = [
 function statusLabel(status: WorkStatus) {
   if (status === "checked_out") return "Checked out";
   if (status === "break") return "On break";
+  if (status === "available") return "At work";
   return STATUS_CHIPS.find((s) => s.id === status)?.label ?? status;
 }
 
 function statusTone(status: WorkStatus) {
-  if (status === "available") return "border-emerald-300 bg-emerald-50 text-emerald-800";
-  if (status === "break" || status === "lunch") return "border-amber-300 bg-amber-50 text-amber-800";
-  if (status === "checked_out") return "border-rose-300 bg-rose-50 text-rose-800";
-  return "border-sky-300 bg-sky-50 text-sky-800";
+  if (status === "available") return "border-emerald-300 bg-emerald-50 text-emerald-900";
+  if (status === "break" || status === "lunch") return "border-amber-300 bg-amber-100 text-amber-950";
+  if (status === "checked_out") return "border-rose-300 bg-rose-50 text-rose-900";
+  return "border-sky-300 bg-sky-50 text-sky-900";
 }
 
 export function AttendanceStatusControl({
@@ -50,6 +51,14 @@ export function AttendanceStatusControl({
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setStatus(initialStatus);
+  }, [initialStatus]);
+
+  useEffect(() => {
+    setBranch(initialBranch || "Colombo");
+  }, [initialBranch]);
+
   function apply(next: WorkStatus) {
     setMsg(null);
     start(async () => {
@@ -57,7 +66,13 @@ export function AttendanceStatusControl({
       if (res.ok) {
         setStatus(res.status);
         setBranch(res.branch);
-        setMsg(res.message);
+        setMsg(
+          next === "available"
+            ? "Status set to At work."
+            : next === "break"
+              ? "Status set to On break."
+              : res.message,
+        );
         router.refresh();
       } else {
         setMsg(res.message);
@@ -67,6 +82,10 @@ export function AttendanceStatusControl({
 
   function startBreak() {
     apply("break");
+  }
+
+  function backToWork() {
+    apply("available");
   }
 
   function checkOut() {
@@ -90,6 +109,8 @@ export function AttendanceStatusControl({
       router.refresh();
     });
   }
+
+  const onBreak = status === "break" || status === "lunch";
 
   return (
     <div className="relative">
@@ -128,15 +149,27 @@ export function AttendanceStatusControl({
             </div>
 
             <div className="space-y-2">
-              <button
-                type="button"
-                disabled={pending}
-                onClick={startBreak}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
-              >
-                <Coffee className="size-4" />
-                Start Break
-              </button>
+              {onBreak ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={backToWork}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                >
+                  <Briefcase className="size-4" />
+                  Back to work
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pending || status === "checked_out"}
+                  onClick={startBreak}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
+                >
+                  <Coffee className="size-4" />
+                  Start Break
+                </button>
+              )}
               <button
                 type="button"
                 disabled={pending}
@@ -160,7 +193,7 @@ export function AttendanceStatusControl({
                   onClick={() => apply(chip.id)}
                   className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
                     status === chip.id
-                      ? "border-sky-500 bg-sky-600 text-white"
+                      ? "border-sky-500 bg-sky-500 text-white"
                       : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-sky-400"
                   }`}
                 >
@@ -177,9 +210,14 @@ export function AttendanceStatusControl({
                 className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-xs text-[var(--text-primary)]"
                 value={branch}
                 onChange={(e) => {
-                  setBranch(e.target.value);
+                  const nextBranch = e.target.value;
+                  setBranch(nextBranch);
                   start(async () => {
-                    await setWorkStatusAction(status, { branch: e.target.value });
+                    const res = await setWorkStatusAction(status, { branch: nextBranch });
+                    if (res.ok) {
+                      setStatus(res.status);
+                      setBranch(res.branch);
+                    }
                     router.refresh();
                   });
                 }}
@@ -192,9 +230,9 @@ export function AttendanceStatusControl({
               </select>
             </label>
 
-            {msg ? <p className="mt-2 text-[11px] text-[var(--text-muted)]">{msg}</p> : null}
+            {msg ? <p className="mt-2 text-[11px] font-medium text-[var(--text-secondary)]">{msg}</p> : null}
             <p className="mt-3 text-[10px] text-[var(--text-muted)]">
-              GPS check-in · breaks recorded · syncs to admin dashboard.
+              Use Start Break / Back to work to toggle. Status syncs to admin dashboard.
             </p>
           </div>
         </>
