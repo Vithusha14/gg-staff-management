@@ -342,7 +342,7 @@ export function DailyPlanner({
                 ? "Checked out"
                 : checkedIn
                   ? `Checked in at ${fmtTime(new Date(attendance!.check_in_at))}`
-                  : " — not checked in yet"}
+                  : " - not checked in yet"}
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-300">
               {now ? fmtDate(now) : ""} · {currentTime}
@@ -468,7 +468,7 @@ export function DailyPlanner({
               />
             </div>
 
-            <button className={`${primaryBtn} w-full`} disabled={pending} onClick={handleCheckIn}>
+            <button className={`${primaryBtn} w-auto min-w-[8.5rem] px-5`} disabled={pending} onClick={handleCheckIn}>
               <LogIn className="h-4 w-4" aria-hidden />
               Check In
             </button>
@@ -481,7 +481,7 @@ export function DailyPlanner({
         <div className={card}>
           <div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
-            <p className="text-[11px] text-slate-500">Select focus areas — tasks are created for you.</p>
+            <p className="text-[11px] text-slate-500">Select focus areas - tasks are created for you.</p>
           </div>
 
           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -742,7 +742,7 @@ export function DailyPlanner({
               ["Checked in", fmtTime(new Date(attendance!.check_in_at))],
               ["Location", modeLabel],
               ["Mood", moodDisplay],
-              ["Focus", attendance!.focus || "—"],
+              ["Focus", attendance!.focus || "-"],
             ].map(([k, v]) => (
               <div key={k}>
                 <dt className={label}>{k}</dt>

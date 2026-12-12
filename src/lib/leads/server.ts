@@ -79,16 +79,102 @@ export async function isLeadWorkflowReady(): Promise<boolean> {
   return data === true;
 }
 
+export type PendingLeadRemovalRequest = {
+  id: string;
+  lead_id: string;
+  requested_by: string;
+  reason: string | null;
+  created_at: string;
+  student_name: string;
+  student_email: string | null;
+  student_phone: string | null;
+  requester_name: string;
+};
+
+export async function getPendingLeadRemovalRequests(): Promise<
+  PendingLeadRemovalRequest[]
+> {
+  const supabase = await createClient();
+
+  // Flat select first - PostgREST embeds can fail if FK names differ.
+  const { data, error } = await supabase
+    .from("lead_removal_requests")
+    .select("id, lead_id, requested_by, reason, created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(50);
+
+  if (error) {
+    console.error("Pending lead removal requests failed.", {
+      code: error.code,
+      message: error.message,
+    });
+    return [];
+  }
+
+  const pending = data ?? [];
+  if (pending.length === 0) return [];
+
+  const leadIds = [...new Set(pending.map((r) => r.lead_id))];
+  const requesterIds = [...new Set(pending.map((r) => r.requested_by))];
+
+  const [leadsRes, profilesRes] = await Promise.all([
+    supabase
+      .from("leads")
+      .select("id, student_name, student_email, student_phone")
+      .in("id", leadIds),
+    supabase
+      .from("profiles")
+      .select("id, first_name, last_name")
+      .in("id", requesterIds),
+  ]);
+
+  if (leadsRes.error) {
+    console.error("Removal request lead lookup failed.", leadsRes.error.code ?? "unknown");
+  }
+  if (profilesRes.error) {
+    console.error(
+      "Removal request requester lookup failed.",
+      profilesRes.error.code ?? "unknown",
+    );
+  }
+
+  const leadById = new Map(
+    (leadsRes.data ?? []).map((l) => [l.id, l as Record<string, unknown>]),
+  );
+  const nameById = new Map(
+    (profilesRes.data ?? []).map((p) => [
+      p.id,
+      [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || "Staff member",
+    ]),
+  );
+
+  const rows: PendingLeadRemovalRequest[] = [];
+  for (const row of pending) {
+    const lead = leadById.get(row.lead_id);
+    rows.push({
+      id: String(row.id),
+      lead_id: String(row.lead_id),
+      requested_by: String(row.requested_by),
+      reason: row.reason == null ? null : String(row.reason),
+      created_at: String(row.created_at),
+      student_name: lead ? String(lead.student_name ?? "Lead") : "Lead (details unavailable)",
+      student_email:
+        lead?.student_email == null ? null : String(lead.student_email),
+      student_phone:
+        lead?.student_phone == null ? null : String(lead.student_phone),
+      requester_name: nameById.get(row.requested_by) ?? "Staff member",
+    });
+  }
+
+  return rows;
+}
+
 export async function getLeads(
   filters: LeadFilters,
   role: "admin" | "hr_manager" | "staff",
   userId: string,
 ): Promise<LeadListResult> {
-  if (role === "hr_manager") {
-    console.error("Lead list access denied for HR Manager.");
-    return { ok: false };
-  }
-
   if (!(await isLeadWorkflowReady())) {
     return { ok: false };
   }

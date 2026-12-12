@@ -375,7 +375,7 @@ export function AdminEventsManager({
 
         {missingTable ? (
           <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
-            Table not ready yet — use Copy setup SQL above.
+            Table not ready yet - use Copy setup SQL above.
           </p>
         ) : sorted.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">No events yet.</p>

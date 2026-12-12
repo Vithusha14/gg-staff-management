@@ -148,11 +148,11 @@ export async function LeadManagementPage({
     >
       <header className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-100">
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             Lead Management
           </h2>
 
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
             All student enquiries &amp; prospects
           </p>
         </div>
@@ -206,7 +206,7 @@ export async function LeadManagementPage({
       </header>
 
       <section className="lead-surface flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 xl:flex-row xl:items-center">
-        <p className="inline-flex items-center gap-2 text-sm text-slate-300">
+        <p className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
           <Link2 aria-hidden="true" className="size-4 text-slate-500" />
           WorkTracker is not connected; this page is using the portal lead
           database.
@@ -240,7 +240,7 @@ export async function LeadManagementPage({
             </summary>
 
             <div className="lead-modal-backdrop">
-              <div className="w-full max-w-xl rounded-xl border border-[#26334f] bg-[#111722] p-4 shadow-2xl sm:p-6">
+              <div className="w-full max-w-xl rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-2xl sm:p-6">
                 <LeadImportForm />
               </div>
             </div>
@@ -274,11 +274,11 @@ export async function LeadManagementPage({
       <section className="lead-surface overflow-hidden rounded-xl border border-slate-200">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <div>
-            <h2 className="text-sm font-bold text-slate-100">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
               Student enquiries
             </h2>
 
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               {count} {count === 1 ? "lead" : "leads"}
             </p>
           </div>
@@ -286,7 +286,7 @@ export async function LeadManagementPage({
           <form
             action="/admin/leads"
             method="get"
-            className="flex items-center gap-2 text-xs text-slate-400"
+            className="flex items-center gap-2 text-xs text-[var(--text-muted)]"
           >
             <input type="hidden" name="search" value={search} />
             <input type="hidden" name="status" value={status} />
@@ -355,7 +355,7 @@ export async function LeadManagementPage({
                   return (
                     <tr key={lead.id} className="hover:bg-slate-800/60">
                       <td
-                        className="px-4 py-3 font-mono text-[10px] text-slate-400"
+                        className="px-4 py-3 font-mono text-[10px] text-[var(--text-muted)]"
                         title={lead.id}
                       >
                         {lead.id.slice(0, 8).toUpperCase()}
@@ -377,7 +377,7 @@ export async function LeadManagementPage({
                       <td className="px-4 py-3">
                         <Link
                           href={`/admin/leads/${lead.id}`}
-                          className="font-semibold text-slate-100 hover:text-indigo-300"
+                          className="font-semibold text-[var(--text-primary)] hover:text-indigo-300"
                         >
                           {lead.student_name}
                         </Link>
@@ -387,14 +387,14 @@ export async function LeadManagementPage({
                         {lead.student_phone ? (
                           <a
                             href={`tel:${lead.student_phone}`}
-                            className="text-slate-300 hover:underline"
+                            className="text-[var(--text-secondary)] hover:underline"
                           >
                             {lead.student_phone}
                           </a>
                         ) : lead.student_email ? (
                           <a
                             href={`mailto:${lead.student_email}`}
-                            className="text-slate-300 hover:underline"
+                            className="text-[var(--text-secondary)] hover:underline"
                           >
                             {lead.student_email}
                           </a>
@@ -403,12 +403,12 @@ export async function LeadManagementPage({
                         )}
                       </td>
 
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="px-4 py-3 text-[var(--text-secondary)]">
                         {lead.course_interest || "-"}
                       </td>
 
-                      <td className="px-4 py-3 text-slate-400">-</td>
-                      <td className="px-4 py-3 text-slate-400">-</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)]">-</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)]">-</td>
 
                       <td className="px-4 py-3">
                         <span className="rounded-full border border-[#344267] bg-[#19233a] px-2.5 py-1 text-[11px] font-semibold text-[#c6d1e8]">
@@ -449,7 +449,7 @@ export async function LeadManagementPage({
               Previous
             </Link>
 
-            <span className="text-slate-400">
+            <span className="text-[var(--text-muted)]">
               Page {Math.min(page, pageCount)} of {pageCount}
             </span>
 
@@ -491,13 +491,13 @@ function Metric({
     <article className="lead-surface relative overflow-hidden rounded-xl border border-slate-200 p-4 before:absolute before:left-0 before:right-0 before:top-0 before:h-[2px] before:bg-indigo-500">
       <p
         className={`text-3xl font-bold tracking-tight ${
-          unavailable ? "text-slate-500" : "text-slate-100"
+          unavailable ? "text-slate-500" : "text-[var(--text-primary)]"
         }`}
       >
         {value}
       </p>
 
-      <p className="mt-1 text-xs text-slate-400">{label}</p>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">{label}</p>
 
       {unavailable ? (
         <p className="mt-1 text-[10px] text-slate-500">Not in database</p>
@@ -512,7 +512,7 @@ function UnavailableExport({ label }: { label: string }) {
       type="button"
       disabled
       title={`${label} integration is not configured`}
-      className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-lg border border-[#26334f] px-3 text-xs font-semibold text-slate-500 opacity-70"
+      className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold text-slate-500 opacity-70"
     >
       <FileSpreadsheet aria-hidden="true" className="size-4" />
       {label}

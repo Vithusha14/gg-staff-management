@@ -105,26 +105,27 @@ export default async function StaffLeadsPage({
         )}
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-sm">
-        <div className="border-b border-[var(--border)] px-4 py-3">
+      <section className="space-y-3">
+        <div>
           <h2 className="text-sm font-bold text-[var(--text-primary)]">Follow-up history</h2>
           <p className="text-xs text-[var(--text-muted)]">Logged interactions across your assigned leads.</p>
         </div>
         {!feed.ok ? (
-          <p role="alert" className="px-4 py-6 text-sm text-red-600">
+          <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
             Follow-up history could not be loaded.
           </p>
         ) : feed.items.length === 0 ? (
-          <div className="p-4">
-            <EmptyState
-              title="No follow-up records"
-              description="Log calls and notes from Lead Centre — they will appear here."
-            />
-          </div>
+          <EmptyState
+            title="No follow-up records"
+            description="Log calls and notes from Lead Centre - they will appear here."
+          />
         ) : (
-          <div className="divide-y divide-[var(--border)]">
+          <div className="grid gap-3 sm:grid-cols-2">
             {feed.items.map((item) => (
-              <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+              <article
+                key={item.id}
+                className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm"
+              >
                 <div className="min-w-0">
                   <Link
                     href={`/staff/leads/centre?lead=${item.lead.id}`}
@@ -136,9 +137,9 @@ export default async function StaffLeadsPage({
                     {item.interaction_type} ·{" "}
                     {new Date(item.created_at).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })}
                   </p>
-                  <p className="mt-1 text-sm text-[var(--text-secondary)]">{item.notes}</p>
+                  <p className="mt-2 text-sm text-[var(--text-primary)]">{item.notes}</p>
                   {item.next_followup_at ? (
-                    <p className="mt-1 text-[11px] font-semibold text-amber-900">
+                    <p className="mt-2 text-[11px] font-semibold text-amber-700">
                       Next:{" "}
                       {new Date(item.next_followup_at).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })}
                     </p>
@@ -147,7 +148,7 @@ export default async function StaffLeadsPage({
                 {phoneByLead.get(item.lead.id) ? (
                   <Link
                     href={`/staff/leads/centre?lead=${item.lead.id}&tab=phone_calls`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                    className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                   >
                     <Phone className="size-3.5" />
                     Call
@@ -155,7 +156,7 @@ export default async function StaffLeadsPage({
                 ) : (
                   <Link
                     href={`/staff/leads/centre?lead=${item.lead.id}`}
-                    className="text-xs font-semibold text-[var(--accent)]"
+                    className="mt-auto text-xs font-semibold text-[var(--accent)]"
                   >
                     Open
                   </Link>
@@ -165,7 +166,7 @@ export default async function StaffLeadsPage({
           </div>
         )}
         {feed.ok && pageCount > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs">
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-xs shadow-sm">
             <Link
               href={`/staff/leads?page=${Math.max(1, page - 1)}`}
               className={page <= 1 ? "pointer-events-none opacity-40" : "font-semibold text-[var(--accent)]"}

@@ -58,7 +58,18 @@ export async function ReportsCenter({
       getLeadReportDepartments(),
     ]);
   }
-  const [staff, tasks, attendance, pendingLeave, dailyReports] = await Promise.all([
+  const [
+    staff,
+    tasks,
+    attendance,
+    pendingLeave,
+    dailyReports,
+    tasksTodo,
+    tasksProgress,
+    tasksBlocked,
+    tasksDone,
+    hrOwnedTasks,
+  ] = await Promise.all([
     supabase
       .from("profiles")
       .select("id", { count: "exact", head: true })
@@ -77,7 +88,49 @@ export async function ReportsCenter({
       .from("daily_work_reports")
       .select("id", { count: "exact", head: true })
       .eq("report_date", colomboDate()),
+    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "todo"),
+    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "in_progress"),
+    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "blocked"),
+    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "completed"),
+    supabase
+      .from("profiles")
+      .select("id")
+      .eq("role", "hr_manager")
+      .eq("employment_status", "active"),
   ]);
+
+  const hrIds = ((hrOwnedTasks.data ?? []) as { id: string }[]).map((p) => p.id);
+  const [hrAssignedRes, hrCreatedRes, allTasksSample] = await Promise.all([
+    hrIds.length
+      ? supabase
+          .from("tasks")
+          .select("id, title, status, priority, assigned_to, due_at, created_at, progress_percent")
+          .in("assigned_to", hrIds)
+          .order("created_at", { ascending: false })
+          .limit(40)
+      : Promise.resolve({ data: [] as Record<string, unknown>[], error: null }),
+    hrIds.length
+      ? supabase
+          .from("tasks")
+          .select("id, title, status, priority, assigned_to, due_at, created_at, progress_percent")
+          .in("created_by", hrIds)
+          .order("created_at", { ascending: false })
+          .limit(40)
+      : Promise.resolve({ data: [] as Record<string, unknown>[], error: null }),
+    supabase
+      .from("tasks")
+      .select("id, title, status, priority, assigned_to, due_at, created_at, progress_percent")
+      .order("created_at", { ascending: false })
+      .limit(40),
+  ]);
+  const hrTaskMap = new Map<string, Record<string, unknown>>();
+  for (const row of [...(hrAssignedRes.data ?? []), ...(hrCreatedRes.data ?? [])] as Record<
+    string,
+    unknown
+  >[]) {
+    hrTaskMap.set(String(row.id), row);
+  }
+  const hrTasksList = Array.from(hrTaskMap.values()).slice(0, 12);
   let leadMetrics: { label: string; value: number | null }[] = [];
   let statuses: { status: string; count: number }[] = [];
   let leadQueryFailed = false;
@@ -106,8 +159,17 @@ export async function ReportsCenter({
       count: leadStatusResults[index]?.count ?? 0,
     }));
   }
-  const failed = [staff, tasks, attendance, pendingLeave, dailyReports]
-    .some((result) => Boolean(result.error));
+  const failed = [
+    staff,
+    tasks,
+    attendance,
+    pendingLeave,
+    dailyReports,
+    tasksTodo,
+    tasksProgress,
+    tasksBlocked,
+    tasksDone,
+  ].some((result) => Boolean(result.error));
 
   if (failed || leadQueryFailed) {
     console.error("Reports query failed.");
@@ -230,6 +292,90 @@ export async function ReportsCenter({
           </div>
         </section>
       ) : null}
+
+      <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm">
+        <div>
+          <h3 className="font-bold text-[var(--text-primary)]">Task report</h3>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Live status totals for all visible tasks, plus HR-owned work.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: "To Do", value: tasksTodo.count },
+            { label: "In Progress", value: tasksProgress.count },
+            { label: "Blocked", value: tasksBlocked.count },
+            { label: "Completed", value: tasksDone.count },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
+            >
+              <p className="text-xs font-semibold text-[var(--text-muted)]">{item.label}</p>
+              <p className="mt-1 text-2xl font-bold text-[var(--text-primary)]">{item.value ?? 0}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div>
+            <h4 className="mb-2 text-sm font-bold text-[var(--text-primary)]">HR tasks</h4>
+            {hrTasksList.length === 0 ? (
+              <p className="rounded-xl bg-[var(--bg-elevated)] px-3 py-4 text-sm text-[var(--text-secondary)]">
+                No HR-owned tasks yet.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {hrTasksList.map((t) => (
+                  <li
+                    key={String(t.id)}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5"
+                  >
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">{String(t.title)}</p>
+                    <p className="mt-0.5 text-[11px] font-medium capitalize text-[var(--text-secondary)]">
+                      {String(t.status).replace(/_/g, " ")} · {String(t.priority)} ·{" "}
+                      {Number(t.progress_percent ?? 0)}%
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h4 className="mb-2 text-sm font-bold text-[var(--text-primary)]">All tasks (recent)</h4>
+            {(allTasksSample.data ?? []).length === 0 ? (
+              <p className="rounded-xl bg-[var(--bg-elevated)] px-3 py-4 text-sm text-[var(--text-secondary)]">
+                No tasks recorded yet.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {((allTasksSample.data ?? []) as Array<Record<string, unknown>>).slice(0, 12).map((t) => (
+                  <li
+                    key={String(t.id)}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5"
+                  >
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">{String(t.title)}</p>
+                    <p className="mt-0.5 text-[11px] font-medium capitalize text-[var(--text-secondary)]">
+                      {String(t.status).replace(/_/g, " ")}
+                      {t.due_at
+                        ? ` · Due ${new Date(String(t.due_at)).toLocaleString("en-LK", {
+                            timeZone: "Asia/Colombo",
+                          })}`
+                        : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+        <Link
+          href={role === "admin" ? "/admin/tasks" : "/hr/tasks"}
+          className="inline-block text-sm font-semibold text-sky-700 hover:text-sky-800"
+        >
+          Open task monitoring →
+        </Link>
+      </section>
     </div>
   );
 }

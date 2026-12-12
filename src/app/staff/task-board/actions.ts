@@ -3,10 +3,8 @@
 // src/app/staff/task-board/actions.ts
 
 import { revalidatePath } from "next/cache";
-import { requireRole } from "@/lib/auth/server";
+import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
-import { TIMEZONE } from "../dashboard/daily-config";
-
 type Result = { ok: true; message: string; id?: string } | { ok: false; message: string };
 type DbError = { message: string; code?: string };
 
@@ -33,11 +31,11 @@ function fail(base: string, error: DbError): Result {
 function refresh() {
   revalidatePath("/staff/task-board");
   revalidatePath("/staff/dashboard");
-  revalidatePath("/staff/tasks");
+  revalidatePath("/hr/my-tasks");
 }
 
 async function setDone(ids: string[], done: boolean): Promise<Result> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   if (ids.length === 0) return { ok: true, message: "Nothing to update." };
 
@@ -67,15 +65,14 @@ export async function markAllDoneAction(taskIds: string[]): Promise<Result> {
 }
 
 export async function addTaskAction(title: string, rank: number): Promise<Result> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   const clean = title.trim().slice(0, 160);
   if (!clean) return { ok: false, message: "Enter a task title." };
   const level = [1, 2, 3, 4].includes(rank) ? rank : 3;
 
-  const date = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
-  const due = new Date(`${date}T18:00:00+05:30`).toISOString();
+  const due = new Date().toISOString();
 
   // Read the column names from an existing row so the insert fits your table.
   const { data: sample } = await supabase
@@ -116,7 +113,7 @@ export async function addColumnTaskAction(input: {
   dueAt?: string | null;
   description?: string;
 }): Promise<Result> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   const clean = String(input.title ?? "").trim().slice(0, 160);
@@ -134,8 +131,7 @@ export async function addColumnTaskAction(input: {
     if (Number.isNaN(d.getTime())) return { ok: false, message: "Invalid date/time." };
     due = d.toISOString();
   } else {
-    const date = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
-    due = new Date(`${date}T18:00:00+05:30`).toISOString();
+    due = new Date().toISOString();
   }
 
   const description = String(input.description ?? "").trim().slice(0, 4000) || null;
@@ -178,7 +174,7 @@ export async function updateBoardTaskAction(input: {
   status: string;
   dueAt: string | null;
 }): Promise<Result> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   const id = String(input.id ?? "");
@@ -239,7 +235,7 @@ export async function updateBoardTaskAction(input: {
 
 /** Move card between Kanban columns (status change only). */
 export async function moveBoardTaskAction(taskId: string, status: string): Promise<Result> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const normalized =
     status === "in_progress" || status === "blocked" || status === "completed" || status === "todo"
@@ -263,7 +259,7 @@ export async function moveBoardTaskAction(taskId: string, status: string): Promi
 }
 
 export async function deleteTaskAction(taskId: string): Promise<Result> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   // 1) Normal delete (works when the table's RLS allows it).

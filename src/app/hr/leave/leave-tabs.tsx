@@ -44,7 +44,7 @@ export function LeaveTabs({
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
                 active
                   ? "border-sky-400 bg-sky-500 text-white"
-                  : "border-white/10 bg-[#0c1230] text-slate-200 hover:bg-white/5"
+                  : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
               }`}
             >
               {t.label}
@@ -86,10 +86,10 @@ export function ApplyPanel({ note, children }: { note: string; children: ReactNo
           {open ? <X className="h-4 w-4" /> : <CalendarPlus className="h-4 w-4" />}
           {open ? "Close form" : "Apply for leave"}
         </button>
-        <p className="text-xs text-slate-400">{note}</p>
+        <p className="text-xs text-[var(--text-muted)]">{note}</p>
       </div>
       {open ? (
-        <div className="rounded-xl border border-white/[0.06] bg-[#0a0f27] p-4">{children}</div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4">{children}</div>
       ) : null}
     </div>
   );
@@ -128,7 +128,7 @@ export function DownloadCsvButton({
       type="button"
       onClick={download}
       disabled={rows.length === 0}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Download className="h-3.5 w-3.5" />
       Download CSV

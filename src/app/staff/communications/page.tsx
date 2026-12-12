@@ -1,18 +1,28 @@
 import type { Metadata } from "next";
-import { CommunicationsHub } from "@/components/comms/communications-hub";
+import { CommunicationCentre } from "@/components/comms/communication-centre";
 import { requireRole } from "@/lib/auth/server";
 import { loadCommunicationsHubData } from "@/lib/comms/load-hub";
 
-export const metadata: Metadata = { title: "Communications Hub | Global Guidance" };
+export const metadata: Metadata = { title: "Communication Centre | Global Guidance" };
 
-export default async function StaffCommunicationsPage() {
+export default async function StaffCommunicationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const profile = await requireRole("staff");
-  const data = await loadCommunicationsHubData(profile.id);
+  const params = await searchParams;
+  const data = await loadCommunicationsHubData(profile.id, "staff");
+  const tab = typeof params.tab === "string" ? params.tab : null;
+  const gmailFlash = typeof params.gmail === "string" ? params.gmail : null;
+
   return (
-    <CommunicationsHub
+    <CommunicationCentre
       roleLabel="Staff"
       currentUserId={profile.id}
       currentUserName={profile.fullName}
+      initialTab={tab}
+      gmailFlash={gmailFlash}
       {...data}
     />
   );

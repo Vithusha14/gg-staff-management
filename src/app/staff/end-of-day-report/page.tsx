@@ -79,7 +79,7 @@ export default async function EndOfDayReportPage() {
   const leadSummary = await loadLeadActivitySummary(profile.id, workDate);
 
   const location =
-    WORK_MODES.find((m) => m.value === details?.work_mode)?.label ?? String(details?.work_mode ?? "—");
+    WORK_MODES.find((m) => m.value === details?.work_mode)?.label ?? String(details?.work_mode ?? "-");
   const mood = moodLabelFromScore(typeof details?.mood === "number" ? details.mood : null);
 
   const clock = (iso: string) =>

@@ -52,7 +52,7 @@ function StatusNotice({ result, error }: { result: string; error: string }) {
 function SectionHead({ title, hint }: { title: string; hint?: string }) {
   return (
     <div>
-      <h3 className="text-base font-bold text-slate-100">{title}</h3>
+      <h3 className="text-base font-bold text-[var(--text-primary)]">{title}</h3>
       {hint ? <p className="mt-1 text-sm text-slate-400">{hint}</p> : null}
     </div>
   );
@@ -85,9 +85,9 @@ export function LeadDistributionPage({
 
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
-          <h2 className="text-xl font-bold text-slate-100">Lead Distribution</h2>
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">Lead Distribution</h2>
           <p className="mt-1 text-sm text-slate-400">
-            New leads go to the right counsellor automatically — fair turns, rules, caps, and no leads for people on leave.
+            New leads go to the right counsellor automatically - fair turns, rules, caps, and no leads for people on leave.
           </p>
         </div>
         <button
@@ -104,7 +104,7 @@ export function LeadDistributionPage({
       {/* Auto-distribution switch */}
       <section className="lead-surface rounded-xl border p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-3 text-base font-bold text-slate-100">
+          <label className="flex items-center gap-3 text-base font-bold text-[var(--text-primary)]">
             <input
               type="checkbox"
               name="auto_enabled"
@@ -117,7 +117,7 @@ export function LeadDistributionPage({
               <span className={auto ? "text-emerald-400" : "text-orange-400"}>{auto ? "ON" : "OFF"}</span>
             </span>
           </label>
-          <span className="rounded-lg border border-slate-700 bg-[#0d1421] px-3 py-1.5 text-xs font-semibold text-slate-200">
+          <span className="rounded-lg border border-[var(--border)] bg-[#0d1421] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]">
             {data.counts.unassigned_open} new {data.counts.unassigned_open === 1 ? "lead" : "leads"} waiting for an owner
           </span>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
@@ -149,7 +149,7 @@ export function LeadDistributionPage({
       <section className="lead-surface rounded-xl border p-5">
         <SectionHead
           title="1 · Team pool"
-          hint="Who can receive leads. “Max open” stops someone getting more than that many unfinished leads. Limiting a person to courses or sources makes them a specialist — leads that nobody specialises in go to everyone."
+          hint="Who can receive leads. “Max open” stops someone getting more than that many unfinished leads. Limiting a person to courses or sources makes them a specialist - leads that nobody specialises in go to everyone."
         />
         <label className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-400">
           Default max open
@@ -193,7 +193,7 @@ export function LeadDistributionPage({
                   return (
                     <tr key={person.id} className="align-middle">
                       <td className="py-3 pr-3">
-                        <p className="font-bold text-slate-100">{getDistributionStaffName(person)}</p>
+                        <p className="font-bold text-[var(--text-primary)]">{getDistributionStaffName(person)}</p>
                         <p className={`text-xs ${eligible ? "text-slate-400" : "text-amber-300"}`}>
                           {eligible ? person.job_title || "Active" : `${person.employment_status.replace("_", " ")} · not eligible`}
                         </p>
@@ -201,7 +201,7 @@ export function LeadDistributionPage({
                         <input type="hidden" name="staff_id" value={person.id} form={formId} />
                       </td>
                       <td className="px-3 py-3">
-                        <label className="flex items-center gap-1.5 text-sm text-slate-200">
+                        <label className="flex items-center gap-1.5 text-sm text-[var(--text-primary)]">
                           <input
                             type="checkbox"
                             name="enabled"
@@ -221,7 +221,7 @@ export function LeadDistributionPage({
                           min="1"
                           max="1000"
                           defaultValue={entry?.max_open_leads ?? ""}
-                          placeholder={inPool ? "Default" : "—"}
+                          placeholder={inPool ? "Default" : "-"}
                           className="lead-input w-24"
                         />
                       </td>
@@ -244,7 +244,7 @@ export function LeadDistributionPage({
                         />
                       </td>
                       <td className="min-w-32 px-3 py-3">
-                        <p className="text-sm font-semibold text-slate-100">{open}</p>
+                        <p className="text-sm font-semibold text-[var(--text-primary)]">{open}</p>
                         <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800">
                           <div
                             className={`h-1.5 rounded-full ${percent >= 100 ? "bg-red-500" : "bg-indigo-500"}`}
@@ -256,7 +256,7 @@ export function LeadDistributionPage({
                         <button
                           type="submit"
                           form={formId}
-                          className="inline-flex h-8 items-center rounded-lg border border-slate-600 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                          className="inline-flex h-8 items-center rounded-lg border border-slate-600 px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                         >
                           Save
                         </button>
@@ -278,7 +278,7 @@ export function LeadDistributionPage({
       {/* 2 · Rules */}
       <section className="lead-surface rounded-xl border p-5">
         <SectionHead
-          title="2 · Rules — the first rule that matches decides"
+          title="2 · Rules - the first rule that matches decides"
           hint="For example: “Facebook ads → Bina and Chamara”, “nursing → Dilan”. Leads that match no rule use the default below."
         />
         <div className="mt-4 space-y-3">
@@ -300,7 +300,7 @@ export function LeadDistributionPage({
       {/* 3 · Default way */}
       <section className="lead-surface rounded-xl border p-5">
         <SectionHead title="3 · Default way of choosing" hint="Used for leads that match no rule." />
-        <div className="mt-3 flex flex-col gap-3 text-sm text-slate-200 sm:flex-row sm:gap-8">
+        <div className="mt-3 flex flex-col gap-3 text-sm text-[var(--text-primary)] sm:flex-row sm:gap-8">
           <label className="flex items-center gap-2">
             <input
               type="radio"
@@ -311,7 +311,7 @@ export function LeadDistributionPage({
               className="size-4 accent-indigo-500"
             />
             <span>
-              <strong>Fair turns</strong> — everyone in the pool gets the next lead in order
+              <strong>Fair turns</strong> - everyone in the pool gets the next lead in order
             </span>
           </label>
           <label className="flex items-center gap-2">
@@ -324,7 +324,7 @@ export function LeadDistributionPage({
               className="size-4 accent-indigo-500"
             />
             <span>
-              <strong>Fewest open leads</strong> — the next lead goes to whoever is least busy
+              <strong>Fewest open leads</strong> - the next lead goes to whoever is least busy
             </span>
           </label>
         </div>
@@ -336,7 +336,7 @@ export function LeadDistributionPage({
           title="4 · Quiet leads"
           hint="If a new lead has had no call, message or note, move it to someone else so it does not sit."
         />
-        <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <input
             type="checkbox"
             name="quiet_enabled"
@@ -385,7 +385,7 @@ export function LeadDistributionPage({
 
       {/* Try it */}
       <section className="lead-surface rounded-xl border p-5">
-        <SectionHead title="Try it" hint="See who the current settings would pick for a lead — nothing is assigned." />
+        <SectionHead title="Try it" hint="See who the current settings would pick for a lead - nothing is assigned." />
         <form action="/admin/leads/distribution" method="get" className="mt-3 flex flex-wrap items-center gap-2">
           <input name="try_source" defaultValue={trySource} placeholder="Source, e.g. Facebook Lead Ad" className="lead-input w-full sm:w-64" />
           <input name="try_course" defaultValue={tryCourse} placeholder="Course, e.g. Nursing" className="lead-input w-full sm:w-64" />
@@ -397,8 +397,8 @@ export function LeadDistributionPage({
           </Link>
         </form>
         {simulation ? (
-          <div className="mt-3 rounded-lg border border-slate-700 bg-[#0d1421] px-4 py-3 text-sm">
-            <p className="font-bold text-slate-100">
+          <div className="mt-3 rounded-lg border border-[var(--border)] bg-[#0d1421] px-4 py-3 text-sm">
+            <p className="font-bold text-[var(--text-primary)]">
               {simulation.assignee ? `→ ${simulation.assignee}` : "No one available"}
             </p>
             <p className="mt-1 text-xs text-slate-400">{simulation.message}</p>
@@ -406,7 +406,7 @@ export function LeadDistributionPage({
         ) : null}
         {preview ? (
           preview.ok ? (
-            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-700">
+            <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--border)]">
               <table className="w-full min-w-[620px] text-left text-sm">
                 <thead className="bg-[#0d1421] text-[10px] uppercase tracking-wider text-slate-500">
                   <tr>
@@ -419,7 +419,7 @@ export function LeadDistributionPage({
                 <tbody className="divide-y divide-slate-800">
                   {preview.assignments.map((assignment) => (
                     <tr key={assignment.lead_id}>
-                      <td className="px-3 py-2 text-slate-200">{assignment.student_name}</td>
+                      <td className="px-3 py-2 text-[var(--text-primary)]">{assignment.student_name}</td>
                       <td className="px-3 py-2 text-slate-300">{assignment.assignee_name ?? "No eligible counsellor"}</td>
                       <td className="px-3 py-2 text-slate-400">{assignment.rule_name ?? "Default pool"}</td>
                       <td className="px-3 py-2 text-xs text-slate-400">{assignment.outcome}</td>
@@ -446,7 +446,7 @@ export function LeadDistributionPage({
       {/* Recent assignments */}
       <section className="lead-surface overflow-hidden rounded-xl border">
         <div className="px-5 py-4">
-          <h3 className="text-base font-bold text-slate-100">Recent assignments</h3>
+          <h3 className="text-base font-bold text-[var(--text-primary)]">Recent assignments</h3>
           {data.history.length === 0 ? (
             <p className="mt-1 text-sm text-slate-400">Nothing has been assigned automatically yet.</p>
           ) : null}
@@ -456,14 +456,14 @@ export function LeadDistributionPage({
             {data.history.map((item) => (
               <li key={item.id} className="flex flex-col justify-between gap-2 px-5 py-3 text-sm sm:flex-row sm:items-center">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-200">{item.student_name}</p>
+                  <p className="truncate font-semibold text-[var(--text-primary)]">{item.student_name}</p>
                   <p className="mt-1 text-xs text-slate-400">
                     {item.previous_assignee ? "Reassigned" : "Assigned"} to {item.assignee_name}
                     {item.reason ? ` · ${item.reason}` : ""}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
-                  <span className="rounded-full border border-slate-700 px-2 py-1 capitalize">{item.assignment_type}</span>
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 capitalize">{item.assignment_type}</span>
                   <time dateTime={item.changed_at}>
                     {new Date(item.changed_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
                   </time>
@@ -488,7 +488,7 @@ function RuleForm({
 }) {
   const existing = rule;
   return (
-    <form action={saveLeadDistributionRuleAction} className="rounded-xl border border-slate-700 p-3">
+    <form action={saveLeadDistributionRuleAction} className="rounded-xl border border-[var(--border)] p-3">
       {existing ? <input type="hidden" name="rule_id" value={existing.id} /> : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="text-xs font-semibold text-slate-400">

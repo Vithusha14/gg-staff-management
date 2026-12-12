@@ -106,7 +106,7 @@ export async function LeaveCenter({
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">
-                    {request.start_date} – {request.end_date}
+                    {request.start_date} - {request.end_date}
                     {role !== "staff" ? ` · ${names.get(request.employee_id) ?? "Team member"}` : ""}
                   </p>
                 </div>

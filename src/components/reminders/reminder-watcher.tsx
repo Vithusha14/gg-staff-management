@@ -26,7 +26,7 @@ function playPhoneStyleRing() {
     }
     window.setTimeout(() => void ctx.close(), 800);
   } catch {
-    // Audio blocked until user gesture — ignore.
+    // Audio blocked until user gesture - ignore.
   }
 }
 

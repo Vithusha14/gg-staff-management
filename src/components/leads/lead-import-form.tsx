@@ -43,10 +43,10 @@ export function LeadImportForm() {
   return (
     <form action={action} encType="multipart/form-data" className="space-y-3">
       <div>
-        <h2 className="text-lg font-bold text-slate-100">Import leads</h2>
-        <p className="mt-1 text-xs text-slate-400">Upload and review a CSV before importing. Excel files are not supported by the current import workflow.</p>
+        <h2 className="text-lg font-bold text-[var(--text-primary)]">Import leads</h2>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">Upload and review a CSV before importing. Excel files are not supported by the current import workflow.</p>
       </div>
-      <label className="block text-xs font-semibold text-slate-300">
+      <label className="block text-xs font-semibold text-[var(--text-secondary)]">
         Import CSV (up to 1,000 leads, 5 MB)
         <input
           type="file"
@@ -54,7 +54,7 @@ export function LeadImportForm() {
           accept=".csv,text/csv"
           required
           onChange={handleFileChange}
-          className="mt-2 block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#1a2746] file:px-3 file:py-2 file:font-semibold file:text-[#aebeff] hover:file:bg-[#25365b]"
+          className="mt-2 block w-full text-sm text-[var(--text-secondary)] file:mr-3 file:rounded-lg file:border-0 file:bg-[#1a2746] file:px-3 file:py-2 file:font-semibold file:text-[#aebeff] hover:file:bg-[#25365b]"
         />
       </label>
       <p className="text-xs text-slate-500">
@@ -66,13 +66,13 @@ export function LeadImportForm() {
       {previewError ? <p role="alert" className="text-xs text-red-300">{previewError}</p> : null}
       {preview ? (
         <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-3">
-          <p className="mb-2 text-xs font-semibold text-slate-200">Preview · {preview.length - 1} leads</p>
+          <p className="mb-2 text-xs font-semibold text-[var(--text-primary)]">Preview · {preview.length - 1} leads</p>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[11px] text-slate-300">
+            <table className="w-full text-left text-[11px] text-[var(--text-secondary)]">
               <thead><tr>{preview[0].map((header) => <th key={header} className="px-2 py-1 font-semibold">{header}</th>)}</tr></thead>
               <tbody>
                 {preview.slice(1, 4).map((row, index) => (
-                  <tr key={index} className="border-t border-[#26334f]">
+                  <tr key={index} className="border-t border-[var(--border)]">
                     {row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-40 truncate px-2 py-1">{cell || "-"}</td>)}
                   </tr>
                 ))}

@@ -277,7 +277,7 @@ export async function loadLeadActivitySummary(userId: string, workDate: string) 
 
 /** Step 1: check-in with location + mood only. */
 export async function checkInOnlyAction(input: CheckInOnlyInput): Promise<ActionResult> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   if (!WORK_MODES.some((m) => m.value === input.workMode)) {
@@ -364,7 +364,7 @@ export async function checkInAction(input: CheckInOnlyInput & BuildTodoInput): P
 
 /** Step 2: build today's task list (idempotent). */
 export async function buildTodoListAction(input: BuildTodoInput): Promise<ActionResult> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const { date } = colomboNow();
 
@@ -381,7 +381,7 @@ export async function buildTodoListAction(input: BuildTodoInput): Promise<Action
 
   const dueDate = input.customTasks[0]?.dueAt
     ? new Date(input.customTasks[0].dueAt).toISOString()
-    : new Date(`${date}T18:00:00+05:30`).toISOString();
+    : new Date().toISOString();
   const shape = await taskShape(supabase, profile.id);
   const titles = new Set<string>();
   const rows: Record<string, unknown>[] = [];
@@ -483,7 +483,7 @@ export async function quickAddTaskAction(
   title: string,
   opts?: { priority?: string; description?: string; category?: string },
 ): Promise<ActionResult> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const clean = title.trim().slice(0, 160);
   if (!clean) return { ok: false, message: "Enter a task title." };
@@ -500,7 +500,7 @@ export async function quickAddTaskAction(
     buildTaskRow(shape, profile.id, {
       title: clean,
       priority: opts?.priority && TASK_PRIORITIES.some((p) => p.value === opts.priority) ? opts.priority : "normal",
-      due: new Date(`${date}T18:00:00+05:30`).toISOString(),
+      due: new Date().toISOString(),
       workDate: date,
       description: opts?.description,
       category: opts?.category ?? "custom",
@@ -513,7 +513,7 @@ export async function quickAddTaskAction(
 }
 
 export async function updateTaskStatusAction(taskId: string, status: string): Promise<ActionResult> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   if (!TASK_STATUSES.some((s) => s.value === status) && status !== "done") {
     return { ok: false, message: "Invalid status." };
@@ -561,7 +561,7 @@ export async function updateTaskDetailsAction(
     dueAt?: string | null;
   },
 ): Promise<ActionResult> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const patch: Record<string, unknown> = {};
   if (input.title !== undefined) {
@@ -597,7 +597,7 @@ export async function updateTaskDetailsAction(
 }
 
 export async function submitEveningReportAction(input: ReportInput): Promise<ActionResult> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   if (!DECLARATIONS.some((d) => d.value === input.declaration)) {
@@ -694,7 +694,7 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
 
   const leadSummary = await loadLeadActivitySummary(profile.id, date);
   const locationLabel =
-    WORK_MODES.find((m) => m.value === details.data!.work_mode)?.label ?? String(details.data!.work_mode ?? "—");
+    WORK_MODES.find((m) => m.value === details.data!.work_mode)?.label ?? String(details.data!.work_mode ?? "-");
   const moodLabel =
     MOOD_OPTIONS.find((m) => m.score === Number(details.data!.mood))?.label || "Normal";
 
@@ -760,10 +760,10 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
           followupsCompleted: leadSummary.followupsCompleted,
           followupsRemaining: leadSummary.followupsRemaining,
         },
-        achievements: input.achievements.trim() || "—",
-        challenges: input.escalations.trim() || "—",
-        additionalNotes: input.incompleteReason.trim() || "—",
-        nextDayPlan: input.tomorrow.trim() || "—",
+        achievements: input.achievements.trim() || "-",
+        challenges: input.escalations.trim() || "-",
+        additionalNotes: input.incompleteReason.trim() || "-",
+        nextDayPlan: input.tomorrow.trim() || "-",
         submittedAt: now.toLocaleString("en-GB", { timeZone: TIMEZONE }),
       });
 

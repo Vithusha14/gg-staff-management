@@ -42,16 +42,25 @@ function isMissingTable(message: string) {
   return /relation|does not exist|schema cache|could not find the table/i.test(message);
 }
 
+/** True while the event is still live or has not started (finished events drop off dashboards). */
+function isNotFinished(event: { starts_at: string; ends_at?: string | null }, nowMs: number) {
+  const endMs = event.ends_at
+    ? new Date(event.ends_at).getTime()
+    : new Date(event.starts_at).getTime();
+  return Number.isFinite(endMs) && endMs >= nowMs;
+}
+
 export async function listUpcomingEvents(opts: {
   role: AppRole;
   limit?: number;
+  /** Allow in-progress events that started up to N hours ago (still filtered by ends_at). */
   includePastHours?: number;
 }): Promise<{ ok: true; events: CompanyEvent[] } | { ok: false; message: string; missingTable?: boolean }> {
   const supabase = await createClient();
-  const since = new Date(
-    Date.now() - (opts.includePastHours ?? 0) * 60 * 60 * 1000,
-  ).toISOString();
+  const nowMs = Date.now();
+  const since = new Date(nowMs - (opts.includePastHours ?? 0) * 60 * 60 * 1000).toISOString();
   const audiences = audiencesForRole(opts.role);
+  const fetchLimit = Math.max((opts.limit ?? 50) * 2, 20);
 
   let query = supabase
     .from("company_events")
@@ -59,7 +68,7 @@ export async function listUpcomingEvents(opts: {
     .eq("is_active", true)
     .gte("starts_at", since)
     .order("starts_at", { ascending: true })
-    .limit(opts.limit ?? 50);
+    .limit(fetchLimit);
 
   if (opts.role !== "admin") {
     query = query.in("audience", audiences);
@@ -77,12 +86,15 @@ export async function listUpcomingEvents(opts: {
         .eq("is_active", true)
         .gte("starts_at", since)
         .order("starts_at", { ascending: true })
-        .limit(opts.limit ?? 50);
+        .limit(fetchLimit);
       if (!fallback.error) {
         const rows = ((fallback.data ?? []) as Array<Omit<CompanyEvent, "image_url" | "image_path">>).map(
           (r) => ({ ...r, image_path: null }),
         );
-        return { ok: true, events: await withImageUrls(supabase, rows) };
+        const events = (await withImageUrls(supabase, rows))
+          .filter((e) => isNotFinished(e, nowMs))
+          .slice(0, opts.limit ?? 50);
+        return { ok: true, events };
       }
     }
     console.error("company_events query failed", error.message);
@@ -92,10 +104,10 @@ export async function listUpcomingEvents(opts: {
       missingTable: isMissingTable(error.message),
     };
   }
-  return {
-    ok: true,
-    events: await withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>),
-  };
+  const events = (await withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>))
+    .filter((e) => isNotFinished(e, nowMs))
+    .slice(0, opts.limit ?? 50);
+  return { ok: true, events };
 }
 
 export async function listAllEventsForAdmin(): Promise<

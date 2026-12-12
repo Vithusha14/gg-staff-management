@@ -84,7 +84,7 @@ export async function DailyPlanSummary({ userId }: { userId: string }) {
           <p className="mt-1 text-sm text-slate-500">Only records with a due time today in the Asia/Colombo calendar are shown.</p>
         </div>
         <div className="flex gap-2">
-          <Link href="/staff/tasks" className="text-sm font-semibold text-sky-800 hover:underline">Task board</Link>
+          <Link href="/staff/task-board" className="text-sm font-semibold text-sky-800 hover:underline">Task board</Link>
           <Link href="/staff/follow-ups" className="text-sm font-semibold text-sky-800 hover:underline">Follow-ups</Link>
         </div>
       </div>

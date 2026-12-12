@@ -310,7 +310,7 @@ CREATE POLICY document_items_access ON public.document_checklist_items FOR ALL T
     public.has_app_role(ARRAY['admin', 'hr_manager']::text[])
     OR EXISTS (
       SELECT 1
-      FROM public.document_checklists c
+      FROM public.document_checklists c 
       JOIN public.leads l ON l.id = c.lead_id
       WHERE c.id = checklist_id AND l.assigned_to = auth.uid()
     )

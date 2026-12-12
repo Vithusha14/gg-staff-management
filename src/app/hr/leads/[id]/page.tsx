@@ -5,10 +5,11 @@ import { requireRole } from "@/lib/auth/server";
 export const metadata: Metadata = { title: "Lead Details | Global Guidance" };
 
 export default async function HrLeadDetailPage({
-  params: _params,
+  params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   await requireRole("hr_manager");
-  redirect("/hr/dashboard");
+  const { id } = await params;
+  redirect(`/hr/leads/centre?lead=${encodeURIComponent(id)}&tab=profile`);
 }

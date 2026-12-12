@@ -17,6 +17,7 @@ import {
   CalendarDays,
   FileText,
   Flag,
+  Mail,
   MessageSquare,
   NotebookPen,
   Phone,
@@ -31,10 +32,10 @@ import {
 } from "lucide-react";
 import {
   addLeadFollowupAction,
-  releaseMyLeadAction,
+  requestLeadRemovalAction,
   updateAssignedLeadStatusAction,
 } from "@/app/staff-actions";
-import { saveStaffLeadAction } from "@/app/staff/leads/lead-profile-actions";
+import { flagLeadAction, saveStaffLeadAction } from "@/app/staff/leads/lead-profile-actions";
 import {
   getLeadStatusLabel,
   LEAD_STATUSES,
@@ -95,6 +96,7 @@ type TabId =
   | "payments"
   | "documents"
   | "messages"
+  | "emails"
   | "ai_calls"
   | "phone_calls"
   | "activity"
@@ -102,6 +104,21 @@ type TabId =
   | "reenquiries"
   | "other"
   | "applications";
+
+export type CentreEmailMessage = {
+  id: string;
+  direction: string;
+  status: string;
+  sender: string;
+  recipient: string;
+  subject: string;
+  body_text: string | null;
+  snippet: string | null;
+  sent_at: string | null;
+  received_at: string | null;
+  created_at: string;
+  gmail_thread_id: string | null;
+};
 
 const TABS: { id: TabId; label: string; icon: typeof UserRound }[] = [
   { id: "profile", label: "Profile Details", icon: UserRound },
@@ -114,6 +131,7 @@ const TABS: { id: TabId; label: string; icon: typeof UserRound }[] = [
   { id: "payments", label: "Payments", icon: Wallet },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "emails", label: "Email", icon: Mail },
   { id: "ai_calls", label: "AI Call Records", icon: Phone },
   { id: "phone_calls", label: "Phone Call Records", icon: PhoneCall },
   { id: "activity", label: "Activity Logs", icon: Activity },
@@ -124,7 +142,7 @@ const TABS: { id: TabId; label: string; icon: typeof UserRound }[] = [
 ];
 
 function fmt(iso: string | null | undefined) {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Date(iso).toLocaleString("en-LK", {
       timeZone: "Asia/Colombo",
@@ -135,7 +153,7 @@ function fmt(iso: string | null | undefined) {
       minute: "2-digit",
     });
   } catch {
-    return "—";
+    return "-";
   }
 }
 
@@ -143,7 +161,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0 border-b border-[var(--border)] py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">{label}</p>
-      <div className="mt-1 break-words text-sm text-[var(--text-primary)]">{value || "—"}</div>
+      <div className="mt-1 break-words text-sm text-[var(--text-primary)]">{value || "-"}</div>
     </div>
   );
 }
@@ -208,7 +226,20 @@ function LogForm({
   const [outcome, setOutcome] = useState("");
   const [direction, setDirection] = useState("Outgoing");
   const [duration, setDuration] = useState("");
-  const [dueAt, setDueAt] = useState("");
+  const [dueAt, setDueAt] = useState(() => {
+    if (!requireDue) return "";
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Colombo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+    return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+  });
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
 
@@ -319,6 +350,20 @@ function LogForm({
             required
             className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
             value={dueAt}
+            onFocus={() => {
+              if (dueAt) return;
+              const parts = new Intl.DateTimeFormat("en-CA", {
+                timeZone: "Asia/Colombo",
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              }).formatToParts(new Date());
+              const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+              setDueAt(`${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`);
+            }}
             onChange={(e) => setDueAt(e.target.value)}
           />
         </label>
@@ -525,28 +570,58 @@ function DrawerPanel({
   activeTab,
   followups,
   activities,
+  emailRows,
+  communicationsHref,
   onTab,
   onClose,
   onDelete,
   onFollowupSaved,
   onLeadPatched,
+  allowRemovalRequest,
+  redFlagsHref,
 }: {
   lead: CentreLead;
   staffName: string;
   activeTab: TabId;
   followups: LeadFollowup[];
   activities: LeadActivity[];
+  emailRows: CentreEmailMessage[];
+  communicationsHref: string;
   onTab: (tab: TabId) => void;
   onClose: () => void;
   onDelete: () => void;
   onFollowupSaved: (row: LeadFollowup) => void;
   onLeadPatched: (patch: Partial<CentreLead>) => void;
+  allowRemovalRequest: boolean;
+  redFlagsHref: string;
 }) {
+  const router = useRouter();
+  const [flagPending, startFlag] = useTransition();
+  const [flagMsg, setFlagMsg] = useState<string | null>(null);
+
+  function sendToRedFlags() {
+    setFlagMsg(null);
+    const reason =
+      lead.flag_reason?.trim() ||
+      `Marked important from Lead Centre (${lead.student_name})`;
+    startFlag(async () => {
+      const res = await flagLeadAction(lead.id, reason);
+      if (res.ok) {
+        onLeadPatched({ is_flagged: true, flag_reason: reason });
+        router.push(redFlagsHref);
+        router.refresh();
+      } else {
+        setFlagMsg(res.message);
+      }
+    });
+  }
+
   const calls = followups.filter((f) => f.interaction_type === "call");
   const noteRows = followups.filter((f) => f.interaction_type === "note");
   const messages = followups.filter((f) =>
     ["whatsapp", "email", "message"].includes(f.interaction_type),
   );
+  const emailFollowups = followups.filter((f) => f.interaction_type === "email");
   const reminders = followups.filter((f) => Boolean(f.next_followup_at));
   const courseRows = taggedEntries(followups, "Courses");
   const counsellingRows = taggedEntries(followups, "Counselling");
@@ -565,6 +640,7 @@ function DrawerPanel({
     payments: paymentRows.length,
     documents: documentRows.length,
     messages: messages.length,
+    emails: emailRows.length || emailFollowups.length,
     phone_calls: calls.length,
     activity: activities.length,
     interactions: followups.length,
@@ -625,17 +701,33 @@ function DrawerPanel({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <StaffStageSelect leadId={lead.id} status={lead.status} />
-            <button
-              type="button"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
-              onClick={() => onTab("notes")}
-            >
-              <Flag className="size-3.5" />
-              Flag
-            </button>
-            <IconBtn label="Delete from my list" danger onClick={onDelete}>
-              <Trash2 className="size-4" />
-            </IconBtn>
+            {lead.is_flagged ? (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 text-xs font-semibold text-red-800 hover:bg-red-100"
+                onClick={() => router.push(redFlagsHref)}
+                title="Open Red Flags"
+              >
+                <Flag className="size-3.5" />
+                Flagged · view
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={flagPending}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-400 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-60"
+                onClick={sendToRedFlags}
+                title="Send this lead to Red Flags"
+              >
+                <Flag className="size-3.5" />
+                {flagPending ? "Saving…" : "Flag"}
+              </button>
+            )}
+            {allowRemovalRequest ? (
+              <IconBtn label="Request removal from my list" danger onClick={onDelete}>
+                <Trash2 className="size-4" />
+              </IconBtn>
+            ) : null}
             <button
               type="button"
               className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
@@ -646,6 +738,15 @@ function DrawerPanel({
             </button>
           </div>
         </header>
+
+        {flagMsg ? (
+          <p
+            role="alert"
+            className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-900"
+          >
+            {flagMsg}
+          </p>
+        ) : null}
 
         <div className="grid min-h-0 flex-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
           <nav className="max-h-full space-y-0.5 overflow-y-auto border-b border-[var(--border)] p-2 lg:border-b-0 lg:border-r">
@@ -689,13 +790,13 @@ function DrawerPanel({
                           {lead.student_phone}
                         </button>
                       ) : (
-                        "—"
+                        "-"
                       )
                     }
                   />
-                  <Field label="Alternate phone" value="—" />
+                  <Field label="Alternate phone" value="-" />
                   <Field label="Email" value={lead.student_email} />
-                  <Field label="Alternate email" value="—" />
+                  <Field label="Alternate email" value="-" />
                   <Field label="First / full name" value={lead.student_name} />
                   <Field label="Destination" value={lead.destination} />
                   <Field label="Intake" value={lead.intake} />
@@ -861,6 +962,69 @@ function DrawerPanel({
               </div>
             ) : null}
 
+            {activeTab === "emails" ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                    <Mail className="size-4 text-sky-600" />
+                    Email Communication
+                  </h3>
+                  <Link
+                    href={`${communicationsHref}?tab=email`}
+                    className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Compose in Communication Centre
+                  </Link>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Lead email: {lead.student_email || "-"} · Sent/received Gmail records for this lead
+                  appear below (no duplicates - one row per Gmail message id).
+                </p>
+                {!emailRows.length && !emailFollowups.length ? (
+                  <Empty text="No email conversations for this lead yet." />
+                ) : null}
+                {emailRows.length ? (
+                  <ul className="space-y-2">
+                    {emailRows.map((row) => (
+                      <li
+                        key={row.id}
+                        className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-sm"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold uppercase">
+                            {row.direction}
+                          </span>
+                          <span className="text-[10px] capitalize text-[var(--text-muted)]">
+                            {row.status}
+                          </span>
+                        </div>
+                        <p className="mt-1 font-semibold text-[var(--text-primary)]">
+                          {row.subject || "(no subject)"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                          {row.sender} → {row.recipient}
+                        </p>
+                        <p className="mt-2 whitespace-pre-wrap text-[var(--text-secondary)]">
+                          {row.body_text || row.snippet || "-"}
+                        </p>
+                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                          {fmt(row.sent_at || row.received_at || row.created_at)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {emailFollowups.length ? (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                      Follow-up log (email)
+                    </p>
+                    <EntryList rows={emailFollowups} />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {activeTab === "activity" ? (
               <div>
                 <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Activity Logs</h3>
@@ -1000,17 +1164,45 @@ export function StaffLeadCentre({
   leads,
   followupsByLead,
   activitiesByLead,
+  emailsByLead = {},
   staffName,
   initialLeadId,
   initialTab,
+  basePath = "/staff/leads/centre",
+  backHref = "/staff/leads",
+  backLabel = "My follow-ups only →",
+  createLeadHref,
+  assigneeNames = {},
+  allowRemovalRequest = true,
+  redFlagsHref,
 }: {
   leads: CentreLead[];
   followupsByLead: Record<string, LeadFollowup[]>;
   activitiesByLead: Record<string, LeadActivity[]>;
+  emailsByLead?: Record<string, CentreEmailMessage[]>;
   staffName: string;
   initialLeadId?: string | null;
   initialTab?: string | null;
+  basePath?: string;
+  backHref?: string | null;
+  backLabel?: string;
+  createLeadHref?: string | null;
+  assigneeNames?: Record<string, string>;
+  allowRemovalRequest?: boolean;
+  redFlagsHref?: string;
 }) {
+  const resolvedRedFlagsHref =
+    redFlagsHref ??
+    (basePath.startsWith("/hr/")
+      ? "/hr/leads/red-flags"
+      : basePath.startsWith("/admin/")
+        ? "/admin/leads/red-flags"
+        : "/staff/leads/red-flags");
+  const communicationsHref = basePath.startsWith("/hr/")
+    ? "/hr/communications"
+    : basePath.startsWith("/admin/")
+      ? "/admin/communications"
+      : "/staff/communications";
   const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
@@ -1019,6 +1211,11 @@ export function StaffLeadCentre({
   const [notice, setNotice] = useState<string | null>(null);
   const [leadRows, setLeadRows] = useState(leads);
   const [followupMap, setFollowupMap] = useState(followupsByLead);
+
+  function assigneeLabel(assignedTo: string | null | undefined) {
+    if (!assignedTo) return "Unassigned";
+    return assigneeNames[assignedTo] ?? staffName;
+  }
 
   useEffect(() => {
     setLeadRows(leads);
@@ -1048,6 +1245,7 @@ export function StaffLeadCentre({
   const lead = selectedId ? leadRows.find((l) => l.id === selectedId) ?? null : null;
   const followups = lead ? followupMap[lead.id] ?? [] : [];
   const activities = lead ? activitiesByLead[lead.id] ?? [] : [];
+  const emailRows = lead ? emailsByLead[lead.id] ?? [] : [];
 
   function appendFollowup(row: LeadFollowup) {
     setFollowupMap((prev) => {
@@ -1065,7 +1263,7 @@ export function StaffLeadCentre({
     const params = new URLSearchParams(searchParams.toString());
     params.set("lead", id);
     params.set("tab", tab);
-    router.replace(`/staff/leads/centre?${params.toString()}`, { scroll: false });
+    router.replace(`${basePath}?${params.toString()}`, { scroll: false });
   }
 
   function closeDrawer() {
@@ -1073,7 +1271,7 @@ export function StaffLeadCentre({
     params.delete("lead");
     params.delete("tab");
     const qs = params.toString();
-    router.replace(qs ? `/staff/leads/centre?${qs}` : "/staff/leads/centre", { scroll: false });
+    router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
   }
 
   function setTab(tab: TabId) {
@@ -1082,19 +1280,21 @@ export function StaffLeadCentre({
   }
 
   function handleDelete(id: string, name: string) {
-    if (!window.confirm(`Remove “${name}” from your Lead Centre list? The lead stays in the system unassigned.`)) {
+    if (
+      !window.confirm(
+        `Request removal of “${name}” from your Lead Centre list? Admin will review the request. The lead stays assigned to you until it is approved.`,
+      )
+    ) {
       return;
     }
     setNotice(null);
     start(async () => {
-      const res = await releaseMyLeadAction(id);
+      const res = await requestLeadRemovalAction(id);
       if (res.status === "success") {
-        setNotice(res.message ?? "Removed.");
-        setLeadRows((prev) => prev.filter((row) => row.id !== id));
-        closeDrawer();
+        setNotice(res.message ?? "Request submitted.");
         router.refresh();
       } else {
-        setNotice(res.message ?? "Could not remove lead.");
+        setNotice(res.message ?? "Could not submit removal request.");
       }
     });
   }
@@ -1111,12 +1311,24 @@ export function StaffLeadCentre({
             Every enquiry with its status. Use the card icons to open profile, reminders, calls, or applications.
           </p>
         </div>
-        <Link
-          href="/staff/leads"
-          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
-        >
-          My follow-ups only →
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {createLeadHref ? (
+            <Link
+              href={createLeadHref}
+              className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-600"
+            >
+              + New lead
+            </Link>
+          ) : null}
+          {backHref ? (
+            <Link
+              href={backHref}
+              className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+            >
+              {backLabel}
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       {notice ? (
@@ -1214,13 +1426,13 @@ export function StaffLeadCentre({
                 </div>
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Preferences</p>
-                  <p className="text-xs font-medium text-[var(--text-primary)]">Country: {item.destination || "—"}</p>
-                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Program: {item.course_interest || "—"}</p>
+                  <p className="text-xs font-medium text-[var(--text-primary)]">Country: {item.destination || "-"}</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Program: {item.course_interest || "-"}</p>
                 </div>
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Stage</p>
                   <p className="text-xs font-medium text-[var(--text-primary)]">{item.pipeline_stage || getLeadStatusLabel(item.status)}</p>
-                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Intake: {item.intake || "—"}</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Intake: {item.intake || "-"}</p>
                 </div>
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Application status</p>
@@ -1236,7 +1448,7 @@ export function StaffLeadCentre({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <UserRound className="size-3.5" aria-hidden />
-                    {staffName}
+                    {assigneeLabel(item.assigned_to)}
                   </span>
                 </div>
 
@@ -1258,13 +1470,15 @@ export function StaffLeadCentre({
                   <IconBtn label="Applications" onClick={() => openLead(item.id, "applications")}>
                     <FileText className="size-4" />
                   </IconBtn>
-                  <IconBtn
-                    label="Delete from my list"
-                    danger
-                    onClick={() => handleDelete(item.id, item.student_name)}
-                  >
-                    <Trash2 className="size-4" />
-                  </IconBtn>
+                  {allowRemovalRequest ? (
+                    <IconBtn
+                      label="Request removal from my list"
+                      danger
+                      onClick={() => handleDelete(item.id, item.student_name)}
+                    >
+                      <Trash2 className="size-4" />
+                    </IconBtn>
+                  ) : null}
                 </div>
               </footer>
             </article>
@@ -1280,15 +1494,19 @@ export function StaffLeadCentre({
       {lead ? (
         <DrawerPanel
           lead={lead}
-          staffName={staffName}
+          staffName={assigneeLabel(lead.assigned_to)}
           activeTab={activeTab}
           followups={followups}
           activities={activities}
+          emailRows={emailRows}
+          communicationsHref={communicationsHref}
           onTab={setTab}
           onClose={closeDrawer}
           onDelete={() => handleDelete(lead.id, lead.student_name)}
           onFollowupSaved={appendFollowup}
           onLeadPatched={(patch) => patchLead(lead.id, patch)}
+          allowRemovalRequest={allowRemovalRequest}
+          redFlagsHref={resolvedRedFlagsHref}
         />
       ) : null}
 

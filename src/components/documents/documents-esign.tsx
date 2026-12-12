@@ -237,8 +237,8 @@ export function DocumentsEsign({
                 return (
                   <div key={row.id} className="grid grid-cols-[1.2fr_0.8fr_0.8fr_0.8fr_1.4fr] gap-2 border-b border-[var(--border)] px-4 py-3 text-sm">
                     <span className="font-medium text-[var(--text-primary)]">{row.lead_name}</span>
-                    <span className="text-[var(--text-secondary)]">{row.country || "—"}</span>
-                    <span className="text-[var(--text-secondary)]">{row.counsellor || "—"}</span>
+                    <span className="text-[var(--text-secondary)]">{row.country || "-"}</span>
+                    <span className="text-[var(--text-secondary)]">{row.counsellor || "-"}</span>
                     <div>
                       <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
                         <div className="h-full rounded-full bg-sky-500" style={{ width: `${pct}%` }} />
@@ -370,6 +370,22 @@ export function DocumentsEsign({
               type="datetime-local"
               className="h-10 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm"
               value={interviewAt}
+              onFocus={() => {
+                if (interviewAt) return;
+                const parts = new Intl.DateTimeFormat("en-CA", {
+                  timeZone: "Asia/Colombo",
+                  year: "numeric",
+                  month: "2-digit",
+                  day: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                }).formatToParts(new Date());
+                const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+                setInterviewAt(
+                  `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`,
+                );
+              }}
               onChange={(e) => setInterviewAt(e.target.value)}
             />
             <input

@@ -164,7 +164,7 @@ export async function dispatchDueReminders(opts: {
   }
 
   // Also surface events that are due for this user even if already marked
-  // (e.g. page open exactly at time) — upcoming in next 2 min for UI ring.
+  // (e.g. page open exactly at time) - upcoming in next 2 min for UI ring.
   const audiences = roleAudiences(opts.role);
   const upcomingTo = new Date(now + WINDOW_MS).toISOString();
   const { data: soonEvents } = await admin

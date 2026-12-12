@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { AttendanceStatusControl } from "@/components/dashboard/attendance-status-control";
+import { ColomboDateTime } from "@/components/dashboard/colombo-datetime";
 import { GlobalSearch } from "@/components/dashboard/global-search";
 import {
   CurrentPageTitle,
@@ -79,14 +80,6 @@ export async function RoleDashboardShell({
     profile.fullName.split(/\s+/)[0] ||
     profile.fullName ||
     (profile.role === "staff" ? "Staff" : roleLabel);
-  const dateLabel = new Date().toLocaleDateString("en-US", {
-    timeZone: "Asia/Colombo",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
       <PortalNavigation role={profile.role} />
@@ -99,7 +92,7 @@ export async function RoleDashboardShell({
               <GlobalSearch role={profile.role} />
             </div>
 
-            <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
               <AttendanceStatusControl
                 initialStatus={presence.status}
                 initialBranch={presence.branch}
@@ -108,8 +101,8 @@ export async function RoleDashboardShell({
               />
 
               <details className="group relative hidden sm:block">
-                <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]">
-                  <UserRound className="size-3.5 text-sky-300" aria-hidden />
+                <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]">
+                  <UserRound className="size-3.5 text-[var(--accent)]" aria-hidden />
                   <span className="max-w-[5.5rem] truncate">{shortName}</span>
                   <ChevronDown className="size-3.5 text-[var(--text-muted)]" aria-hidden />
                 </summary>
@@ -129,12 +122,12 @@ export async function RoleDashboardShell({
                 </div>
               </details>
 
-              <span className="mx-0.5 hidden h-6 w-px bg-[var(--border)] sm:block" aria-hidden />
+              <span className="mx-0.5 hidden h-5 w-px bg-[var(--border)] sm:block" aria-hidden />
 
               <Link
                 href={notificationsPath}
                 aria-label="Notifications"
-                className="relative flex size-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                className="relative flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
                 <Bell aria-hidden="true" className="size-4" />
                 {unread > 0 ? (
@@ -147,16 +140,16 @@ export async function RoleDashboardShell({
               <Link
                 href={eventsPath}
                 aria-label="Company events"
-                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] text-teal-600 transition hover:border-teal-400/50 hover:bg-[var(--bg-elevated)]"
+                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
                 <CalendarDays aria-hidden="true" className="size-4" />
               </Link>
 
               <ThemeToggle />
 
-              <span className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[11px] font-semibold tabular-nums text-[var(--text-secondary)] md:inline-flex">
-                <CalendarDays className="size-3.5 text-teal-300" aria-hidden />
-                {dateLabel}
+              <span className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 text-[11px] font-semibold tabular-nums text-[var(--text-primary)] md:inline-flex">
+                <CalendarDays className="size-3.5 text-[var(--accent)]" aria-hidden />
+                <ColomboDateTime />
               </span>
             </div>
           </div>

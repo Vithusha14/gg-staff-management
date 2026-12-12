@@ -58,11 +58,7 @@ function columnOf(task: BoardTask): BoardStatus {
   return "todo";
 }
 
-function toLocalDateTimeValue(iso: string | null | undefined) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  // Keep edit value in Asia/Colombo so it matches the displayed original time.
+function colomboDateTimeParts(d = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Colombo",
     year: "numeric",
@@ -73,7 +69,29 @@ function toLocalDateTimeValue(iso: string | null | undefined) {
     hour12: false,
   }).formatToParts(d);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: get("hour"),
+    minute: get("minute"),
+  };
+}
+
+/** Current Asia/Colombo wall time for `datetime-local` inputs. */
+function nowLocalDateTimeValue() {
+  const p = colomboDateTimeParts();
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** Parse datetime-local as Asia/Colombo (not browser TZ). */
+function fromLocalDateTimeValue(local: string) {
+  const cleaned = local.trim();
+  if (!cleaned) return null;
+  const withSeconds = /T\d{2}:\d{2}:\d{2}/.test(cleaned) ? cleaned : `${cleaned}:00`;
+  const d = new Date(`${withSeconds}+05:30`);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
 }
 
 function formatDue(iso: string | null | undefined) {
@@ -115,12 +133,14 @@ type Props = {
   inProgressCount?: number;
   blockedCount?: number;
   today: string;
+  /** Portal home for check-in shortcuts (staff or HR). */
+  dashboardHref?: string;
+  /** End-of-day report path (staff or HR). */
+  reportHref?: string;
 };
 
 type ViewMode = "grid" | "board" | "schedule" | "charts" | "matrix";
 type ProgressFilter = "all" | "past" | "current" | "upcoming";
-
-const REPORT_HREF = "/staff/end-of-day-report";
 
 const MATRIX: { rank: Rank; title: string; hint: string; cell: string; badge: string }[] = [
   { rank: 1, title: "Must do", hint: "Critical", cell: "border-emerald-300 bg-emerald-50/80 dark:border-emerald-500/40 dark:bg-emerald-500/10", badge: "bg-emerald-600 text-white" },
@@ -239,6 +259,8 @@ export function TaskBoard({
   inProgressCount,
   blockedCount,
   today,
+  dashboardHref = "/staff/dashboard",
+  reportHref = "/staff/end-of-day-report",
 }: Props) {
   void _attendanceId;
   const [tasks, setTasks] = useState(initialTasks);
@@ -308,7 +330,8 @@ export function TaskBoard({
       title: task.title,
       description: task.description ?? "",
       status: columnOf(task),
-      dueAt: toLocalDateTimeValue(task.due),
+      // Auto-select current Asia/Colombo date & time when the editor opens.
+      dueAt: nowLocalDateTimeValue(),
     });
     setError(null);
   }
@@ -321,7 +344,11 @@ export function TaskBoard({
       return;
     }
     setError(null);
-    const dueIso = editForm.dueAt ? new Date(editForm.dueAt).toISOString() : null;
+    const dueIso = editForm.dueAt ? fromLocalDateTimeValue(editForm.dueAt) : null;
+    if (editForm.dueAt && !dueIso) {
+      setError("Invalid date/time.");
+      return;
+    }
     const snapshot = tasks;
     setTasks((prev) =>
       prev.map((t) =>
@@ -388,8 +415,9 @@ export function TaskBoard({
             done: status === "completed",
             rank: 3,
             status,
-            due: `${today}T18:00:00+05:30`,
+            due: new Date().toISOString(),
             workDate: today,
+            createdAt: new Date().toISOString(),
             assigneeName: "You",
           },
         ]);
@@ -510,8 +538,9 @@ export function TaskBoard({
             done: false,
             rank,
             status: "todo",
-            due: `${today}T18:00:00+05:30`,
+            due: new Date().toISOString(),
             workDate: today,
+            createdAt: new Date().toISOString(),
             assigneeName: "You",
           },
         ]);
@@ -529,7 +558,7 @@ export function TaskBoard({
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-3">
+    <div className="w-full space-y-3">
       <div
         className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${
           state === "none"
@@ -539,11 +568,11 @@ export function TaskBoard({
               : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/60"
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           {state === "none" ? (
-            <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden />
+            <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
           ) : (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden />
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
           )}
           <div>
             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -556,15 +585,15 @@ export function TaskBoard({
         </div>
         <div className="flex flex-wrap gap-2">
           {state === "none" ? (
-            <Link href="/staff/dashboard" className={primaryBtn}>
+            <Link href={dashboardHref} className={primaryBtn}>
               Go to check-in
             </Link>
           ) : (
             <>
-              <Link href="/staff/dashboard" className={ghostBtn}>
+              <Link href={dashboardHref} className={ghostBtn}>
                 Dashboard
               </Link>
-              <Link href={REPORT_HREF} className={primaryBtn}>
+              <Link href={reportHref} className={primaryBtn}>
                 <FileText className="h-3.5 w-3.5" aria-hidden />
                 End of day
               </Link>
@@ -584,7 +613,7 @@ export function TaskBoard({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {[
           ["Total", total],
           ["Done", doneCount],
@@ -593,9 +622,9 @@ export function TaskBoard({
           ["Blocked", blockedValue],
           ["Open", openCount],
         ].map(([label, value]) => (
-          <div key={String(label)} className={`${card} py-2 text-center`}>
+          <div key={String(label)} className={`${card} min-w-0 py-2 text-center`}>
             <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">{value}</p>
-            <p className="text-[10px] font-medium text-slate-500">{label}</p>
+            <p className="truncate text-[10px] font-medium text-slate-500">{label}</p>
           </div>
         ))}
       </div>
@@ -699,7 +728,7 @@ export function TaskBoard({
                         <td className="px-2 py-2 capitalize text-slate-600 dark:text-slate-300">{bucket}</td>
                         <td className="px-2 py-2 text-slate-600 dark:text-slate-300">{statusLabel(t)}</td>
                         <td className="px-2 py-2 tabular-nums text-slate-600 dark:text-slate-300">
-                          {dayKey(t.due ?? t.workDate, today) ?? "—"}
+                          {dayKey(t.due ?? t.workDate, today) ?? "-"}
                         </td>
                         <td className="px-2 py-2 text-slate-600 dark:text-slate-300">{t.assigneeName ?? "You"}</td>
                         <td className="px-2 py-2">
@@ -716,15 +745,15 @@ export function TaskBoard({
           </div>
         ) : null}
 
-        {/* BOARD — Trello-style status columns */}
+        {/* BOARD - 4 equal columns, no horizontal scroll */}
         {view === "board" ? (
-          <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {KANBAN.map((col) => {
               const list = byKanban[col.id];
               return (
                 <div
                   key={col.id}
-                  className={`flex w-72 shrink-0 flex-col rounded-xl border bg-[var(--bg-elevated)] p-2 ${
+                  className={`flex min-w-0 flex-col rounded-xl border bg-[var(--bg-elevated)] p-2 ${
                     dragOverCol === col.id
                       ? "border-[var(--accent)] ring-1 ring-[var(--accent)]"
                       : "border-[var(--border)]"
@@ -1093,13 +1122,27 @@ export function TaskBoard({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
+                  <span className="mb-1 flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--text-muted)]">
                     Date & time
+                    <button
+                      type="button"
+                      className="font-semibold text-[var(--accent)] hover:underline"
+                      onClick={() =>
+                        setEditForm((f) => ({ ...f, dueAt: nowLocalDateTimeValue() }))
+                      }
+                    >
+                      Use now
+                    </button>
                   </span>
                   <input
                     type="datetime-local"
                     className={`${input} w-full`}
                     value={editForm.dueAt}
+                    onFocus={() => {
+                      if (!editForm.dueAt) {
+                        setEditForm((f) => ({ ...f, dueAt: nowLocalDateTimeValue() }));
+                      }
+                    }}
                     onChange={(e) => setEditForm((f) => ({ ...f, dueAt: e.target.value }))}
                   />
                 </label>

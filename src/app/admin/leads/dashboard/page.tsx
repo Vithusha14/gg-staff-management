@@ -15,6 +15,7 @@ import { getLeadStatusLabel, LEAD_STATUSES } from "@/lib/leads/types";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { LeadImportForm } from "@/components/leads/lead-import-form";
+import { LeadRemovalRequestsSection } from "@/components/leads/lead-removal-requests-section";
 
 export const metadata: Metadata = { title: "Leads Dashboard | Global Guidance" };
 
@@ -60,6 +61,7 @@ export default async function AdminLeadsDashboardPage({
 
   return (
     <div className="lead-workspace space-y-5" data-lead-workspace="dashboard">
+      <LeadRemovalRequestsSection detailBasePath="/admin/leads" />
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#91a7ff]">Student pipeline</p>
