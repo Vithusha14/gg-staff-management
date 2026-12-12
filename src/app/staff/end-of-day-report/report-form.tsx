@@ -74,7 +74,7 @@ function buildWhatsAppReportText(opts: {
   tomorrow: string;
 }) {
   return [
-    `*Global Guidance — Daily Work Report*`,
+    `*Global Guidance - Daily Work Report*`,
     `Staff: ${opts.staffName}`,
     `Date: ${opts.workDate}`,
     `Check-in: ${opts.checkInAt} (${opts.location})`,
@@ -88,7 +88,7 @@ function buildWhatsAppReportText(opts: {
     `Follow-ups done: ${opts.leadSummary.followupsCompleted} | Remaining: ${opts.leadSummary.followupsRemaining}`,
     ``,
     `*Tomorrow*`,
-    opts.tomorrow.trim() || "—",
+    opts.tomorrow.trim() || "-",
     ``,
     `Submitted from Staff Portal.`,
   ].join("\n");
@@ -103,7 +103,7 @@ function isMobileDevice() {
  * Free WhatsApp open (no paid API):
  * - Mobile: same-tab https://wa.me/<phone>?text=...
  * - Desktop: launch whatsapp:// Desktop app (same page stays).
- *   Do NOT auto-redirect to wa.me — that always lands on api.whatsapp.com
+ *   Do NOT auto-redirect to wa.me - that always lands on api.whatsapp.com
  *   ("Open app / Continue to WhatsApp Web"). If the app did not take focus,
  *   return the web URL so the UI can offer a manual same-tab fallback.
  * Never uses target="_blank" / window.open().
@@ -147,7 +147,7 @@ function openWhatsAppChat(
   anchor.click();
   anchor.remove();
 
-  // Chrome may show "Open WhatsApp?" — give time. Only then offer web fallback in UI.
+  // Chrome may show "Open WhatsApp?" - give time. Only then offer web fallback in UI.
   window.setTimeout(() => {
     if (!handedOff && document.visibilityState === "visible") {
       onNeedWebFallback?.(webUrl);
@@ -568,29 +568,29 @@ export function EndOfDayReportForm({
               <p className="whitespace-pre-wrap text-xs">
                 <strong>Completed work:</strong>
                 {"\n"}
-                {summary || "—"}
+                {summary || "-"}
               </p>
               <p className="mt-2 whitespace-pre-wrap text-xs">
                 <strong>Incomplete:</strong>
                 {"\n"}
-                {incomplete || "—"}
+                {incomplete || "-"}
               </p>
               <p className="mt-2 whitespace-pre-wrap text-xs">
-                <strong>Reason:</strong> {incompleteReason || "—"}
+                <strong>Reason:</strong> {incompleteReason || "-"}
               </p>
               <p className="mt-2 whitespace-pre-wrap text-xs">
-                <strong>Achievements:</strong> {achievements || "—"}
+                <strong>Achievements:</strong> {achievements || "-"}
               </p>
               <p className="mt-2 whitespace-pre-wrap text-xs">
-                <strong>Challenges:</strong> {escalations || "—"}
+                <strong>Challenges:</strong> {escalations || "-"}
               </p>
               <p className="mt-2 whitespace-pre-wrap text-xs">
                 <strong>Tomorrow:</strong>
                 {"\n"}
-                {tomorrow || "—"}
+                {tomorrow || "-"}
               </p>
               <p className="mt-2 text-xs">
-                <strong>Declaration:</strong> {declarationLabel || "—"}
+                <strong>Declaration:</strong> {declarationLabel || "-"}
               </p>
             </PreviewBlock>
           </div>
@@ -599,9 +599,9 @@ export function EndOfDayReportForm({
 
       {showWhatsApp ? (
         <section className={`${card} border-emerald-300`}>
-          <h2 className="text-sm font-bold text-[var(--text-primary)]">WhatsApp chat — HR / Admin</h2>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">WhatsApp chat - HR / Admin</h2>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Report is already saved. Choose HR or Admin — opens in this tab (Desktop app if installed, otherwise
+            Report is already saved. Choose HR or Admin - opens in this tab (Desktop app if installed, otherwise
             WhatsApp Web).
           </p>
 
@@ -677,7 +677,7 @@ export function EndOfDayReportForm({
                     type="button"
                     className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                     onClick={() => {
-                      // Same-tab only — no target=_blank / window.open
+                      // Same-tab only - no target=_blank / window.open
                       window.location.href = whatsappWebFallbackUrl;
                     }}
                   >

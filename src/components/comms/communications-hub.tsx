@@ -302,7 +302,7 @@ export function CommunicationsHub({
       const shot = await captureDisplayFrame();
       setPreviewUrl(shot.dataUrl);
       openTeamsShare(`Screenshot ready (${shot.width}×${shot.height}) from ${currentUserName}`);
-      setNotice("Screenshot captured. Opening Teams to share — not posted in channel chat.");
+      setNotice("Screenshot captured. Opening Teams to share - not posted in channel chat.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Screenshot cancelled or blocked.");
     } finally {
@@ -316,7 +316,7 @@ export function CommunicationsHub({
       const shot = await captureWebcamFrame();
       setPreviewUrl(shot.dataUrl);
       openTeamsShare(`Webcam snap from ${currentUserName}`);
-      setNotice("Webcam snap ready. Opening Teams to share — not posted in channel chat.");
+      setNotice("Webcam snap ready. Opening Teams to share - not posted in channel chat.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Webcam permission denied or unavailable.");
     } finally {
@@ -369,7 +369,7 @@ export function CommunicationsHub({
         const localUrl = URL.createObjectURL(blob);
         setPreviewUrl(localUrl);
         openTeamsShare(`Screen recording from ${currentUserName} (${Math.round(blob.size / 1024)} KB)`);
-        setNotice("Recording saved locally. Opening Teams — not posted in channel chat.");
+        setNotice("Recording saved locally. Opening Teams - not posted in channel chat.");
         recordStreamRef.current?.getTracks().forEach((t) => t.stop());
         recordStreamRef.current = null;
         recorderRef.current = null;
@@ -490,7 +490,7 @@ export function CommunicationsHub({
                 {recording ? "Stop Recording" : "Record Screen"}
               </span>
               <span className={`block text-[11px] font-medium ${recording ? "text-rose-800" : "text-[var(--text-secondary)]"}`}>
-                {recording ? "Recording in progress — click to stop" : "Capture a screen recording clip"}
+                {recording ? "Recording in progress - click to stop" : "Capture a screen recording clip"}
               </span>
             </span>
           </button>
@@ -608,7 +608,7 @@ export function CommunicationsHub({
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Add mailbox</h2>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Yes — you can register Gmail, Outlook, IMAP, or @global-guidance.lk webmail here. Addresses are saved in the database (OAuth/IMAP sync can be connected next without removing this UI).
+            Yes - you can register Gmail, Outlook, IMAP, or @global-guidance.lk webmail here. Addresses are saved in the database (OAuth/IMAP sync can be connected next without removing this UI).
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-[10rem_1fr_auto]">
             <select
@@ -750,7 +750,7 @@ export function CommunicationsHub({
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {!thread.length ? (
               <p className="py-16 text-center text-sm text-[var(--text-muted)]">
-                No messages yet — send a message or import a WhatsApp archive to save history here.
+                No messages yet - send a message or import a WhatsApp archive to save history here.
               </p>
             ) : (
               thread.map((m) => (
@@ -819,7 +819,7 @@ export function CommunicationsHub({
                     className="rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                     onClick={() => {
                       if (a === "Summarize") summarizeThread();
-                      else if (a === "Draft reply") setDraft((d) => d || "Thanks for the update — I will follow up and confirm next steps.");
+                      else if (a === "Draft reply") setDraft((d) => d || "Thanks for the update - I will follow up and confirm next steps.");
                       else setAiNote(thread.filter((m) => /urgent|asap|priority/i.test(m.body)).map((m) => m.body).join("\n") || "No urgent keywords found in this thread.");
                     }}
                   >

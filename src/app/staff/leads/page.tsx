@@ -117,7 +117,7 @@ export default async function StaffLeadsPage({
         ) : feed.items.length === 0 ? (
           <EmptyState
             title="No follow-up records"
-            description="Log calls and notes from Lead Centre — they will appear here."
+            description="Log calls and notes from Lead Centre - they will appear here."
           />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">

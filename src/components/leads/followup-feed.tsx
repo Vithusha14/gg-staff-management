@@ -62,7 +62,7 @@ export async function FollowupFeed({
       />
       <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-medium leading-6 text-[var(--text-primary)] shadow-sm">
         Follow-up history stores interactions and an optional next contact date.
-        Dates here are for reference — open a lead to log a new follow-up.
+        Dates here are for reference - open a lead to log a new follow-up.
         {canEdit
           ? " Click a date to open the calendar and edit the follow-up."
           : " Click a date to see it on the calendar."}

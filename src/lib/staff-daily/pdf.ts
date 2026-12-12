@@ -34,7 +34,7 @@ export type DailyReportPdfInput = {
 };
 
 function wrap(text: string, max = 92): string[] {
-  const clean = text.replace(/\r/g, "").trim() || "—";
+  const clean = text.replace(/\r/g, "").trim() || "-";
   const lines: string[] = [];
   for (const paragraph of clean.split("\n")) {
     if (!paragraph.trim()) {
@@ -54,7 +54,7 @@ function wrap(text: string, max = 92): string[] {
     }
     if (current) lines.push(current);
   }
-  return lines.length ? lines : ["—"];
+  return lines.length ? lines : ["-"];
 }
 
 export async function buildDailyReportPdf(input: DailyReportPdfInput): Promise<Uint8Array> {
@@ -109,7 +109,7 @@ export async function buildDailyReportPdf(input: DailyReportPdfInput): Promise<U
   line("Staff name", input.staffName);
   line("Staff ID", input.staffId);
   line("Working date", input.workDate);
-  line("Check-in", input.checkInAt ?? "—");
+  line("Check-in", input.checkInAt ?? "-");
   line("Check-out", input.checkOutAt ?? "Not checked out");
   line("Location", input.location);
   line("Mood", input.mood);

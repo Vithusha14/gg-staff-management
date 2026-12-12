@@ -471,7 +471,7 @@ export async function LeadDirectory({
           <select name="sort" defaultValue={filters.sort} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-[var(--text-primary)]">
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
-            <option value="name">Name A–Z</option>
+            <option value="name">Name A-Z</option>
           </select>
         </label>
         <button

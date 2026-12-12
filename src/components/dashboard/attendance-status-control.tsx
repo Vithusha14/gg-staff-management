@@ -27,10 +27,16 @@ function statusLabel(status: WorkStatus) {
 }
 
 function statusTone(status: WorkStatus) {
-  if (status === "available") return "border-emerald-300 bg-emerald-50 text-emerald-900";
-  if (status === "break" || status === "lunch") return "border-amber-300 bg-amber-100 text-amber-950";
-  if (status === "checked_out") return "border-rose-300 bg-rose-50 text-rose-900";
-  return "border-sky-300 bg-sky-50 text-sky-900";
+  if (status === "available") {
+    return "border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:border-emerald-400/45 dark:bg-emerald-400/15 dark:text-emerald-200";
+  }
+  if (status === "break" || status === "lunch") {
+    return "border-amber-500/40 bg-amber-500/15 text-amber-900 dark:border-amber-400/45 dark:bg-amber-400/15 dark:text-amber-100";
+  }
+  if (status === "checked_out") {
+    return "border-rose-500/40 bg-rose-500/15 text-rose-800 dark:border-rose-400/45 dark:bg-rose-400/15 dark:text-rose-200";
+  }
+  return "border-sky-500/40 bg-sky-500/15 text-sky-900 dark:border-sky-400/45 dark:bg-sky-400/15 dark:text-sky-100";
 }
 
 export function AttendanceStatusControl({

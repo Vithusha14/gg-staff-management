@@ -133,7 +133,7 @@ export async function LeadRiskCenter({
     leadData = (retry.data as Record<string, unknown>[] | null) ?? null;
     leadError = retry.error;
   }
-  // leadSchema may omit is_flagged — parse core fields then attach extras
+  // leadSchema may omit is_flagged - parse core fields then attach extras
   const parsedLeads = leadSchema.array().safeParse(
     (leadData ?? []).map((row) => {
       const r = row as Record<string, unknown>;
@@ -206,7 +206,7 @@ export async function LeadRiskCenter({
     return <ErrorBox message="Lead assignment or follow-up context could not be loaded." />;
   }
 
-  // lead_flags table is optional — Red Flags works from leads.is_flagged when it is missing/denied.
+  // lead_flags table is optional - Red Flags works from leads.is_flagged when it is missing/denied.
   const storageError = flagsResult.error ?? flagEventsResult.error;
   const flagsTableOk = !storageError;
   if (storageError) {
@@ -348,10 +348,7 @@ export async function LeadRiskCenter({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold text-[var(--text-primary)]">
-            <Flag aria-hidden="true" className="size-5 fill-red-500 text-red-500" />
-            Red Flags
-          </h2>
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">Red Flags</h2>
           <p className="mt-1 text-xs text-slate-400">
             Auto-detected risk on leads + manual flags from your team
           </p>
@@ -369,7 +366,7 @@ export async function LeadRiskCenter({
       </div>
       {!canEdit ? (
         <p className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
-          View only — Staff can see red flags. Only HR or Admin can add or clear manual flags.
+          View only - Staff can see red flags. Only HR or Admin can add or clear manual flags.
         </p>
       ) : null}
 
@@ -482,7 +479,7 @@ export async function LeadRiskCenter({
                       </span>
                     </td>
                     <td className="px-3 py-4 text-slate-300">
-                      {lead.assigned_to ? getAssigneeName(staffById.get(lead.assigned_to) ?? null) : "—"}
+                      {lead.assigned_to ? getAssigneeName(staffById.get(lead.assigned_to) ?? null) : "-"}
                     </td>
                     <td className="px-3 py-4">
                       <div className="flex flex-wrap gap-1.5">
@@ -506,7 +503,7 @@ export async function LeadRiskCenter({
                         <ul className="space-y-1">
                           {reasons.map((reason, index) => (
                             <li key={`${reason.title}-${index}`}>
-                              • {reason.title} – {reason.detail}
+                              • {reason.title} - {reason.detail}
                             </li>
                           ))}
                         </ul>
@@ -565,7 +562,7 @@ export async function LeadRiskCenter({
                           </span>
                         )}
 
-                        {/* Flag / un-flag — editors only */}
+                        {/* Flag / un-flag - editors only */}
                         {!canEdit ? null : manualFlags.length ? (
                           <form action={clearLeadFlagAction}>
                             <input type="hidden" name="flag_id" value={manualFlags[0].id} />

@@ -68,7 +68,7 @@ export function WhatsAppPanel({
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">WhatsApp Click-to-Chat</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
               Opens WhatsApp Web/App with the lead&apos;s number. Incoming chats are not synced
-              automatically — log outcomes after you talk.
+              automatically - log outcomes after you talk.
             </p>
           </div>
         </div>

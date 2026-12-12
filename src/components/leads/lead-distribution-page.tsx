@@ -87,7 +87,7 @@ export function LeadDistributionPage({
         <div>
           <h2 className="text-xl font-bold text-[var(--text-primary)]">Lead Distribution</h2>
           <p className="mt-1 text-sm text-slate-400">
-            New leads go to the right counsellor automatically — fair turns, rules, caps, and no leads for people on leave.
+            New leads go to the right counsellor automatically - fair turns, rules, caps, and no leads for people on leave.
           </p>
         </div>
         <button
@@ -149,7 +149,7 @@ export function LeadDistributionPage({
       <section className="lead-surface rounded-xl border p-5">
         <SectionHead
           title="1 · Team pool"
-          hint="Who can receive leads. “Max open” stops someone getting more than that many unfinished leads. Limiting a person to courses or sources makes them a specialist — leads that nobody specialises in go to everyone."
+          hint="Who can receive leads. “Max open” stops someone getting more than that many unfinished leads. Limiting a person to courses or sources makes them a specialist - leads that nobody specialises in go to everyone."
         />
         <label className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-400">
           Default max open
@@ -221,7 +221,7 @@ export function LeadDistributionPage({
                           min="1"
                           max="1000"
                           defaultValue={entry?.max_open_leads ?? ""}
-                          placeholder={inPool ? "Default" : "—"}
+                          placeholder={inPool ? "Default" : "-"}
                           className="lead-input w-24"
                         />
                       </td>
@@ -278,7 +278,7 @@ export function LeadDistributionPage({
       {/* 2 · Rules */}
       <section className="lead-surface rounded-xl border p-5">
         <SectionHead
-          title="2 · Rules — the first rule that matches decides"
+          title="2 · Rules - the first rule that matches decides"
           hint="For example: “Facebook ads → Bina and Chamara”, “nursing → Dilan”. Leads that match no rule use the default below."
         />
         <div className="mt-4 space-y-3">
@@ -311,7 +311,7 @@ export function LeadDistributionPage({
               className="size-4 accent-indigo-500"
             />
             <span>
-              <strong>Fair turns</strong> — everyone in the pool gets the next lead in order
+              <strong>Fair turns</strong> - everyone in the pool gets the next lead in order
             </span>
           </label>
           <label className="flex items-center gap-2">
@@ -324,7 +324,7 @@ export function LeadDistributionPage({
               className="size-4 accent-indigo-500"
             />
             <span>
-              <strong>Fewest open leads</strong> — the next lead goes to whoever is least busy
+              <strong>Fewest open leads</strong> - the next lead goes to whoever is least busy
             </span>
           </label>
         </div>
@@ -385,7 +385,7 @@ export function LeadDistributionPage({
 
       {/* Try it */}
       <section className="lead-surface rounded-xl border p-5">
-        <SectionHead title="Try it" hint="See who the current settings would pick for a lead — nothing is assigned." />
+        <SectionHead title="Try it" hint="See who the current settings would pick for a lead - nothing is assigned." />
         <form action="/admin/leads/distribution" method="get" className="mt-3 flex flex-wrap items-center gap-2">
           <input name="try_source" defaultValue={trySource} placeholder="Source, e.g. Facebook Lead Ad" className="lead-input w-full sm:w-64" />
           <input name="try_course" defaultValue={tryCourse} placeholder="Course, e.g. Nursing" className="lead-input w-full sm:w-64" />

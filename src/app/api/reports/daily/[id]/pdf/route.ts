@@ -59,7 +59,7 @@ export async function GET(
   const location =
     attendanceSnap.location ||
     WORK_MODES.find((m) => m.value === report.work_mode)?.label ||
-    String(report.work_mode ?? "—");
+    String(report.work_mode ?? "-");
   const mood =
     attendanceSnap.mood ||
     String(report.mood_label ?? "") ||
@@ -115,13 +115,13 @@ export async function GET(
       followupsCompleted: Number(leadSummary.followups_completed ?? 0),
       followupsRemaining: Number(leadSummary.followups_remaining ?? 0),
     },
-    achievements: String(snapshot.achievements ?? report.eod_achievements ?? "—"),
-    challenges: String(snapshot.challenges ?? report.eod_blockers ?? "—"),
-    additionalNotes: String(snapshot.additional_notes ?? report.eod_incomplete_reason ?? "—"),
-    nextDayPlan: String(snapshot.next_day_plan ?? report.eod_tomorrow ?? "—"),
+    achievements: String(snapshot.achievements ?? report.eod_achievements ?? "-"),
+    challenges: String(snapshot.challenges ?? report.eod_blockers ?? "-"),
+    additionalNotes: String(snapshot.additional_notes ?? report.eod_incomplete_reason ?? "-"),
+    nextDayPlan: String(snapshot.next_day_plan ?? report.eod_tomorrow ?? "-"),
     submittedAt: report.eod_submitted_at
       ? new Date(String(report.eod_submitted_at)).toLocaleString("en-GB", { timeZone: TIMEZONE })
-      : "—",
+      : "-",
   });
 
   return new NextResponse(Buffer.from(pdfBytes), {

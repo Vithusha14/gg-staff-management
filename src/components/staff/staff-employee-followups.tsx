@@ -55,7 +55,7 @@ export async function StaffEmployeeFollowups({ employeeId }: { employeeId: strin
     return (
       <EmptyState
         title="No HR/Admin follow-ups yet"
-        description="When HR or Admin records a performance or attendance follow-up for you, it appears here — separate from lead follow-ups."
+        description="When HR or Admin records a performance or attendance follow-up for you, it appears here - separate from lead follow-ups."
       />
     );
   }

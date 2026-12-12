@@ -83,7 +83,7 @@ export function CommunicationCentre({
           Communication Centre
         </h1>
         <p className="mt-1 max-w-3xl text-sm font-medium text-[var(--text-secondary)]">
-          WhatsApp Click-to-Chat, company email, call readiness, and lead communication history —
+          WhatsApp Click-to-Chat, company email, call readiness, and lead communication history -
           inside the existing portal route.
         </p>
         <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">

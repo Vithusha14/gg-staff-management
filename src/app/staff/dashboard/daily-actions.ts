@@ -694,7 +694,7 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
 
   const leadSummary = await loadLeadActivitySummary(profile.id, date);
   const locationLabel =
-    WORK_MODES.find((m) => m.value === details.data!.work_mode)?.label ?? String(details.data!.work_mode ?? "—");
+    WORK_MODES.find((m) => m.value === details.data!.work_mode)?.label ?? String(details.data!.work_mode ?? "-");
   const moodLabel =
     MOOD_OPTIONS.find((m) => m.score === Number(details.data!.mood))?.label || "Normal";
 
@@ -760,10 +760,10 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
           followupsCompleted: leadSummary.followupsCompleted,
           followupsRemaining: leadSummary.followupsRemaining,
         },
-        achievements: input.achievements.trim() || "—",
-        challenges: input.escalations.trim() || "—",
-        additionalNotes: input.incompleteReason.trim() || "—",
-        nextDayPlan: input.tomorrow.trim() || "—",
+        achievements: input.achievements.trim() || "-",
+        challenges: input.escalations.trim() || "-",
+        additionalNotes: input.incompleteReason.trim() || "-",
+        nextDayPlan: input.tomorrow.trim() || "-",
         submittedAt: now.toLocaleString("en-GB", { timeZone: TIMEZONE }),
       });
 

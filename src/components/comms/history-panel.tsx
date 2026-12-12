@@ -22,7 +22,7 @@ export function HistoryPanel({ items }: { items: CommHistoryItem[] }) {
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-[var(--text-primary)]">Communication History</h2>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Lead follow-ups for WhatsApp, calls, and email — same records as Lead Centre.
+          Lead follow-ups for WhatsApp, calls, and email - same records as Lead Centre.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {CHANNELS.map((c) => (

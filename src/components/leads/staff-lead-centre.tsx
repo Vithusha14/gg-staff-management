@@ -142,7 +142,7 @@ const TABS: { id: TabId; label: string; icon: typeof UserRound }[] = [
 ];
 
 function fmt(iso: string | null | undefined) {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Date(iso).toLocaleString("en-LK", {
       timeZone: "Asia/Colombo",
@@ -153,7 +153,7 @@ function fmt(iso: string | null | undefined) {
       minute: "2-digit",
     });
   } catch {
-    return "—";
+    return "-";
   }
 }
 
@@ -161,7 +161,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0 border-b border-[var(--border)] py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">{label}</p>
-      <div className="mt-1 break-words text-sm text-[var(--text-primary)]">{value || "—"}</div>
+      <div className="mt-1 break-words text-sm text-[var(--text-primary)]">{value || "-"}</div>
     </div>
   );
 }
@@ -790,13 +790,13 @@ function DrawerPanel({
                           {lead.student_phone}
                         </button>
                       ) : (
-                        "—"
+                        "-"
                       )
                     }
                   />
-                  <Field label="Alternate phone" value="—" />
+                  <Field label="Alternate phone" value="-" />
                   <Field label="Email" value={lead.student_email} />
-                  <Field label="Alternate email" value="—" />
+                  <Field label="Alternate email" value="-" />
                   <Field label="First / full name" value={lead.student_name} />
                   <Field label="Destination" value={lead.destination} />
                   <Field label="Intake" value={lead.intake} />
@@ -977,8 +977,8 @@ function DrawerPanel({
                   </Link>
                 </div>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Lead email: {lead.student_email || "—"} · Sent/received Gmail records for this lead
-                  appear below (no duplicates — one row per Gmail message id).
+                  Lead email: {lead.student_email || "-"} · Sent/received Gmail records for this lead
+                  appear below (no duplicates - one row per Gmail message id).
                 </p>
                 {!emailRows.length && !emailFollowups.length ? (
                   <Empty text="No email conversations for this lead yet." />
@@ -1005,7 +1005,7 @@ function DrawerPanel({
                           {row.sender} → {row.recipient}
                         </p>
                         <p className="mt-2 whitespace-pre-wrap text-[var(--text-secondary)]">
-                          {row.body_text || row.snippet || "—"}
+                          {row.body_text || row.snippet || "-"}
                         </p>
                         <p className="mt-1 text-[10px] text-[var(--text-muted)]">
                           {fmt(row.sent_at || row.received_at || row.created_at)}
@@ -1426,13 +1426,13 @@ export function StaffLeadCentre({
                 </div>
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Preferences</p>
-                  <p className="text-xs font-medium text-[var(--text-primary)]">Country: {item.destination || "—"}</p>
-                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Program: {item.course_interest || "—"}</p>
+                  <p className="text-xs font-medium text-[var(--text-primary)]">Country: {item.destination || "-"}</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Program: {item.course_interest || "-"}</p>
                 </div>
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Stage</p>
                   <p className="text-xs font-medium text-[var(--text-primary)]">{item.pipeline_stage || getLeadStatusLabel(item.status)}</p>
-                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Intake: {item.intake || "—"}</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">Intake: {item.intake || "-"}</p>
                 </div>
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Application status</p>

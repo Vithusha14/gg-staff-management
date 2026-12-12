@@ -11,7 +11,7 @@ export function VoiceCallsPanel() {
           <h2 className="text-lg font-semibold text-[var(--text-primary)]">Voice Calls</h2>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Prepared for future <strong className="text-[var(--text-primary)]">3CX</strong>{" "}
-            integration. Softphone calling is not active yet — this panel does not place calls.
+            integration. Softphone calling is not active yet - this panel does not place calls.
           </p>
         </div>
       </div>

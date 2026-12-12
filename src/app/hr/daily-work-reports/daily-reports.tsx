@@ -196,7 +196,7 @@ export default async function DailyReportsPage({
 
       <section className={card}>
         <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-          {rangeStart === rangeEnd ? new Date(`${rangeStart}T12:00:00+05:30`).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" }) : `${rangeStart} — ${rangeEnd}`}
+          {rangeStart === rangeEnd ? new Date(`${rangeStart}T12:00:00+05:30`).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" }) : `${rangeStart} - ${rangeEnd}`}
         </h2>
 
         {reportRows.length === 0 ? (
@@ -292,7 +292,7 @@ export default async function DailyReportsPage({
                             <ul className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
                               {r.eod_review_history.map((event, index) => {
                                 const item = event as { status?: string; reviewed_at?: string; comment?: string };
-                                return <li key={`${r.id}-review-${index}`}>{item.status?.replaceAll("_", " ")} · {item.reviewed_at ? time(item.reviewed_at) : ""}{item.comment ? ` — ${item.comment}` : ""}</li>;
+                                return <li key={`${r.id}-review-${index}`}>{item.status?.replaceAll("_", " ")} · {item.reviewed_at ? time(item.reviewed_at) : ""}{item.comment ? ` - ${item.comment}` : ""}</li>;
                               })}
                             </ul>
                           </div>

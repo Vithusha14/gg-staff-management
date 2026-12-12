@@ -164,7 +164,7 @@ export async function flagLeadAction(leadId: string, reason: string): Promise<Le
     };
   }
 
-  // Optional history table — success does not depend on it
+  // Optional history table - success does not depend on it
   void supabase.from("lead_flags").insert({
     lead_id: leadId,
     reason: clean,

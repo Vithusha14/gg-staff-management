@@ -728,7 +728,7 @@ export function TaskBoard({
                         <td className="px-2 py-2 capitalize text-slate-600 dark:text-slate-300">{bucket}</td>
                         <td className="px-2 py-2 text-slate-600 dark:text-slate-300">{statusLabel(t)}</td>
                         <td className="px-2 py-2 tabular-nums text-slate-600 dark:text-slate-300">
-                          {dayKey(t.due ?? t.workDate, today) ?? "—"}
+                          {dayKey(t.due ?? t.workDate, today) ?? "-"}
                         </td>
                         <td className="px-2 py-2 text-slate-600 dark:text-slate-300">{t.assigneeName ?? "You"}</td>
                         <td className="px-2 py-2">
@@ -745,7 +745,7 @@ export function TaskBoard({
           </div>
         ) : null}
 
-        {/* BOARD — 4 equal columns, no horizontal scroll */}
+        {/* BOARD - 4 equal columns, no horizontal scroll */}
         {view === "board" ? (
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {KANBAN.map((col) => {

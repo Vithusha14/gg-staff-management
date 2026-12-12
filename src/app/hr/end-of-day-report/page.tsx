@@ -80,7 +80,7 @@ export default async function HrEndOfDayPage() {
 
   const location =
     WORK_MODES.find((m) => m.value === details?.work_mode)?.label ??
-    String(details?.work_mode ?? "—");
+    String(details?.work_mode ?? "-");
   const mood = moodLabelFromScore(typeof details?.mood === "number" ? details.mood : null);
   const clock = (iso: string) =>
     new Date(iso).toLocaleTimeString("en-GB", {
@@ -109,7 +109,7 @@ export default async function HrEndOfDayPage() {
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
           {attendance?.check_in_at
             ? `Checked in at ${clock(String(attendance.check_in_at))}`
-            : "Not checked in yet — same check-in process as Staff."}
+            : "Not checked in yet - same check-in process as Staff."}
         </p>
         <div className="mt-4">
           {!attendance ? (
@@ -194,7 +194,7 @@ export default async function HrEndOfDayPage() {
         <h2 className="text-base font-bold text-[var(--text-primary)]">Staff EOD reports today</h2>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
           {pendingReports.count ?? 0} report{(pendingReports.count ?? 0) === 1 ? "" : "s"} submitted
-          today — keep reviewing staff reports as before.
+          today - keep reviewing staff reports as before.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link

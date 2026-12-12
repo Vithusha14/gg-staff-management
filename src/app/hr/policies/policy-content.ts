@@ -129,7 +129,7 @@ const HANDBOOK_SECTIONS: PolicySection[] = [
     blocks: [
       {
         type: "p",
-        text: "Office hours are 8:30 am – 5:30 pm Monday to Friday (1-hour break) and 9:00 am – 2:00 pm Saturday; full details are in the Leave & Attendance Policy and the Attendance & Discipline Policy.",
+        text: "Office hours are 8:30 am - 5:30 pm Monday to Friday (1-hour break) and 9:00 am - 2:00 pm Saturday; full details are in the Leave & Attendance Policy and the Attendance & Discipline Policy.",
       },
       {
         type: "ul",
@@ -297,7 +297,7 @@ const HANDBOOK_SECTIONS: PolicySection[] = [
       {
         type: "ul",
         items: [
-          "Each role has a monthly scorecard of 3–4 measurable targets (for example applications, offers, deposits, visas lodged, revenue collected), agreed with the CEO.",
+          "Each role has a monthly scorecard of 3-4 measurable targets (for example applications, offers, deposits, visas lodged, revenue collected), agreed with the CEO.",
           "The COO or CEO holds a 20-minute one-to-one with each staff member every month.",
           "In January and July, the CEO decides increments using the last 6 months' scorecards and discipline record. There are no automatic or across-the-board increases.",
           "When GG makes a monthly profit, 20% of that profit is shared with the team as a performance bonus, as set by the CEO.",
@@ -435,8 +435,8 @@ const LEAVE_SECTIONS: PolicySection[] = [
         type: "table",
         head: ["Day", "Hours", "Break"],
         rows: [
-          ["Monday – Friday", "8:30 am – 5:30 pm", "1 hour (meals, prayers, washroom), taken in turns"],
-          ["Saturday", "9:00 am – 2:00 pm", "Short prayer and washroom breaks only"],
+          ["Monday - Friday", "8:30 am - 5:30 pm", "1 hour (meals, prayers, washroom), taken in turns"],
+          ["Saturday", "9:00 am - 2:00 pm", "Short prayer and washroom breaks only"],
           ["Sunday", "Closed", "Weekly holiday"],
         ],
       },
@@ -777,7 +777,7 @@ const TRAVEL_SECTIONS: PolicySection[] = [
         rows: [
           ["Name / Staff ID", ""],
           ["Destination", ""],
-          ["Dates (from – to)", ""],
+          ["Dates (from - to)", ""],
           ["Purpose (students, partner, event)", ""],
           ["Transport", "☐ Bus/train   ☐ Taxi/app   ☐ Own vehicle   ☐ Flight"],
           ["Overnight stay needed?", "☐ Yes   ☐ No   Nights:"],
@@ -834,7 +834,7 @@ const LEAVE_FORM_SECTIONS: PolicySection[] = [
           ["Staff ID", ""],
           ["Designation", ""],
           ["Date of application", ""],
-          ["Leave type (tick one)", "☐ Annual   ☐ Casual   ☐ Emergency – Funeral   ☐ Emergency – Medical   ☐ Maternity   ☐ No-pay"],
+          ["Leave type (tick one)", "☐ Annual   ☐ Casual   ☐ Emergency - Funeral   ☐ Emergency - Medical   ☐ Maternity   ☐ No-pay"],
           ["From (date)", ""],
           ["To (date)", ""],
           ["Number of days (half-day = 0.5; Saturday = 0.5)", ""],

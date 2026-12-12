@@ -73,7 +73,7 @@ export function kindOf(type: string): LeaveKind {
   return "annual_casual";
 }
 
-/** Working days between two dates: Mon–Fri = 1, Saturday = 0.5, Sunday = 0. */
+/** Working days between two dates: Mon-Fri = 1, Saturday = 0.5, Sunday = 0. */
 export function countDays(start: string, end: string): number {
   const s = new Date(`${start}T00:00:00Z`);
   const e = new Date(`${end}T00:00:00Z`);

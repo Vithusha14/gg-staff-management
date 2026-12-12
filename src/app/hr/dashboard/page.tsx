@@ -20,6 +20,7 @@ import { requireRole } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { createClient } from "@/lib/supabase/server";
 import { colomboDate as attendanceToday } from "@/lib/attendance/today";
+import { HrDateFilter } from "./date-filter";
 
 export const metadata: Metadata = {
   title: "HR Dashboard | Global Guidance",
@@ -155,11 +156,11 @@ function initials(name: string) {
 /* ------------------------------------------------------------------ */
 
 const tones = {
-  blue: "bg-sky-100 text-sky-700",
-  green: "bg-emerald-100 text-emerald-700",
-  red: "bg-rose-100 text-rose-700",
-  violet: "bg-indigo-100 text-indigo-700",
-  amber: "bg-amber-100 text-amber-800",
+  blue: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  green: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  red: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  violet: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+  amber: "bg-amber-500/15 text-amber-800 dark:text-amber-200",
 } as const;
 
 function StatCard({
@@ -180,23 +181,25 @@ function StatCard({
   tone: keyof typeof tones;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
-      <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg ${tones[tone]}`}>
+    <div className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm">
+      <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tones[tone]}`}>
         <Icon className="h-5 w-5" />
       </div>
       <div className="min-w-0">
-        <p className="text-xs font-medium text-[var(--text-muted)]">{label}</p>
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          {label}
+        </p>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
           <span className="text-2xl font-semibold leading-none tracking-tight text-[var(--text-primary)]">
             {value}
           </span>
           {unit ? <span className="text-sm font-medium text-[var(--text-secondary)]">{unit}</span> : null}
           {badge ? (
             <span
-              className={`rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none ${
+              className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-none ${
                 badgeTone === "bad"
-                  ? "bg-rose-100 text-rose-800"
-                  : "bg-emerald-100 text-emerald-800"
+                  ? "bg-rose-500/15 text-rose-800 dark:text-rose-200"
+                  : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
               }`}
             >
               {badge}
@@ -225,16 +228,18 @@ function Panel({
 }) {
   return (
     <section
-      className={`flex h-full flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5 ${className}`}
+      className={`flex h-full flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm ${className}`}
     >
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="whitespace-nowrap text-base font-semibold text-[var(--text-primary)]">{title}</h2>
+      <header className="mb-4 flex items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+        <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+          {title}
+        </h2>
         <div className="flex items-center gap-3 whitespace-nowrap">
           {extra}
           {href ? (
             <Link
               href={href}
-              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 transition-colors hover:text-sky-800"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] transition-colors hover:text-[var(--accent-hover)]"
             >
               {hrefLabel}
               <ArrowRight className="h-3.5 w-3.5" />
@@ -261,7 +266,7 @@ function QuickAction({
   return (
     <Link
       href={href}
-      className={`group flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-3 text-center transition-colors hover:border-sky-300 hover:bg-sky-50 ${tint}`}
+      className={`group flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-3 text-center transition-colors hover:border-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_10%,var(--bg-elevated))] ${tint}`}
     >
       <Icon className="h-5 w-5" />
       <span className="text-xs font-semibold leading-tight text-[var(--text-primary)]">{label}</span>
@@ -306,10 +311,10 @@ function AttendanceRing({
   return (
     <div className="relative h-40 w-40 shrink-0">
       <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle cx="90" cy="90" r={r} fill="none" stroke="#e2e8f0" strokeWidth="14" />
-        {arc(pLen, 0, "#16a34a")}
-        {arc(lLen, pLen, "#64748b")}
-        {arc(aLen, pLen + lLen, "#e11d48")}
+        <circle cx="90" cy="90" r={r} fill="none" stroke="color-mix(in srgb, var(--border) 85%, transparent)" strokeWidth="14" />
+        {arc(pLen, 0, "#34d399")}
+        {arc(lLen, pLen, "#94a3b8")}
+        {arc(aLen, pLen + lLen, "#fb7185")}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
         <div>
@@ -486,46 +491,26 @@ export default async function HrDashboardPage({
   const coreFailed = Boolean(profilesRes.error || attendanceRes.error || dailyReportsRes.error);
 
   return (
-    <div className="space-y-5 text-[var(--text-primary)]">
+    <div className="space-y-6 text-[var(--text-primary)]">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-5 py-4 shadow-sm">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[28px]">
-            HR Dashboard
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            HR Workspace
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[28px]">
+            Overview
           </h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            People, attendance, leave and HR operations at a glance.
+          <p className="mt-1 max-w-xl text-sm text-[var(--text-secondary)]">
+            People, attendance, leave and operations - clear view for today.
           </p>
         </div>
 
-        <form method="get" className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2">
-            <CalendarDays className="h-4 w-4 text-[var(--text-muted)]" />
-            <input
-              type="date"
-              name="date"
-              defaultValue={selected}
-              max={today}
-              aria-label="Select date"
-              className="bg-transparent text-sm font-medium text-[var(--text-primary)] [color-scheme:light] focus:outline-none"
-            />
-            {selected === today ? (
-              <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800">
-                Today
-              </span>
-            ) : null}
-          </div>
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-600"
-          >
-            Apply
-          </button>
-        </form>
+        <HrDateFilter selected={selected} today={today} />
       </div>
 
       {selected === today ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 shadow-sm">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-5 py-3.5 shadow-sm">
           <div>
             <p className="text-sm font-semibold text-[var(--text-primary)]">My attendance</p>
             <p className="text-xs text-[var(--text-secondary)]">
@@ -538,7 +523,7 @@ export default async function HrDashboardPage({
             {!myAttendanceToday ? (
               <CheckInControl />
             ) : myAttendanceToday.check_out_at ? (
-              <p className="text-sm font-semibold text-emerald-700">Checked out</p>
+              <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-300">Checked out</p>
             ) : (
               <CheckOutControl id={String(myAttendanceToday.id)} />
             )}
@@ -625,12 +610,12 @@ export default async function HrDashboardPage({
 
         <Panel title="Quick actions">
           <div className="grid grid-cols-3 gap-2.5">
-            <QuickAction href="/hr/leads/new" label="Add Lead" icon={UsersRound} tint="text-sky-700" />
-            <QuickAction href="/hr/leave/new" label="Apply for Leave" icon={CalendarPlus} tint="text-blue-700" />
-            <QuickAction href="/hr/leave" label="Leave Calendar" icon={CalendarDays} tint="text-indigo-700" />
-            <QuickAction href="/hr/daily-operations" label="Daily Ops" icon={ClipboardList} tint="text-emerald-700" />
-            <QuickAction href="/hr/attendance" label="Check-in" icon={CircleCheck} tint="text-amber-800" />
-            <QuickAction href="/hr/policies" label="HR Policies" icon={BookOpen} tint="text-sky-700" />
+            <QuickAction href="/hr/leads/new" label="Add Lead" icon={UsersRound} tint="text-sky-600 dark:text-sky-300" />
+            <QuickAction href="/hr/leave/new" label="Apply for Leave" icon={CalendarPlus} tint="text-blue-600 dark:text-blue-300" />
+            <QuickAction href="/hr/leave" label="Leave Calendar" icon={CalendarDays} tint="text-indigo-600 dark:text-indigo-300" />
+            <QuickAction href="/hr/daily-operations" label="Daily Ops" icon={ClipboardList} tint="text-emerald-600 dark:text-emerald-300" />
+            <QuickAction href="/hr/attendance" label="Check-in" icon={CircleCheck} tint="text-amber-700 dark:text-amber-200" />
+            <QuickAction href="/hr/policies" label="HR Policies" icon={BookOpen} tint="text-sky-600 dark:text-sky-300" />
           </div>
         </Panel>
 
@@ -724,7 +709,7 @@ export default async function HrDashboardPage({
           extra={
             <Link
               href="/hr/performance"
-              className="text-xs font-medium text-sky-700 transition-colors hover:text-sky-800"
+              className="text-xs font-semibold text-[var(--accent)] transition-colors hover:text-[var(--accent-hover)]"
             >
               Open →
             </Link>
@@ -775,7 +760,7 @@ export default async function HrDashboardPage({
                       className="h-10 w-10 shrink-0 rounded-lg object-cover"
                     />
                   ) : (
-                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-sky-100 text-sky-700">
+                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300">
                       <CalendarDays className="h-4 w-4" />
                     </div>
                   )}
@@ -819,7 +804,7 @@ export default async function HrDashboardPage({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-[var(--text-primary)]">{name}</p>
                       <p className="truncate text-xs text-[var(--text-muted)]">
-                        {l.type} · {fmt(l.start, { day: "numeric", month: "short" })} –{" "}
+                        {l.type} · {fmt(l.start, { day: "numeric", month: "short" })} -{" "}
                         {fmt(l.end, { day: "numeric", month: "short" })}
                       </p>
                     </div>

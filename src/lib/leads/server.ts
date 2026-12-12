@@ -96,7 +96,7 @@ export async function getPendingLeadRemovalRequests(): Promise<
 > {
   const supabase = await createClient();
 
-  // Flat select first — PostgREST embeds can fail if FK names differ.
+  // Flat select first - PostgREST embeds can fail if FK names differ.
   const { data, error } = await supabase
     .from("lead_removal_requests")
     .select("id, lead_id, requested_by, reason, created_at")

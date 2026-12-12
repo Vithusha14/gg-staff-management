@@ -89,7 +89,7 @@ export async function registerMailboxNoteAction(email: string): Promise<EmailAct
         email_address: parsed.data.toLowerCase(),
         display_name: actor.fullName,
         status: "pending",
-        notes: "Registered — complete Google OAuth to send and sync mail.",
+        notes: "Registered - complete Google OAuth to send and sync mail.",
         sync_status: "needs_reauth",
         updated_at: new Date().toISOString(),
       },

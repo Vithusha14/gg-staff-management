@@ -389,7 +389,7 @@ export default async function StaffDashboardPage({
     });
   }
 
-  // Next unfinished event only (chronological — do not prefer image over newer events).
+  // Next unfinished event only (chronological - do not prefer image over newer events).
   const nextEvent = upcomingEvents.ok ? upcomingEvents.events[0] ?? null : null;
   const scheduleDate = nextEvent
     ? new Date(nextEvent.starts_at).toLocaleDateString("en-US", {
@@ -420,10 +420,10 @@ export default async function StaffDashboardPage({
           : null,
       ]
         .filter(Boolean)
-        .join(" – ")
+        .join(" - ")
     : "No schedule";
   const scheduleTitle = nextEvent?.title || "No upcoming event";
-  const scheduleLocation = nextEvent?.location || "—";
+  const scheduleLocation = nextEvent?.location || "-";
   const scheduleImage = nextEvent?.image_url || null;
 
   return (

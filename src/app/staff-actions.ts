@@ -1722,7 +1722,7 @@ export async function addLeadFollowupAction(
       status: "error",
       message:
         error?.message?.includes("policy") || error?.code === "42501"
-          ? "Could not save — confirm this lead is assigned to you."
+          ? "Could not save - confirm this lead is assigned to you."
           : "The follow-up could not be saved. Check that the lead is assigned to you and try again.",
     };
   }

@@ -35,7 +35,7 @@ export function isCompanyEmail(email: string): boolean {
   return getAllowedEmailDomains().includes(domain);
 }
 
-/** Gmail API scopes — restricted; Google verification required for production. */
+/** Gmail API scopes - restricted; Google verification required for production. */
 export const GMAIL_OAUTH_SCOPES = [
   "openid",
   "email",

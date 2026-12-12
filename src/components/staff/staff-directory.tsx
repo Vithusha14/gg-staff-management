@@ -404,13 +404,13 @@ export async function StaffDirectory({
                       <div className="flex justify-between gap-3">
                         <dt className="text-slate-500">Department</dt>
                         <dd className="truncate font-medium text-slate-700">
-                          {person.department || <Muted>—</Muted>}
+                          {person.department || <Muted>-</Muted>}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-3">
                         <dt className="text-slate-500">Email</dt>
                         <dd className="truncate font-medium text-slate-700">
-                          {person.work_email || <Muted>—</Muted>}
+                          {person.work_email || <Muted>-</Muted>}
                         </dd>
                       </div>
                     </dl>
@@ -486,7 +486,7 @@ export async function StaffDirectory({
                           </div>
                         </td>
                         <td className="px-5 py-3 text-slate-600">
-                          {person.work_email || <Muted>—</Muted>}
+                          {person.work_email || <Muted>-</Muted>}
                         </td>
                         <td className="px-5 py-3">
                           <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
@@ -494,7 +494,7 @@ export async function StaffDirectory({
                           </span>
                         </td>
                         <td className="px-5 py-3 text-slate-600">
-                          {person.department || <Muted>—</Muted>}
+                          {person.department || <Muted>-</Muted>}
                         </td>
                         <td className="px-5 py-3">
                           <StatusPill status={person.employment_status} />

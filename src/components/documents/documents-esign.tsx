@@ -237,8 +237,8 @@ export function DocumentsEsign({
                 return (
                   <div key={row.id} className="grid grid-cols-[1.2fr_0.8fr_0.8fr_0.8fr_1.4fr] gap-2 border-b border-[var(--border)] px-4 py-3 text-sm">
                     <span className="font-medium text-[var(--text-primary)]">{row.lead_name}</span>
-                    <span className="text-[var(--text-secondary)]">{row.country || "—"}</span>
-                    <span className="text-[var(--text-secondary)]">{row.counsellor || "—"}</span>
+                    <span className="text-[var(--text-secondary)]">{row.country || "-"}</span>
+                    <span className="text-[var(--text-secondary)]">{row.counsellor || "-"}</span>
                     <div>
                       <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
                         <div className="h-full rounded-full bg-sky-500" style={{ width: `${pct}%` }} />

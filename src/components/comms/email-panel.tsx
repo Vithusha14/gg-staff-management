@@ -127,7 +127,7 @@ export function EmailPanel({
             </p>
             {!gmailConfigured ? (
               <p className="mt-2 rounded-lg border border-amber-400/50 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-950 dark:text-amber-100">
-                Google OAuth env vars are not set. UI is ready — configure GOOGLE_CLIENT_ID,
+                Google OAuth env vars are not set. UI is ready - configure GOOGLE_CLIENT_ID,
                 GOOGLE_CLIENT_SECRET, EMAIL_TOKEN_ENCRYPTION_KEY, then Connect Gmail.
               </p>
             ) : null}
@@ -179,7 +179,7 @@ export function EmailPanel({
         <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
           <p className="text-sm text-[var(--text-secondary)]">
             Register your @global-guidance.com address, then complete Google OAuth. Mailboxes are
-            created in Google Workspace Admin — not from this CRM.
+            created in Google Workspace Admin - not from this CRM.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -247,7 +247,7 @@ export function EmailPanel({
             </select>
           </label>
           <p className="text-xs text-[var(--text-secondary)]">
-            To: {selectedLead?.student_email || "—"}
+            To: {selectedLead?.student_email || "-"}
           </p>
           <label className="block text-xs font-semibold text-[var(--text-muted)]">
             Template (optional)
@@ -365,7 +365,7 @@ export function EmailPanel({
                     </p>
                     <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{m.subject}</p>
                     <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
-                      {m.body_text || m.snippet || "—"}
+                      {m.body_text || m.snippet || "-"}
                     </p>
                   </article>
                 ))}

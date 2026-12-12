@@ -100,7 +100,7 @@ export default async function HrFollowupsPage({
       <SectionHeading
         eyebrow="Lead follow-ups"
         title="Staff follow-ups & reminders"
-        description="All staff lead reminders in one place — who owns each lead and when the next contact is due."
+        description="All staff lead reminders in one place - who owns each lead and when the next contact is due."
       />
 
       <section className="space-y-4">

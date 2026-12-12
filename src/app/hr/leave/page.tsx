@@ -69,7 +69,7 @@ function RequestCard({
         <StatusPill status={r.status} />
       </div>
       <p className="mt-1 text-xs text-[var(--text-muted)]">
-        {fmtDate(r.start)} – {fmtDate(r.end)} · {fmtDays(r.days)} {r.days === 1 ? "day" : "days"}
+        {fmtDate(r.start)} - {fmtDate(r.end)} · {fmtDays(r.days)} {r.days === 1 ? "day" : "days"}
         {name ? ` · ${name}` : ""}
       </p>
       {r.reason ? (
