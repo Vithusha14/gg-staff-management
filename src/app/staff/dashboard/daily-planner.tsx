@@ -468,7 +468,7 @@ export function DailyPlanner({
               />
             </div>
 
-            <button className={`${primaryBtn} w-full`} disabled={pending} onClick={handleCheckIn}>
+            <button className={`${primaryBtn} w-auto min-w-[8.5rem] px-5`} disabled={pending} onClick={handleCheckIn}>
               <LogIn className="h-4 w-4" aria-hidden />
               Check In
             </button>

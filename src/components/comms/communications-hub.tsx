@@ -145,6 +145,8 @@ type Props = {
   teammates: HubTeammate[];
   mailAccounts: HubMailAccount[];
   setupNeeded?: boolean;
+  /** When true, hide the top “Communications Hub” chrome (used inside Communication Centre). */
+  embedded?: boolean;
 };
 
 function fmt(iso: string) {
@@ -170,6 +172,7 @@ export function CommunicationsHub({
   teammates,
   mailAccounts,
   setupNeeded,
+  embedded = false,
 }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -410,58 +413,69 @@ export function CommunicationsHub({
   return (
     <div className={shell}>
       <header className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        {!embedded ? (
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <MessageSquare className="size-5 text-sky-600" aria-hidden />
+                <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                  Communications Hub
+                </h1>
+              </div>
+              <p className="mt-1 max-w-2xl text-sm font-medium text-[var(--text-secondary)]">
+                Team messaging, screen capture, location sharing, and Microsoft Teams connect.
+              </p>
+              <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
+                {roleLabel} · {currentUserName}
+              </p>
+            </div>
+            <div className="flex gap-6 text-right">
+              <div>
+                <p className="text-2xl font-semibold text-[var(--text-primary)]">{teammates.length}</p>
+                <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Team members</p>
+              </div>
+              <div>
+                <p className="text-2xl font-semibold text-[var(--text-primary)]">{channelList.length}</p>
+                <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Channels</p>
+              </div>
+              <div>
+                <p className="text-2xl font-semibold text-[var(--text-primary)]">{weekCount}</p>
+                <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Msgs this week</p>
+              </div>
+            </div>
+          </div>
+        ) : (
           <div>
-            <div className="flex items-center gap-2">
-              <MessageSquare className="size-5 text-sky-600" aria-hidden />
-              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">Communications Hub</h1>
-            </div>
-            <p className="mt-1 max-w-2xl text-sm font-medium text-[var(--text-secondary)]">
-              Team messaging, screen capture, location sharing, and Microsoft Teams connect.
-            </p>
-            <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
-              {roleLabel} · {currentUserName}
+            <h2 className="text-lg font-semibold text-[var(--text-primary)]">Team messaging</h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Internal channels, DMs, screen share, and Teams tools.
             </p>
           </div>
-          <div className="flex gap-6 text-right">
-            <div>
-              <p className="text-2xl font-semibold text-[var(--text-primary)]">{teammates.length}</p>
-              <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Team members</p>
-            </div>
-            <div>
-              <p className="text-2xl font-semibold text-[var(--text-primary)]">{channelList.length}</p>
-              <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Channels</p>
-            </div>
-            <div>
-              <p className="text-2xl font-semibold text-[var(--text-primary)]">{weekCount}</p>
-              <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Msgs this week</p>
-            </div>
-          </div>
-        </div>
+        )}
 
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <button
             type="button"
             disabled={pending || Boolean(busyTool)}
             onClick={() => void screenShare()}
-            className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-left transition hover:border-teal-400 hover:bg-teal-100 disabled:opacity-60"
+            className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-left shadow-sm transition hover:border-teal-400 hover:bg-teal-50 disabled:opacity-60"
           >
             <span className="grid size-10 place-items-center rounded-lg bg-teal-600 text-white">
               <MonitorUp className="size-5" aria-hidden />
             </span>
             <span>
-              <span className="block text-sm font-semibold text-teal-950">Share Screen</span>
-              <span className="block text-[11px] font-medium text-teal-800">Live screen share via browser</span>
+              <span className="block text-sm font-semibold text-[var(--text-primary)]">Share Screen</span>
+              <span className="block text-[11px] font-medium text-[var(--text-secondary)]">Live screen share via browser</span>
             </span>
           </button>
           <button
             type="button"
             disabled={pending || Boolean(busyTool)}
             onClick={() => void recordScreen()}
-            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:opacity-60 ${
+            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left shadow-sm transition disabled:opacity-60 ${
               recording
                 ? "border-rose-400 bg-rose-50 hover:bg-rose-100"
-                : "border-indigo-200 bg-indigo-50 hover:border-indigo-400 hover:bg-indigo-100"
+                : "border-[var(--border)] bg-[var(--bg-card)] hover:border-indigo-400 hover:bg-indigo-50"
             }`}
           >
             <span
@@ -472,10 +486,10 @@ export function CommunicationsHub({
               {recording ? <CircleStop className="size-5" aria-hidden /> : <Video className="size-5" aria-hidden />}
             </span>
             <span>
-              <span className={`block text-sm font-semibold ${recording ? "text-rose-950" : "text-indigo-950"}`}>
+              <span className={`block text-sm font-semibold ${recording ? "text-rose-950" : "text-[var(--text-primary)]"}`}>
                 {recording ? "Stop Recording" : "Record Screen"}
               </span>
-              <span className={`block text-[11px] font-medium ${recording ? "text-rose-800" : "text-indigo-800"}`}>
+              <span className={`block text-[11px] font-medium ${recording ? "text-rose-800" : "text-[var(--text-secondary)]"}`}>
                 {recording ? "Recording in progress — click to stop" : "Capture a screen recording clip"}
               </span>
             </span>
@@ -484,14 +498,14 @@ export function CommunicationsHub({
             type="button"
             disabled={pending || Boolean(busyTool)}
             onClick={() => void takeScreenshotNote()}
-            className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-100 px-4 py-3 text-left transition hover:border-amber-400 hover:bg-amber-200 disabled:opacity-60"
+            className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-left shadow-sm transition hover:border-amber-400 hover:bg-amber-50 disabled:opacity-60"
           >
             <span className="grid size-10 place-items-center rounded-lg bg-amber-600 text-white">
               <Camera className="size-5" aria-hidden />
             </span>
             <span>
-              <span className="block text-sm font-semibold text-amber-950">Screenshot</span>
-              <span className="block text-[11px] font-medium text-amber-900">Capture and share via Teams</span>
+              <span className="block text-sm font-semibold text-[var(--text-primary)]">Screenshot</span>
+              <span className="block text-[11px] font-medium text-[var(--text-secondary)]">Capture and share via Teams</span>
             </span>
           </button>
         </div>

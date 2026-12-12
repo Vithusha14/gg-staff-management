@@ -15,5 +15,5 @@ export default async function AdminLeadRiskPage({
 }) {
   await requireRole("admin");
 
-  return <LeadRiskCenter searchParams={await searchParams} />;
+  return <LeadRiskCenter searchParams={await searchParams} role="admin" canEdit />;
 }

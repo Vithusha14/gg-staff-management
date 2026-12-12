@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { FollowupFeed } from "@/components/leads/followup-feed";
 import { MyFollowupHub, type HistoryReport, type HistoryTaskDay } from "@/components/staff/my-followup-hub";
+import { StaffEmployeeFollowups } from "@/components/staff/staff-employee-followups";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,12 @@ export default async function StaffFollowupsPage({
   const params = await searchParams;
   const viewParam = typeof params.view === "string" ? params.view : "leads";
   const initialView =
-    viewParam === "tasks" || viewParam === "reports" || viewParam === "analytics" ? viewParam : "leads";
+    viewParam === "tasks" ||
+    viewParam === "reports" ||
+    viewParam === "analytics" ||
+    viewParam === "staff"
+      ? viewParam
+      : "leads";
 
   const supabase = await createClient();
   const [tasksRes, reportsRes] = await Promise.all([
@@ -81,15 +87,17 @@ export default async function StaffFollowupsPage({
   const leadSlot: ReactNode = (
     <FollowupFeed rolePrefix="staff" searchParams={params} />
   );
+  const staffSlot: ReactNode = <StaffEmployeeFollowups employeeId={profile.id} />;
 
   return (
     <div className="space-y-6">
       <SectionHeading
         title="History & productivity"
-        description="Lead follow-ups, daily task history, report archive, and your personal productivity analytics."
+        description="Lead follow-ups, HR/Admin follow-ups, daily task history, report archive, and your personal productivity analytics."
       />
       <MyFollowupHub
         leadFollowupsSlot={leadSlot}
+        staffFollowupsSlot={staffSlot}
         taskDays={taskDays}
         reports={reports}
         initialView={initialView}

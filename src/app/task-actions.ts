@@ -28,7 +28,8 @@ function refreshTasks() {
   revalidatePath("/admin/tasks");
   revalidatePath("/admin/planner");
   revalidatePath("/hr/tasks");
-  revalidatePath("/staff/tasks");
+  revalidatePath("/staff/task-board");
+  revalidatePath("/hr/my-tasks");
 }
 
 export async function createTaskAction(

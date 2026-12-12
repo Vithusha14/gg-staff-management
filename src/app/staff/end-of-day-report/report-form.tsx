@@ -46,6 +46,8 @@ type Props = {
     phone: string;
     label: string;
   }>;
+  /** Back link for staff or HR portal */
+  dashboardHref?: string;
   initial: {
     summary: string;
     incomplete: string;
@@ -189,6 +191,7 @@ export function EndOfDayReportForm({
   leadSummary,
   followupNotes,
   whatsappContacts = [],
+  dashboardHref = "/staff/dashboard",
   initial,
 }: Props) {
   const router = useRouter();
@@ -708,7 +711,7 @@ export function EndOfDayReportForm({
             Submit Report
           </button>
         ) : null}
-        <Link href="/staff/dashboard" className={ghostBtn}>
+        <Link href={dashboardHref} className={ghostBtn}>
           Back to Dashboard
         </Link>
       </div>

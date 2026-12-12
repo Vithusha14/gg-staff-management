@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAnyRole } from "@/lib/auth/server";
+import type { AuthenticatedProfile } from "@/lib/auth/types";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type EmployeeFollowupActionState = {
@@ -20,6 +22,71 @@ function field(formData: FormData, name: string) {
 function refreshFollowups() {
   revalidatePath("/hr/performance");
   revalidatePath("/admin/staff/performance");
+  revalidatePath("/staff/follow-ups");
+  revalidatePath("/staff/notifications");
+  revalidatePath("/staff", "layout");
+}
+
+function formatReminder(reminderAt: string | null | undefined) {
+  if (!reminderAt) return null;
+  try {
+    return new Date(reminderAt).toLocaleString("en-LK", { timeZone: "Asia/Colombo" });
+  } catch {
+    return reminderAt;
+  }
+}
+
+async function notifyStaffFollowup(opts: {
+  actor: AuthenticatedProfile;
+  employeeId: string;
+  category: string;
+  discussionNotes?: string | null;
+  actionItems?: string | null;
+  reminderAt?: string | null;
+  status?: string | null;
+  kind: "created" | "updated";
+}) {
+  const authorLabel = opts.actor.role === "admin" ? "Admin" : "HR";
+  const reminderLabel = formatReminder(opts.reminderAt);
+  const title =
+    opts.kind === "created"
+      ? `${authorLabel} scheduled a follow-up: ${opts.category.replace(/_/g, " ")}`
+      : `${authorLabel} updated your follow-up: ${opts.category.replace(/_/g, " ")}`;
+  const body = [
+    opts.kind === "created"
+      ? `${authorLabel} recorded a staff follow-up for you.`
+      : `${authorLabel} updated your follow-up status to ${String(opts.status ?? "").replace(/_/g, " ") || "updated"}.`,
+    opts.discussionNotes?.trim() ? opts.discussionNotes.trim().slice(0, 280) : null,
+    opts.actionItems?.trim() ? `Action items: ${opts.actionItems.trim().slice(0, 160)}` : null,
+    reminderLabel ? `Reminder / schedule: ${reminderLabel}` : null,
+    "Open My Follow-up → HR/Admin follow-ups: /staff/follow-ups?view=staff",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const payload = {
+    user_id: opts.employeeId,
+    created_by: opts.actor.id,
+    notification_type: "employee_followup",
+    title,
+    body,
+  };
+
+  const adminClient = createAdminClient();
+  if (adminClient) {
+    const { error } = await adminClient.from("notifications").insert(payload);
+    if (!error) return true;
+    console.error("Employee follow-up notification (admin client) failed.", error.message);
+  }
+
+  // Fallback: HR/Admin insert via RLS policy notifications_insert_hr_manager
+  const supabase = await createClient();
+  const { error } = await supabase.from("notifications").insert(payload);
+  if (error) {
+    console.error("Employee follow-up notification (user client) failed.", error.message);
+    return false;
+  }
+  return true;
 }
 
 export async function createEmployeeFollowupAction(
@@ -73,29 +140,48 @@ export async function createEmployeeFollowupAction(
     return { status: "error", message: "Choose an active staff member." };
   }
 
-  const { error } = await supabase.from("employee_followups").insert({
-    employee_id: employee.id,
-    author_id: actor.id,
-    category: parsed.data.category,
-    discussion_notes: parsed.data.discussion_notes,
-    action_items: parsed.data.action_items || null,
-    reminder_at: reminderAt,
-  });
+  const { data: created, error } = await supabase
+    .from("employee_followups")
+    .insert({
+      employee_id: employee.id,
+      author_id: actor.id,
+      category: parsed.data.category,
+      discussion_notes: parsed.data.discussion_notes,
+      action_items: parsed.data.action_items || null,
+      reminder_at: reminderAt,
+    })
+    .select("id")
+    .single();
 
-  if (error) {
-    console.error("Employee follow-up creation failed.", error.code ?? "unknown");
+  if (error || !created) {
+    console.error("Employee follow-up creation failed.", error?.code ?? "unknown");
     return { status: "error", message: "The follow-up could not be saved." };
   }
 
+  const notified = await notifyStaffFollowup({
+    actor,
+    employeeId: employee.id,
+    category: parsed.data.category,
+    discussionNotes: parsed.data.discussion_notes,
+    actionItems: parsed.data.action_items,
+    reminderAt,
+    kind: "created",
+  });
+
   refreshFollowups();
-  return { status: "success", message: "Employee follow-up recorded." };
+  return {
+    status: "success",
+    message: notified
+      ? "Employee follow-up recorded. Staff was notified and it appears on My Follow-up → HR/Admin follow-ups."
+      : "Employee follow-up recorded, but the staff notification could not be sent. Confirm notification policies / service role key.",
+  };
 }
 
 export async function updateEmployeeFollowupStatusAction(
   _previousState: EmployeeFollowupActionState,
   formData: FormData,
 ): Promise<EmployeeFollowupActionState> {
-  await requireAnyRole(["admin", "hr_manager"]);
+  const actor = await requireAnyRole(["admin", "hr_manager"]);
   const parsed = z
     .object({
       id: recordId,
@@ -115,7 +201,7 @@ export async function updateEmployeeFollowupStatusAction(
     .from("employee_followups")
     .update({ status: parsed.data.status })
     .eq("id", parsed.data.id)
-    .select("id")
+    .select("id, employee_id, category, discussion_notes, action_items, reminder_at, status")
     .maybeSingle();
 
   if (error || !data) {
@@ -123,6 +209,22 @@ export async function updateEmployeeFollowupStatusAction(
     return { status: "error", message: "This follow-up could not be updated." };
   }
 
+  const notified = await notifyStaffFollowup({
+    actor,
+    employeeId: data.employee_id,
+    category: String(data.category ?? "follow-up"),
+    discussionNotes: data.discussion_notes,
+    actionItems: data.action_items,
+    reminderAt: data.reminder_at,
+    status: data.status,
+    kind: "updated",
+  });
+
   refreshFollowups();
-  return { status: "success", message: "Follow-up status updated." };
+  return {
+    status: "success",
+    message: notified
+      ? "Follow-up status updated. Staff was notified."
+      : "Follow-up status updated, but the staff notification could not be sent.",
+  };
 }

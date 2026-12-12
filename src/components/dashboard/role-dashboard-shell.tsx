@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { AttendanceStatusControl } from "@/components/dashboard/attendance-status-control";
+import { ColomboDateTime } from "@/components/dashboard/colombo-datetime";
 import { GlobalSearch } from "@/components/dashboard/global-search";
 import {
   CurrentPageTitle,
@@ -79,14 +80,6 @@ export async function RoleDashboardShell({
     profile.fullName.split(/\s+/)[0] ||
     profile.fullName ||
     (profile.role === "staff" ? "Staff" : roleLabel);
-  const dateLabel = new Date().toLocaleDateString("en-US", {
-    timeZone: "Asia/Colombo",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
       <PortalNavigation role={profile.role} />
@@ -156,7 +149,7 @@ export async function RoleDashboardShell({
 
               <span className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[11px] font-semibold tabular-nums text-[var(--text-secondary)] md:inline-flex">
                 <CalendarDays className="size-3.5 text-teal-300" aria-hidden />
-                {dateLabel}
+                <ColomboDateTime />
               </span>
             </div>
           </div>

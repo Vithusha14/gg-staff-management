@@ -31,7 +31,12 @@ export async function NotificationCenter({
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const eventsPath =
     role === "admin" ? "/admin/events" : role === "hr_manager" ? "/hr/events" : "/staff/events";
-  const followupsPath = role === "staff" ? "/staff/reminders" : role === "admin" ? "/admin/leads/follow-ups" : "/hr/events";
+  const followupsPath =
+    role === "staff"
+      ? "/staff/reminders"
+      : role === "admin"
+        ? "/admin/leads/follow-ups"
+        : "/hr/events";
 
   return (
     <div className="space-y-6">
@@ -41,7 +46,7 @@ export async function NotificationCenter({
         description="Inbox plus upcoming lead calls and company events. Keep this tab open for phone-style alerts at the scheduled time."
         action={
           result.ok ? (
-            <span className="rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">
+            <span className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)]">
               {result.unread} unread
             </span>
           ) : undefined
@@ -49,9 +54,9 @@ export async function NotificationCenter({
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
               <Phone className="size-4 text-emerald-700" aria-hidden />
               Upcoming lead calls
             </h2>
@@ -60,16 +65,16 @@ export async function NotificationCenter({
             </Link>
           </div>
           {reminders.leadCalls.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No upcoming follow-up calls scheduled.</p>
+            <p className="mt-3 text-sm text-[var(--text-secondary)]">No upcoming follow-up calls scheduled.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-slate-100">
+            <ul className="mt-3 divide-y divide-[var(--border)]">
               {reminders.leadCalls.slice(0, 6).map((call) => (
                 <li key={call.id} className="py-3">
-                  <p className="text-sm font-semibold text-slate-900">{call.studentName}</p>
-                  <p className="mt-0.5 text-xs font-medium text-emerald-800">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">{call.studentName}</p>
+                  <p className="mt-0.5 text-xs font-semibold text-emerald-800">
                     {formatColombo(call.nextFollowupAt)}
                   </p>
-                  <p className="mt-1 text-xs capitalize text-slate-500">
+                  <p className="mt-1 text-xs capitalize text-[var(--text-secondary)]">
                     {call.interactionType.replace(/_/g, " ")}
                     {call.notes ? ` · ${call.notes.slice(0, 80)}` : ""}
                   </p>
@@ -79,9 +84,9 @@ export async function NotificationCenter({
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
               <CalendarDays className="size-4 text-sky-700" aria-hidden />
               Upcoming events
             </h2>
@@ -90,18 +95,18 @@ export async function NotificationCenter({
             </Link>
           </div>
           {reminders.events.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">
+            <p className="mt-3 text-sm text-[var(--text-secondary)]">
               No upcoming company events. Admin publishes these from Company Events.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-slate-100">
+            <ul className="mt-3 divide-y divide-[var(--border)]">
               {reminders.events.slice(0, 6).map((event) => (
                 <li key={event.id} className="py-3">
-                  <p className="text-sm font-semibold text-slate-900">{event.title}</p>
-                  <p className="mt-0.5 text-xs font-medium text-sky-800">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">{event.title}</p>
+                  <p className="mt-0.5 text-xs font-semibold text-sky-800">
                     {formatColombo(event.starts_at)}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
                     {[event.location, event.description?.slice(0, 80)].filter(Boolean).join(" · ") ||
                       "Company event"}
                   </p>
@@ -115,10 +120,9 @@ export async function NotificationCenter({
       {!result.ok ? (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900"
         >
-          Notifications could not be loaded. Refresh the page or contact an
-          administrator if this continues.
+          Notifications could not be loaded. Refresh the page or contact an administrator if this continues.
         </p>
       ) : result.notifications.length === 0 ? (
         <EmptyState
@@ -126,43 +130,43 @@ export async function NotificationCenter({
           description="Alerts for due follow-ups and company events will appear here when they fire."
         />
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-3">
-            <h2 className="text-sm font-bold text-slate-900">Alert inbox</h2>
+        <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm">
+          <div className="border-b border-[var(--border)] px-5 py-3">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">Alert inbox</h2>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[var(--border)]">
             {result.notifications.map((notification) => (
               <article
                 key={notification.id}
-                className={`flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between ${
-                  notification.read_at ? "" : "bg-sky-50/50"
+                className={`flex flex-col gap-4 bg-transparent p-5 sm:flex-row sm:items-start sm:justify-between ${
+                  notification.read_at ? "opacity-80" : "border-l-4 border-l-sky-500"
                 }`}
               >
                 <div className="flex min-w-0 gap-3">
                   <span
-                    className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                    className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border bg-transparent ${
                       notification.read_at
-                        ? "bg-slate-100 text-slate-500"
-                        : "bg-sky-100 text-sky-800"
+                        ? "border-[var(--border)] text-[var(--text-muted)]"
+                        : "border-sky-500 text-sky-600"
                     }`}
                   >
                     <Bell aria-hidden="true" className="size-4" />
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-bold text-slate-900">
+                      <h2 className="text-sm font-bold text-[var(--text-primary)]">
                         {notification.title}
                       </h2>
                       {!notification.read_at ? (
-                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-800">
+                        <span className="rounded-full border border-sky-500 bg-transparent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-600">
                           New
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">
                       {notification.body}
                     </p>
-                    <p className="mt-2 text-xs capitalize text-slate-400">
+                    <p className="mt-2 text-xs capitalize text-[var(--text-secondary)]">
                       {notification.notification_type.replace(/_/g, " ")} ·{" "}
                       {formatColombo(notification.created_at)}
                     </p>
@@ -174,18 +178,16 @@ export async function NotificationCenter({
               </article>
             ))}
           </div>
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3">
-            <p className="text-xs text-slate-500">
+          <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3">
+            <p className="text-xs text-[var(--text-secondary)]">
               Page {Math.min(page, pageCount)} of {pageCount}
             </p>
             <div className="flex gap-2">
               <Link
                 href={`${basePath}${page > 2 ? `?page=${page - 1}` : ""}`}
                 aria-disabled={page <= 1}
-                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 ${
-                  page <= 1
-                    ? "pointer-events-none opacity-40"
-                    : "hover:bg-slate-50"
+                className={`flex size-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-primary)] ${
+                  page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-[var(--bg-elevated)]"
                 }`}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" />
@@ -194,10 +196,8 @@ export async function NotificationCenter({
               <Link
                 href={`${basePath}?page=${Math.min(pageCount, page + 1)}`}
                 aria-disabled={page >= pageCount}
-                className={`flex size-9 items-center justify-center rounded-lg border border-slate-200 ${
-                  page >= pageCount
-                    ? "pointer-events-none opacity-40"
-                    : "hover:bg-slate-50"
+                className={`flex size-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-primary)] ${
+                  page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-[var(--bg-elevated)]"
                 }`}
               >
                 <ChevronRight aria-hidden="true" className="size-4" />

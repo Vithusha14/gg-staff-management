@@ -23,7 +23,7 @@ export function NotificationReadButton({ id }: { id: string }) {
           type="submit"
           disabled={isPending}
           aria-busy={isPending}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-200 px-3 text-xs font-bold text-sky-800 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-transparent px-3 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Check aria-hidden="true" className="size-3.5" />
           {isPending ? "Saving..." : "Mark read"}

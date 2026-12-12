@@ -90,19 +90,19 @@ export async function AttendanceCenter({
     <div className="space-y-6">
       <SectionHeading
         eyebrow="Time and attendance"
-        title={role === "staff" ? "My Attendance" : "Attendance"}
+        title={role === "staff" ? "My Attendance" : role === "hr_manager" ? "Attendance" : "Attendance"}
         description={
-          role === "staff"
-            ? "Record today's check-in and check-out. Times are recorded by the database."
+          role === "staff" || role === "hr_manager"
+            ? "Record today's check-in and check-out, then review team attendance visible to your account."
             : "Review attendance records visible to your account."
         }
       />
-      {role === "staff" && variant === "full" ? (
+      {(role === "staff" || role === "hr_manager") && variant === "full" ? (
         <>
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <h3 className="font-bold text-slate-900">Today</h3>
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6">
+          <h3 className="font-bold text-[var(--text-primary)]">My check-in today</h3>
           <div className="mt-2"><ColomboClock /></div>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             {todaysRecord
               ? `Checked in at ${formatTime(todaysRecord.check_in_at)}`
               : "No attendance record has been recorded for today."}
@@ -118,11 +118,11 @@ export async function AttendanceCenter({
               <CheckOutControl id={todaysRecord.id} />
             )}
           </div>
-          <p className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
-            Location, GPS, work mode, and working-hour rules are not configured in the current database. This check-in does not collect location data or infer late status.
+          <p className="mt-4 border-t border-[var(--border)] pt-3 text-xs leading-5 text-[var(--text-muted)]">
+            Times use Asia/Colombo. This check-in does not collect location data or infer late status.
           </p>
         </section>
-        <DailyPlanSummary userId={userId} />
+        {role === "staff" ? <DailyPlanSummary userId={userId} /> : null}
         </>
       ) : null}
       {loadError ? (
@@ -138,9 +138,9 @@ export async function AttendanceCenter({
           description="Attendance records will appear here after team members check in."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm">
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-[var(--bg-elevated)] text-xs uppercase tracking-wide text-[var(--text-muted)]">
               <tr>
                 {role !== "staff" ? <th className="px-5 py-3">Employee</th> : null}
                 <th className="px-5 py-3">Work date</th>
@@ -149,23 +149,23 @@ export async function AttendanceCenter({
                 <th className="px-5 py-3">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--border)]">
               {rows.map((row) => (
                 <tr key={row.id}>
                   {role !== "staff" ? (
-                    <td className="px-5 py-4 font-medium text-slate-800">
+                    <td className="px-5 py-4 font-medium text-[var(--text-primary)]">
                       {names.get(row.employee_id) ?? "Team member"}
                     </td>
                   ) : null}
-                  <td className="px-5 py-4 text-slate-700">{row.work_date}</td>
-                  <td className="px-5 py-4 text-slate-600">
+                  <td className="px-5 py-4 text-[var(--text-primary)]">{row.work_date}</td>
+                  <td className="px-5 py-4 text-[var(--text-secondary)]">
                     {formatTime(row.check_in_at)}
                   </td>
-                  <td className="px-5 py-4 text-slate-600">
+                  <td className="px-5 py-4 text-[var(--text-secondary)]">
                     {row.check_out_at ? formatTime(row.check_out_at) : "-"}
                   </td>
                   <td className="px-5 py-4">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)]">
                       {row.check_out_at ? "Complete" : "Checked in"}
                     </span>
                   </td>

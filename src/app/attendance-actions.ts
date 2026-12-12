@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth/server";
+import { requireAnyRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { colomboDate } from "@/lib/attendance/today";
 
@@ -26,7 +26,7 @@ export async function checkInAction(
 ): Promise<AttendanceActionState> {
   void _previousState;
   void _formData;
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const workDate = colomboDate();
 
@@ -56,14 +56,22 @@ export async function checkInAction(
     .insert({ employee_id: profile.id, work_date: workDate });
 
   if (error) {
-    console.error("Attendance check-in failed.", error.code ?? "unknown");
+    console.error("Attendance check-in failed.", {
+      code: error.code,
+      message: error.message,
+    });
     if (error.code === "23505") refreshAttendance();
+    const denied =
+      error.code === "42501" ||
+      /permission|policy|not authorized|only staff/i.test(error.message ?? "");
     return {
       status: "error",
       message:
         error.code === "23505"
           ? "You already have an attendance record for today."
-          : "Check-in could not be recorded. Please try again.",
+          : denied
+            ? "Check-in is blocked by attendance permissions. Ask Admin to apply the latest database migration, then try again."
+            : "Check-in could not be recorded. Please try again.",
     };
   }
 
@@ -75,7 +83,7 @@ export async function checkOutAction(
   _previousState: AttendanceActionState,
   formData: FormData,
 ): Promise<AttendanceActionState> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const parsed = recordIdSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) {
     return { status: "error", message: "Invalid attendance record." };

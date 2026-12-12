@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth/server";
+import { requireAnyRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { PIPELINE_STAGES } from "@/lib/leads/pipeline-stages";
 
@@ -52,61 +52,102 @@ function refresh(leadId: string) {
   revalidatePath(`/staff/leads/${leadId}`);
   revalidatePath("/staff/leads");
   revalidatePath("/staff/leads/centre");
+  revalidatePath("/staff/leads/red-flags");
   revalidatePath("/staff/follow-ups");
   revalidatePath("/admin/leads");
   revalidatePath("/admin/leads/centre");
   revalidatePath("/admin/leads/red-flags");
   revalidatePath("/hr/leads");
+  revalidatePath("/hr/leads/centre");
+  revalidatePath("/hr/leads/red-flags");
+  revalidatePath(`/hr/leads/${leadId}`);
+  revalidatePath(`/admin/leads/${leadId}`);
 }
 
 export async function saveStaffLeadAction(input: LeadProfileInput): Promise<LeadProfileResult> {
-  await requireRole("staff");
+  const actor = await requireAnyRole(["staff", "hr_manager", "admin"]);
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Review the lead details." };
   }
   const d = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.rpc("staff_update_lead", {
-    p_lead_id: d.leadId,
-    p_phone: d.phone,
-    p_email: d.email,
-    p_destination: d.destination,
-    p_course: d.course,
-    p_study_level: d.studyLevel,
-    p_english_test: d.englishTest,
-    p_source: d.source,
-    p_university: d.university,
-    p_intake: d.intake,
-    p_budget: d.budget,
-    p_score: d.score === "" ? null : Number(d.score),
-    p_pipeline_stage: d.pipelineStage,
-    p_next_action: d.nextAction,
-    p_notes: d.notes,
-  });
-  if (error) {
-    console.error("Staff lead update failed.", error.code ?? "unknown", error.message);
-    return {
-      ok: false,
-      message:
-        error.code === "23505"
-          ? "Another lead already uses this email or phone number."
-          : error.code === "42501"
-            ? "This lead is not assigned to you."
+
+  if (actor.role === "staff") {
+    const { error } = await supabase.rpc("staff_update_lead", {
+      p_lead_id: d.leadId,
+      p_phone: d.phone,
+      p_email: d.email,
+      p_destination: d.destination,
+      p_course: d.course,
+      p_study_level: d.studyLevel,
+      p_english_test: d.englishTest,
+      p_source: d.source,
+      p_university: d.university,
+      p_intake: d.intake,
+      p_budget: d.budget,
+      p_score: d.score === "" ? null : Number(d.score),
+      p_pipeline_stage: d.pipelineStage,
+      p_next_action: d.nextAction,
+      p_notes: d.notes,
+    });
+    if (error) {
+      console.error("Staff lead update failed.", error.code ?? "unknown", error.message);
+      return {
+        ok: false,
+        message:
+          error.code === "23505"
+            ? "Another lead already uses this email or phone number."
+            : error.code === "42501"
+              ? "This lead is not assigned to you."
+              : "The lead could not be saved. Please try again.",
+      };
+    }
+  } else {
+    const { error } = await supabase
+      .from("leads")
+      .update({
+        student_phone: d.phone || null,
+        student_email: d.email || null,
+        destination: d.destination || null,
+        course_interest: d.course || null,
+        study_level: d.studyLevel || null,
+        english_test: d.englishTest || null,
+        source: d.source || null,
+        university: d.university || null,
+        intake: d.intake || null,
+        budget: d.budget || null,
+        score: d.score === "" ? null : Number(d.score),
+        pipeline_stage: d.pipelineStage,
+        next_action: d.nextAction || null,
+        notes: d.notes || null,
+      })
+      .eq("id", d.leadId);
+    if (error) {
+      console.error("Lead profile update failed.", error.code ?? "unknown", error.message);
+      return {
+        ok: false,
+        message:
+          error.code === "23505"
+            ? "Another lead already uses this email or phone number."
             : "The lead could not be saved. Please try again.",
-    };
+      };
+    }
   }
+
   refresh(d.leadId);
   return { ok: true, message: "Lead details saved." };
 }
 
 export async function flagLeadAction(leadId: string, reason: string): Promise<LeadProfileResult> {
-  await requireRole("staff");
+  const actor = await requireAnyRole(["staff", "hr_manager", "admin"]);
   if (!z.string().uuid().safeParse(leadId).success) return { ok: false, message: "Invalid lead." };
   const clean = reason.trim().slice(0, 500);
   if (!clean) return { ok: false, message: "Add a reason so Admin and HR know why this lead is important." };
 
   const supabase = await createClient();
+
+  // Profile flag columns (Lead Centre + Red Flags fallback)
   const { error } = await supabase.rpc("staff_flag_lead", {
     p_lead_id: leadId,
     p_reason: clean,
@@ -114,8 +155,26 @@ export async function flagLeadAction(leadId: string, reason: string): Promise<Le
   });
   if (error) {
     console.error("Lead flag failed.", error.code ?? "unknown", error.message);
-    return { ok: false, message: "The lead could not be marked as important." };
+    return {
+      ok: false,
+      message:
+        error.code === "42501"
+          ? "You can only flag leads assigned to you (or use HR/Admin)."
+          : "The lead could not be marked as important.",
+    };
   }
+
+  // Optional history table — success does not depend on it
+  void supabase.from("lead_flags").insert({
+    lead_id: leadId,
+    reason: clean,
+    flagged_by: actor.id,
+    is_active: true,
+  });
+
   refresh(leadId);
-  return { ok: true, message: "Marked as important. Admin and HR can see it in Red Flags." };
+  return {
+    ok: true,
+    message: "Marked as important. It now appears on Red Flags for Staff, HR and Admin.",
+  };
 }

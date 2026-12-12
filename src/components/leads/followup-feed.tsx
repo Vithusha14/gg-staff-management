@@ -10,7 +10,7 @@ export async function FollowupFeed({
   rolePrefix,
   searchParams,
 }: {
-  rolePrefix: "admin" | "staff";
+  rolePrefix: "admin" | "staff" | "hr";
   searchParams: Record<string, string | string[] | undefined>;
 }) {
   const rawPage = Array.isArray(searchParams.page)
@@ -22,10 +22,14 @@ export async function FollowupFeed({
     return <LeadWorkflowUnavailable />;
   }
   const result = await getFollowupFeed(page, 25);
-  const leadBasePath = `/${rolePrefix}/leads`;
-  const feedPath = rolePrefix === "admin"
-    ? "/admin/leads/follow-ups"
-    : "/staff/follow-ups";
+  const leadBasePath =
+    rolePrefix === "hr" ? "/hr/leads" : `/${rolePrefix}/leads`;
+  const feedPath =
+    rolePrefix === "admin"
+      ? "/admin/leads/follow-ups"
+      : rolePrefix === "hr"
+        ? "/hr/follow-ups"
+        : "/staff/follow-ups";
   const viewParam = Array.isArray(searchParams.view)
     ? searchParams.view[0]
     : searchParams.view;
@@ -41,13 +45,19 @@ export async function FollowupFeed({
   };
   const count = result.ok ? result.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / 25));
-  const canEdit = rolePrefix === "admin";
+  const canEdit = rolePrefix === "admin" || rolePrefix === "hr";
 
   return (
     <div className="space-y-6">
       <SectionHeading
         eyebrow="Lead activity"
-        title={rolePrefix === "staff" ? "Follow-up records" : "Follow-up history"}
+        title={
+          rolePrefix === "staff"
+            ? "Follow-up records"
+            : rolePrefix === "hr"
+              ? "All staff follow-up history"
+              : "Follow-up history"
+        }
         description="Review recorded interactions, notes, outcomes, and the next contact dates entered by the team."
       />
       <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-medium leading-6 text-[var(--text-primary)] shadow-sm">
@@ -71,14 +81,14 @@ export async function FollowupFeed({
           description="Follow-up interactions will appear here after they are logged on a lead."
         />
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm">
-          <div className="divide-y divide-[var(--border)]">
+        <section className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             {result.items.map((item) => (
               <article
                 key={item.id}
-                className="grid gap-3 p-5 sm:grid-cols-[1fr_auto] sm:items-start"
+                className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm"
               >
-                <div>
+                <div className="min-w-0 flex-1">
                   <Link
                     href={`${leadBasePath}/${item.lead.id}`}
                     className="font-semibold text-sky-700 hover:text-sky-800"
@@ -101,7 +111,7 @@ export async function FollowupFeed({
                   ) : null}
                 </div>
                 {item.next_followup_at || canEdit ? (
-                  <div>
+                  <div className="mt-auto">
                     <FollowupCalendarDialog
                       canEdit={canEdit}
                       followup={{
@@ -119,7 +129,7 @@ export async function FollowupFeed({
               </article>
             ))}
           </div>
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3">
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-5 py-3 shadow-sm">
             <p className="text-xs font-medium text-[var(--text-muted)]">
               Page {Math.min(page, pageCount)} of {pageCount}
             </p>

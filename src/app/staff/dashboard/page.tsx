@@ -424,9 +424,9 @@ export default async function StaffDashboardPage({
       ]
         .filter(Boolean)
         .join(" – ")
-    : "09:00 – 17:00";
-  const scheduleTitle = nextEvent?.title || "Office Check-in";
-  const scheduleLocation = nextEvent?.location || "Head Office · Colombo";
+    : "No schedule";
+  const scheduleTitle = nextEvent?.title || "No upcoming event";
+  const scheduleLocation = nextEvent?.location || "—";
   const scheduleImage = nextEvent?.image_url || null;
 
   return (

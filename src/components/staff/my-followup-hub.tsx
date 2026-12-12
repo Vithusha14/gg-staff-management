@@ -30,9 +30,10 @@ type RangeKey = "today" | "week" | "month" | "custom";
 
 type Props = {
   leadFollowupsSlot: ReactNode;
+  staffFollowupsSlot?: ReactNode;
   taskDays: HistoryTaskDay[];
   reports: HistoryReport[];
-  initialView?: "leads" | "tasks" | "reports" | "analytics";
+  initialView?: "leads" | "staff" | "tasks" | "reports" | "analytics";
 };
 
 const card =
@@ -79,7 +80,13 @@ function Donut({ completed, total }: { completed: number; total: number }) {
   );
 }
 
-export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialView = "leads" }: Props) {
+export function MyFollowupHub({
+  leadFollowupsSlot,
+  staffFollowupsSlot,
+  taskDays,
+  reports,
+  initialView = "leads",
+}: Props) {
   const [view, setView] = useState(initialView);
   const [selectedDate, setSelectedDate] = useState<string | null>(taskDays[0]?.date ?? null);
   const [range, setRange] = useState<RangeKey>("week");
@@ -119,6 +126,7 @@ export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialVie
 
   const tabs = [
     { id: "leads" as const, label: "Lead follow-ups" },
+    { id: "staff" as const, label: "HR/Admin follow-ups" },
     { id: "tasks" as const, label: "Task history" },
     { id: "reports" as const, label: "Report history" },
     { id: "analytics" as const, label: "Productivity" },
@@ -143,7 +151,7 @@ export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialVie
         ))}
       </div>
 
-      {view !== "leads" ? (
+      {view !== "leads" && view !== "staff" ? (
         <div className="flex flex-wrap items-end gap-3">
           {(
             [
@@ -186,6 +194,7 @@ export function MyFollowupHub({ leadFollowupsSlot, taskDays, reports, initialVie
       ) : null}
 
       {view === "leads" ? leadFollowupsSlot : null}
+      {view === "staff" ? staffFollowupsSlot : null}
 
       {view === "tasks" ? (
         <div className="grid gap-4 lg:grid-cols-[280px_1fr]">

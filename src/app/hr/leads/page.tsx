@@ -10,5 +10,5 @@ export default async function HrLeadsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireRole("hr_manager");
-  redirect("/hr/dashboard");
+  redirect("/hr/leads/centre");
 }

@@ -54,27 +54,53 @@ function first(value: string | string[] | undefined) {
 
 function ErrorBox({ message }: { message: string }) {
   return (
-    <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+    <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
       {message}
     </p>
   );
 }
 
-export async function LeadRiskCenter({ searchParams }: { searchParams: SearchParams }) {
+export async function LeadRiskCenter({
+  searchParams,
+  role = "admin",
+  canEdit = true,
+}: {
+  searchParams: SearchParams;
+  role?: "admin" | "hr_manager" | "staff";
+  /** Staff may view only; HR/Admin can add or clear manual flags. */
+  canEdit?: boolean;
+}) {
   await connection();
   const search = first(searchParams.search).trim().slice(0, 100);
   const category = first(searchParams.category);
   const notice = first(searchParams.notice);
   const errorNotice = first(searchParams.error);
+  const basePath =
+    role === "hr_manager"
+      ? "/hr/leads/red-flags"
+      : role === "staff"
+        ? "/staff/leads/red-flags"
+        : "/admin/leads/red-flags";
+  const detailBase =
+    role === "hr_manager"
+      ? "/hr/leads/centre"
+      : role === "staff"
+        ? "/staff/leads/centre"
+        : "/admin/leads";
 
   if (!(await isLeadWorkflowReady())) {
     return <ErrorBox message="Lead risk signals are unavailable until the database readiness check succeeds." />;
   }
 
   const supabase = await createClient();
+  const leadSelectWithFlags =
+    "id, student_name, student_email, student_phone, course_interest, source, status, notes, created_by, assigned_to, created_at, updated_at, is_flagged, flag_reason";
+  const leadSelectBasic =
+    "id, student_name, student_email, student_phone, course_interest, source, status, notes, created_by, assigned_to, created_at, updated_at";
+
   let leadQuery = supabase
     .from("leads")
-    .select("id, student_name, student_email, student_phone, course_interest, source, status, notes, created_by, assigned_to, created_at, updated_at", { count: "exact" })
+    .select(leadSelectWithFlags, { count: "exact" })
     .order("updated_at", { ascending: false })
     .limit(200);
   if (search) {
@@ -82,12 +108,68 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
     const pattern = `*${safeSearch}*`;
     leadQuery = leadQuery.or(`student_name.ilike.${pattern},student_email.ilike.${pattern},student_phone.ilike.${pattern},course_interest.ilike.${pattern}`);
   }
-  const { data: leadData, error: leadError } = await leadQuery;
-  const parsedLeads = leadSchema.array().safeParse(leadData ?? []);
+  let leadData: Record<string, unknown>[] | null = null;
+  let leadError: { code?: string; message?: string } | null = null;
+  {
+    const firstTry = await leadQuery;
+    leadData = (firstTry.data as Record<string, unknown>[] | null) ?? null;
+    leadError = firstTry.error;
+  }
+  // Fallback if is_flagged columns are not migrated yet
+  if (leadError && /is_flagged|flag_reason|42703|PGRST204/i.test(`${leadError.code} ${leadError.message}`)) {
+    let fallback = supabase
+      .from("leads")
+      .select(leadSelectBasic, { count: "exact" })
+      .order("updated_at", { ascending: false })
+      .limit(200);
+    if (search) {
+      const safeSearch = search.replace(/[^\p{L}\p{N}\s@+._-]/gu, " ");
+      const pattern = `*${safeSearch}*`;
+      fallback = fallback.or(
+        `student_name.ilike.${pattern},student_email.ilike.${pattern},student_phone.ilike.${pattern},course_interest.ilike.${pattern}`,
+      );
+    }
+    const retry = await fallback;
+    leadData = (retry.data as Record<string, unknown>[] | null) ?? null;
+    leadError = retry.error;
+  }
+  // leadSchema may omit is_flagged — parse core fields then attach extras
+  const parsedLeads = leadSchema.array().safeParse(
+    (leadData ?? []).map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        id: r.id,
+        student_name: r.student_name,
+        student_email: r.student_email ?? null,
+        student_phone: r.student_phone ?? null,
+        course_interest: r.course_interest ?? null,
+        source: r.source ?? null,
+        status: r.status,
+        notes: r.notes ?? null,
+        created_by: r.created_by,
+        assigned_to: r.assigned_to ?? null,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      };
+    }),
+  );
   if (leadError || !parsedLeads.success) {
     console.error("Lead risk signals query failed.", leadError?.code ?? "invalid_data");
     return <ErrorBox message="Lead risk signals could not be loaded." />;
   }
+
+  const flaggedMeta = new Map(
+    (leadData ?? []).map((row) => {
+      const r = row as Record<string, unknown>;
+      return [
+        String(r.id),
+        {
+          is_flagged: r.is_flagged === true,
+          flag_reason: r.flag_reason == null ? null : String(r.flag_reason),
+        },
+      ] as const;
+    }),
+  );
 
   const leads = parsedLeads.data;
   const leadIds = leads.map((lead) => lead.id);
@@ -124,40 +206,31 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
     return <ErrorBox message="Lead assignment or follow-up context could not be loaded." />;
   }
 
-  const migrationErrorCodes = ["42P01", "42703", "PGRST204", "PGRST205"];
+  // lead_flags table is optional — Red Flags works from leads.is_flagged when it is missing/denied.
   const storageError = flagsResult.error ?? flagEventsResult.error;
-  const flagsUnavailable = Boolean(storageError && migrationErrorCodes.includes(storageError.code ?? ""));
-  if (storageError && !flagsUnavailable) {
-    console.error("Manual lead flag query failed.", storageError.code ?? "unknown");
-    return <ErrorBox message="Manual lead flags could not be loaded." />;
-  }
-  if (flagsUnavailable) {
-    console.error("Manual lead flag storage is unavailable.", flagsResult.error?.code ?? "missing_schema");
+  const flagsTableOk = !storageError;
+  if (storageError) {
+    console.error(
+      "Optional lead_flags query skipped.",
+      storageError.code ?? "unknown",
+      storageError.message,
+    );
   }
 
-  const parsedFlags = leadFlagSchema.array().safeParse(flagsResult.data ?? []);
-  if (!flagsUnavailable && !parsedFlags.success) {
-    console.error("Manual lead flags query returned invalid data.");
-    return <ErrorBox message="Manual lead flags could not be loaded." />;
-  }
-  const activeFlags = flagsUnavailable ? [] : parsedFlags.success ? parsedFlags.data : [];
+  const parsedFlags = leadFlagSchema.array().safeParse(flagsTableOk ? flagsResult.data ?? [] : []);
+  const activeFlags = parsedFlags.success ? parsedFlags.data : [];
 
-  const parsedFlagEvents = leadFlagEventSchema.array().safeParse(flagsUnavailable ? [] : flagEventsResult.data ?? []);
-  if (!parsedFlagEvents.success) {
-    console.error("Manual lead flag history query returned invalid data.");
-    return <ErrorBox message="Manual lead flag history could not be loaded." />;
-  }
+  const parsedFlagEvents = leadFlagEventSchema.array().safeParse(
+    flagsTableOk ? flagEventsResult.data ?? [] : [],
+  );
+  const flagEvents = parsedFlagEvents.success ? parsedFlagEvents.data : [];
 
   const historyActorIds = [
-    ...new Set(parsedFlagEvents.data.flatMap((event) => (event.actor_id ? [event.actor_id] : []))),
+    ...new Set(flagEvents.flatMap((event) => (event.actor_id ? [event.actor_id] : []))),
   ];
-  const { data: historyActors, error: historyActorsError } = historyActorIds.length
+  const { data: historyActors } = historyActorIds.length
     ? await supabase.from("profiles").select("id, first_name, last_name").in("id", historyActorIds)
-    : { data: [], error: null };
-  if (historyActorsError) {
-    console.error("Manual lead flag history actor lookup failed.", historyActorsError.code ?? "unknown");
-    return <ErrorBox message="Manual lead flag history could not be loaded." />;
-  }
+    : { data: [] as { id: string; first_name: string | null; last_name: string | null }[] };
   const historyActorNames = new Map(
     (historyActors ?? []).map((actor) => [
       actor.id,
@@ -166,7 +239,7 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
   );
 
   const flagHistoryByLead = new Map<string, z.infer<typeof leadFlagEventSchema>[]>();
-  for (const event of parsedFlagEvents.data) {
+  for (const event of flagEvents) {
     const history = flagHistoryByLead.get(event.lead_id) ?? [];
     history.push(event);
     flagHistoryByLead.set(event.lead_id, history);
@@ -189,6 +262,7 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
   const allRows = leads.map((lead) => {
     const recent = latestFollowup.get(lead.id);
     const manualFlags = flagsByLead.get(lead.id) ?? [];
+    const profileFlag = flaggedMeta.get(lead.id);
     const dropped = lead.status === "unqualified";
     const noContact = !lead.student_email && !lead.student_phone;
     const overdue =
@@ -198,9 +272,24 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
 
     const flags: FlagKey[] = [];
     const reasons: { title: string; detail: string }[] = [];
+    let resolvedManual = manualFlags;
     if (manualFlags.length) {
       flags.push("manual");
       for (const flag of manualFlags) reasons.push({ title: "Manual Flag", detail: flag.reason });
+    } else if (profileFlag?.is_flagged) {
+      flags.push("manual");
+      const detail = profileFlag.flag_reason || "Marked important from Lead Centre";
+      reasons.push({ title: "Manual Flag", detail });
+      // Synthetic id so HR/Admin can clear via profile flag RPC when lead_flags row is missing
+      resolvedManual = [
+        {
+          id: `profile:${lead.id}`,
+          lead_id: lead.id,
+          reason: detail,
+          flagged_by: lead.assigned_to ?? lead.created_by,
+          flagged_at: lead.updated_at ?? lead.created_at,
+        },
+      ];
     }
     if (dropped) {
       flags.push("dropped");
@@ -219,7 +308,7 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
       lead,
       flags,
       reasons,
-      manualFlags,
+      manualFlags: resolvedManual,
       flagHistory: flagHistoryByLead.get(lead.id) ?? [],
       lastActivity: recent?.created_at ?? lead.updated_at ?? lead.created_at,
     };
@@ -245,21 +334,21 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
 
   const cards = [
     { label: "Flagged Leads", value: counts.flagged, accent: "border-t-pink-500" },
-    { label: "Manual", value: flagsUnavailable ? "-" : counts.manual, accent: "border-t-red-500" },
+    { label: "Manual", value: counts.manual, accent: "border-t-red-500" },
     { label: "Dropped", value: counts.dropped, accent: "border-t-orange-400" },
     { label: "Overdue Follow-up", value: counts.overdue, accent: "border-t-pink-500" },
     { label: "No Contact", value: counts.noContact, accent: "border-t-amber-400" },
   ];
 
   const inputClass =
-    "h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-500";
+    "h-9 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] placeholder:text-slate-500";
 
   return (
     <div className="lead-workspace space-y-5" data-lead-workspace="red-flags">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold text-slate-100">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-[var(--text-primary)]">
             <Flag aria-hidden="true" className="size-5 fill-red-500 text-red-500" />
             Red Flags
           </h2>
@@ -269,19 +358,24 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
         </div>
         <div className="flex items-center gap-2">
           <Link
-            href="/admin/leads/red-flags"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-bold text-slate-100 hover:bg-slate-800"
+            href={basePath}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
           >
             <RefreshCw aria-hidden="true" className="size-4" />
             Refresh
           </Link>
-          <RedFlagsExportButton />
+          {canEdit ? <RedFlagsExportButton /> : null}
         </div>
       </div>
+      {!canEdit ? (
+        <p className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
+          View only — Staff can see red flags. Only HR or Admin can add or clear manual flags.
+        </p>
+      ) : null}
 
       {/* Notices */}
       {notice === "flagged" || notice === "cleared" ? (
-        <p role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+        <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           {notice === "flagged" ? "Manual flag added." : "Manual flag cleared."}
         </p>
       ) : null}
@@ -290,21 +384,16 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
           message={
             errorNotice === "invalid"
               ? "Check the selected lead and flag reason, then try again."
-              : "The manual flag could not be saved. Check that the lead flag migration is applied."
+              : "The manual flag could not be saved. Try again from Lead Centre Flag, or contact Admin."
           }
         />
-      ) : null}
-      {flagsUnavailable ? (
-        <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
-          Manual flag storage is unavailable. Apply the lead flags migration to add and manage manual flags.
-        </p>
       ) : null}
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {cards.map((card) => (
-          <div key={card.label} className={`rounded-xl border border-t-2 border-slate-700 bg-slate-900 p-4 ${card.accent}`}>
-            <p className="text-2xl font-bold text-slate-100">{card.value}</p>
+          <div key={card.label} className={`rounded-xl border border-t-2 border-[var(--border)] bg-[var(--bg-card)] p-4 ${card.accent}`}>
+            <p className="text-2xl font-bold text-[var(--text-primary)]">{card.value}</p>
             <p className="mt-1 text-xs text-slate-400">{card.label}</p>
           </div>
         ))}
@@ -327,11 +416,11 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
           <option value="no-contact">No contact</option>
           <option value="overdue">Overdue follow-up</option>
         </select>
-        <button type="submit" className="h-9 rounded-lg border border-slate-700 bg-slate-900 px-4 text-xs font-bold text-slate-100 hover:bg-slate-800">
+        <button type="submit" className="h-9 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-4 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]">
           Apply
         </button>
         {search || category ? (
-          <Link href="/admin/leads/red-flags" className="h-9 content-center px-2 text-xs font-semibold text-slate-400 hover:text-slate-200">
+          <Link href={basePath} className="h-9 content-center px-2 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]">
             Reset
           </Link>
         ) : null}
@@ -339,14 +428,14 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
 
       {/* Table */}
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-slate-700 bg-slate-900 p-8 text-center">
-          <p className="text-sm font-semibold text-slate-100">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-8 text-center">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">
             {search || category ? "No matching red flags" : "No red flags right now"}
           </p>
           <p className="mt-1 text-xs text-slate-400">Flags appear only when the lead data supports them.</p>
         </div>
       ) : (
-        <section className="overflow-x-auto rounded-xl border border-slate-700 bg-slate-900">
+        <section className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr className="border-b border-slate-800">
@@ -364,13 +453,20 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
                 const shortId = `GG-L-${lead.id.slice(0, 6).toUpperCase()}`;
                 const isDropped = lead.status === "unqualified";
                 return (
-                  <tr key={lead.id} className="align-top hover:bg-slate-800/40">
+                  <tr key={lead.id} className="align-top hover:bg-[var(--bg-elevated)]/40">
                     <td className="px-5 py-4">
-                      <p className="font-bold text-slate-100">{lead.student_name}</p>
+                      <p className="font-bold text-[var(--text-primary)]">{lead.student_name}</p>
                       <p className="mt-0.5 text-[11px] text-slate-500">{lead.course_interest || "Course not specified"}</p>
                     </td>
                     <td className="px-3 py-4">
-                      <Link href={`/admin/leads/${lead.id}`} className="font-mono text-xs font-semibold text-indigo-400 hover:text-indigo-300">
+                      <Link
+                        href={
+                          role === "admin"
+                            ? `${detailBase}/${lead.id}`
+                            : `${detailBase}?lead=${lead.id}&tab=profile`
+                        }
+                        className="font-mono text-xs font-semibold text-sky-700 hover:text-sky-800"
+                      >
                         {shortId}
                       </Link>
                     </td>
@@ -440,10 +536,14 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
                     <td className="px-5 py-4 print:hidden">
                       <div className="flex items-center justify-end gap-1.5">
                         <Link
-                          href={`/admin/leads/${lead.id}`}
+                          href={
+                            role === "admin"
+                              ? `${detailBase}/${lead.id}`
+                              : `${detailBase}?lead=${lead.id}&tab=profile`
+                          }
                           aria-label={`View ${lead.student_name}`}
                           title="View lead"
-                          className="grid size-8 place-items-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                          className="grid size-8 place-items-center rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-sky-50"
                         >
                           <Eye aria-hidden="true" className="size-4" />
                         </Link>
@@ -452,44 +552,45 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
                             href={`tel:${lead.student_phone}`}
                             aria-label={`Call ${lead.student_name}`}
                             title="Call"
-                            className="grid size-8 place-items-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                            className="grid size-8 place-items-center rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-sky-50"
                           >
                             <Phone aria-hidden="true" className="size-4" />
                           </a>
                         ) : (
                           <span
                             title="No phone number"
-                            className="grid size-8 cursor-not-allowed place-items-center rounded-lg border border-slate-800 bg-slate-900 text-slate-600"
+                            className="grid size-8 cursor-not-allowed place-items-center rounded-lg border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)]"
                           >
                             <Phone aria-hidden="true" className="size-4" />
                           </span>
                         )}
 
-                        {/* Flag / un-flag */}
-                        {flagsUnavailable ? null : manualFlags.length ? (
+                        {/* Flag / un-flag — editors only */}
+                        {!canEdit ? null : manualFlags.length ? (
                           <form action={clearLeadFlagAction}>
                             <input type="hidden" name="flag_id" value={manualFlags[0].id} />
+                            <input type="hidden" name="lead_id" value={lead.id} />
                             <button
                               type="submit"
                               title="Clear manual flag"
                               aria-label="Clear manual flag"
-                              className="grid size-8 place-items-center rounded-lg border border-red-500/50 bg-red-500/15 text-red-400 hover:bg-red-500/25"
+                              className="grid size-8 place-items-center rounded-lg border border-red-500/50 bg-red-500/15 text-red-700 hover:bg-red-500/25"
                             >
                               <Flag aria-hidden="true" className="size-4 fill-current" />
                             </button>
                           </form>
-                        ) : (
+                        ) : canEdit ? (
                           <details className="relative">
                             <summary
                               title="Add manual flag"
                               aria-label="Add manual flag"
-                              className="grid size-8 cursor-pointer list-none place-items-center rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 [&::-webkit-details-marker]:hidden"
+                              className="grid size-8 cursor-pointer list-none place-items-center rounded-lg border border-amber-500/40 bg-amber-50 text-amber-800 hover:bg-amber-100 [&::-webkit-details-marker]:hidden"
                             >
                               <Flag aria-hidden="true" className="size-4 fill-current" />
                             </summary>
                             <form
                               action={createLeadFlagAction}
-                              className="absolute right-0 top-9 z-20 w-64 space-y-2 rounded-lg border border-slate-700 bg-slate-950 p-3 shadow-xl"
+                              className="absolute right-0 top-9 z-20 w-64 space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-xl"
                             >
                               <input type="hidden" name="lead_id" value={lead.id} />
                               <input
@@ -504,7 +605,7 @@ export async function LeadRiskCenter({ searchParams }: { searchParams: SearchPar
                               </button>
                             </form>
                           </details>
-                        )}
+                        ) : null}
                       </div>
                     </td>
                   </tr>
