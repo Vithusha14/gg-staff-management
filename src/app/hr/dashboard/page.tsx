@@ -382,7 +382,7 @@ export default async function HrDashboardPage({
         .eq("work_date", selected),
       supabase.from("leave_requests").select("*").limit(500),
       supabase.from("announcements").select("*").limit(20),
-      listUpcomingEvents({ role: profile.role, includePastHours: 6, limit: 12 }),
+      listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 12 }),
     ]);
 
   const myAttendanceToday = ((attendanceRes.data ?? []) as Row[]).find(
@@ -719,19 +719,20 @@ export default async function HrDashboardPage({
 
         <Panel
           title="HR announcements"
-          href="/hr/announcements"
+          href="/hr/performance"
+          hrefLabel="Staff Follow-Ups"
           extra={
             <Link
-              href="/hr/announcements/new"
+              href="/hr/performance"
               className="text-xs font-medium text-sky-700 transition-colors hover:text-sky-800"
             >
-              + Post
+              Open →
             </Link>
           }
           className="lg:col-span-2 2xl:col-span-1"
         >
           {announcements.length === 0 ? (
-            <EmptyNote>No announcements yet. Use + Post to share news with the team.</EmptyNote>
+            <EmptyNote>No announcements yet. Open Staff Follow-Ups to manage employee follow-ups.</EmptyNote>
           ) : (
             <ul className="space-y-2.5">
               {announcements.map((a) => (

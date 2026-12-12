@@ -244,7 +244,7 @@ export default async function StaffDashboardPage({
       .not("next_followup_at", "is", null)
       .gte("next_followup_at", `${workDate}T00:00:00+05:30`)
       .lte("next_followup_at", `${workDate}T23:59:59+05:30`),
-    listUpcomingEvents({ role: profile.role, includePastHours: 36, limit: 8 }),
+    listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 8 }),
   ]);
 
   const students: StudentOption[] = (leads.data ?? []).map((l: Record<string, unknown>) => ({
@@ -389,11 +389,8 @@ export default async function StaffDashboardPage({
     });
   }
 
-  const nextEvent = upcomingEvents.ok
-    ? upcomingEvents.events.find((e) => Boolean(e.image_url)) ??
-      upcomingEvents.events[0] ??
-      null
-    : null;
+  // Next unfinished event only (chronological — do not prefer image over newer events).
+  const nextEvent = upcomingEvents.ok ? upcomingEvents.events[0] ?? null : null;
   const scheduleDate = nextEvent
     ? new Date(nextEvent.starts_at).toLocaleDateString("en-US", {
         timeZone: TIMEZONE,
