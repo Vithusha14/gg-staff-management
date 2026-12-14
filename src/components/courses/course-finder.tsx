@@ -98,22 +98,41 @@ export function CourseFinder({
   mode = "staff",
 }: Props) {
   const isStudent = mode === "student";
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const navDepthRef = useRef({ uni: 0, detail: 0 });
   const [pending, start] = useTransition();
-  const [query, setQuery] = useState("");
-  const [countries, setCountries] = useState<string[]>([]);
-  const [universities, setUniversities] = useState<string[]>([]);
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const [countries, setCountries] = useState<string[]>(() => {
+    const raw = searchParams.get("c");
+    return raw ? raw.split("|").filter(Boolean) : [];
+  });
+  const [universities, setUniversities] = useState<string[]>(() => {
+    const uni = searchParams.get("uni");
+    return uni ? [uni] : [];
+  });
   const [levels, setLevels] = useState<StudyLevel[]>([]);
-  const [levelTab, setLevelTab] = useState<"all" | StudyLevel | "universities" | "shortlist">("all");
-  const [page, setPage] = useState(1);
+  const [levelTab, setLevelTab] = useState<LevelTab>(() =>
+    parseLevelTab(searchParams.get("tab")),
+  );
+  const [page, setPage] = useState(() => {
+    const n = Number(searchParams.get("page") || "1");
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+  });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shortlist, setShortlist] = useState<Set<string>>(
     () => new Set(initialShortlistIds),
   );
-  const [detail, setDetail] = useState<Programme | null>(null);
+  const [detail, setDetail] = useState<Programme | null>(() => {
+    const id = searchParams.get("detail");
+    return id ? programmes.find((p) => p.id === id) ?? null : null;
+  });
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [showShortlistPanel, setShowShortlistPanel] = useState(false);
+  const [showShortlistPanel, setShowShortlistPanel] = useState(
+    () => searchParams.get("tab") === "shortlist",
+  );
   const [studentName, setStudentName] = useState("");
   const [message, setMessage] = useState("Hi, here are the options we discussed...");
   const [leadQuery, setLeadQuery] = useState("");
@@ -127,6 +146,86 @@ export function CourseFinder({
   >([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function writeFinderParams(
+    patch: {
+      tab?: LevelTab;
+      uni?: string | null;
+      q?: string;
+      page?: number;
+      c?: string[];
+      detail?: string | null;
+    },
+    modeNav: "push" | "replace",
+  ) {
+    const params = new URLSearchParams(searchParams.toString());
+    const nextTab = patch.tab ?? levelTab;
+    const nextUni =
+      patch.uni !== undefined
+        ? patch.uni
+        : universities[0] ?? null;
+    const nextQ = patch.q !== undefined ? patch.q : query;
+    const nextPage = patch.page ?? page;
+    const nextCountries = patch.c ?? countries;
+    const nextDetail =
+      patch.detail !== undefined ? patch.detail : detail?.id ?? null;
+
+    if (nextTab && nextTab !== "all") params.set("tab", nextTab);
+    else params.delete("tab");
+
+    if (nextUni) params.set("uni", nextUni);
+    else params.delete("uni");
+
+    const trimmedQ = nextQ.trim();
+    if (trimmedQ) params.set("q", trimmedQ);
+    else params.delete("q");
+
+    if (nextPage > 1) params.set("page", String(nextPage));
+    else params.delete("page");
+
+    if (nextCountries.length) params.set("c", nextCountries.join("|"));
+    else params.delete("c");
+
+    if (nextDetail) params.set("detail", nextDetail);
+    else params.delete("detail");
+
+    const qs = params.toString();
+    const url = qs ? `${basePath}?${qs}` : basePath;
+    if (modeNav === "push") {
+      markAppNavigation();
+      router.push(url, { scroll: false });
+    } else {
+      router.replace(url, { scroll: false });
+    }
+  }
+
+  // Browser Back restores finder state from the URL.
+  useEffect(() => {
+    const nextTab = parseLevelTab(searchParams.get("tab"));
+    const nextUni = searchParams.get("uni");
+    const nextQ = searchParams.get("q") ?? "";
+    const nextPageRaw = Number(searchParams.get("page") || "1");
+    const nextPage =
+      Number.isFinite(nextPageRaw) && nextPageRaw > 0
+        ? Math.floor(nextPageRaw)
+        : 1;
+    const nextCountries = (searchParams.get("c") || "")
+      .split("|")
+      .filter(Boolean);
+    const nextDetailId = searchParams.get("detail");
+
+    setLevelTab(nextTab);
+    setUniversities(nextUni ? [nextUni] : []);
+    setQuery(nextQ);
+    setPage(nextPage);
+    setCountries(nextCountries);
+    setShowShortlistPanel(nextTab === "shortlist");
+    setDetail(
+      nextDetailId
+        ? programmes.find((p) => p.id === nextDetailId) ?? null
+        : null,
+    );
+  }, [searchParams, programmes]);
 
   useEffect(() => {
     start(async () => {
@@ -228,6 +327,50 @@ export function CourseFinder({
     setPage(1);
     setQuery("");
     setNotice(`Showing programmes for ${universityName}`);
+    navDepthRef.current.uni += 1;
+    writeFinderParams(
+      {
+        tab: "all",
+        uni: universityName,
+        q: "",
+        page: 1,
+        c: [],
+        detail: null,
+      },
+      "push",
+    );
+  }
+
+  function backToUniversities() {
+    setUniversities([]);
+    setLevelTab("universities");
+    setPage(1);
+    setNotice(null);
+    if (navDepthRef.current.uni > 0) {
+      navDepthRef.current.uni -= 1;
+      router.back();
+      return;
+    }
+    writeFinderParams(
+      { tab: "universities", uni: null, page: 1, detail: null },
+      "replace",
+    );
+  }
+
+  function openProgrammeDetail(programme: Programme) {
+    setDetail(programme);
+    navDepthRef.current.detail += 1;
+    writeFinderParams({ detail: programme.id }, "push");
+  }
+
+  function closeProgrammeDetail() {
+    setDetail(null);
+    if (navDepthRef.current.detail > 0) {
+      navDepthRef.current.detail -= 1;
+      router.back();
+      return;
+    }
+    writeFinderParams({ detail: null }, "replace");
   }
 
   const filtered = useMemo(() => {
@@ -278,6 +421,10 @@ export function CourseFinder({
     setQuery("");
     setLevelTab("all");
     setPage(1);
+    writeFinderParams(
+      { tab: "all", uni: null, q: "", page: 1, c: [], detail: null },
+      "replace",
+    );
   }
 
   function onToggleShortlist(p: Programme) {
@@ -520,6 +667,17 @@ export function CourseFinder({
                 setUniversities([]);
                 setCountries([]);
                 setQuery("");
+                writeFinderParams(
+                  {
+                    tab: "universities",
+                    uni: null,
+                    page: 1,
+                    q: "",
+                    c: [],
+                    detail: null,
+                  },
+                  "replace",
+                );
               }}
               className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-400 dark:hover:text-sky-300"
             >
@@ -589,6 +747,15 @@ export function CourseFinder({
                   setLevelTab(id);
                   setPage(1);
                   if (id === "shortlist") setShowShortlistPanel(true);
+                  writeFinderParams(
+                    {
+                      tab: id,
+                      page: 1,
+                      uni: id === "universities" ? null : universities[0] ?? null,
+                      detail: null,
+                    },
+                    "replace",
+                  );
                 }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   levelTab === id
@@ -606,8 +773,10 @@ export function CourseFinder({
             <input
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value);
+                const next = e.target.value;
+                setQuery(next);
                 setPage(1);
+                writeFinderParams({ q: next, page: 1 }, "replace");
               }}
               placeholder={
                 levelTab === "universities"
@@ -630,6 +799,7 @@ export function CourseFinder({
                     onClick={() => {
                       setCountries([]);
                       setPage(1);
+                      writeFinderParams({ c: [], page: 1 }, "replace");
                     }}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                       countries.length === 0
@@ -646,6 +816,7 @@ export function CourseFinder({
                       onClick={() => {
                         setCountries([country]);
                         setPage(1);
+                        writeFinderParams({ c: [country], page: 1 }, "replace");
                       }}
                       className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                         countries.length === 1 && countries[0] === country
@@ -770,10 +941,7 @@ export function CourseFinder({
               {universities.length ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setUniversities([]);
-                    setLevelTab("universities");
-                  }}
+                  onClick={backToUniversities}
                   className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                 >
                   Back to universities
@@ -782,7 +950,11 @@ export function CourseFinder({
               <button
                 type="button"
                 disabled={pageSafe <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => {
+                  const next = Math.max(1, pageSafe - 1);
+                  setPage(next);
+                  writeFinderParams({ page: next }, "replace");
+                }}
                 className="rounded-lg border border-[var(--border)] px-2.5 py-1 disabled:opacity-40"
               >
                 Prev
@@ -793,7 +965,11 @@ export function CourseFinder({
               <button
                 type="button"
                 disabled={pageSafe >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => {
+                  const next = Math.min(totalPages, pageSafe + 1);
+                  setPage(next);
+                  writeFinderParams({ page: next }, "replace");
+                }}
                 className="rounded-lg border border-[var(--border)] px-2.5 py-1 disabled:opacity-40"
               >
                 Next
@@ -882,7 +1058,7 @@ export function CourseFinder({
                       )}
                       <button
                         type="button"
-                        onClick={() => setDetail(p)}
+                        onClick={() => openProgrammeDetail(p)}
                         className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
                       >
                         View Details →
@@ -1164,7 +1340,7 @@ export function CourseFinder({
       {detail ? (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4"
-          onClick={() => setDetail(null)}
+          onClick={closeProgrammeDetail}
         >
           <div
             role="dialog"
@@ -1184,7 +1360,7 @@ export function CourseFinder({
               </div>
               <button
                 type="button"
-                onClick={() => setDetail(null)}
+                onClick={closeProgrammeDetail}
                 className="rounded-lg p-1.5 text-[var(--text-muted)]"
               >
                 <X className="size-4" />
@@ -1244,7 +1420,7 @@ export function CourseFinder({
                       });
                       if (res.ok) {
                         setNotice(res.message);
-                        setDetail(null);
+                        closeProgrammeDetail();
                       } else setError(res.message);
                     });
                   }}

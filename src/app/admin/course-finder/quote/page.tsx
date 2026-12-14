@@ -20,5 +20,11 @@ export default async function AdminQuotePage({
   if (!res.ok) {
     return <p className="p-6 text-sm text-rose-600">{res.message}</p>;
   }
-  return <QuotationDocument quotation={res.row} preparedByName={profile.fullName} />;
+  return (
+    <QuotationDocument
+      quotation={res.row}
+      preparedByName={profile.fullName}
+      backHref="/admin/course-finder"
+    />
+  );
 }

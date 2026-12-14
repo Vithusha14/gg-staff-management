@@ -1,13 +1,16 @@
 "use client";
 
+import { HistoryBackButton } from "@/components/navigation/history-back";
 import type { SavedQuotation } from "@/lib/courses/types";
 
 export function QuotationDocument({
   quotation,
   preparedByName,
+  backHref = "/staff/course-finder",
 }: {
   quotation: SavedQuotation;
   preparedByName: string;
+  backHref?: string;
 }) {
   const when = new Date(quotation.created_at).toLocaleDateString("en-GB", {
     timeZone: "Asia/Colombo",
@@ -18,7 +21,13 @@ export function QuotationDocument({
 
   return (
     <div className="mx-auto max-w-5xl bg-white p-6 text-slate-900 sm:p-10 print:p-0">
-      <div className="mb-6 print:hidden">
+      <div className="mb-6 flex flex-wrap items-center gap-2 print:hidden">
+        <HistoryBackButton
+          fallbackHref={backHref}
+          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          ← Back to Course Finder
+        </HistoryBackButton>
         <button
           type="button"
           onClick={() => window.print()}
