@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { HistoryBackButton } from "@/components/navigation/history-back";
 import { ReportReviewActions } from "@/app/hr/daily-work-reports/report-review-actions";
 import { requireRole } from "@/lib/auth/server";
 import type { AppRole } from "@/lib/auth/types";
@@ -35,7 +35,12 @@ export async function DailyReportDetail({ id, role }: { id: string; role: Extrac
 
   return (
     <div className="space-y-6">
-      <Link href={basePath} className="text-sm font-semibold text-sky-700 hover:underline dark:text-sky-300">← Back to daily reports</Link>
+      <HistoryBackButton
+        fallbackHref={basePath}
+        className="text-sm font-semibold text-sky-700 hover:underline dark:text-sky-300"
+      >
+        ← Back to daily reports
+      </HistoryBackButton>
       <SectionHeading eyebrow="Daily work report" title={name} description={`Detailed report for ${report.work_date}.`} />
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/60">
         <h2 className="font-bold text-slate-900 dark:text-slate-100">Attendance and task summary</h2>

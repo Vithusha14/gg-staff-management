@@ -61,8 +61,11 @@ export async function loadLeadCentreData(opts: {
       destination: raw.destination == null ? null : String(raw.destination),
       intake: raw.intake == null ? null : String(raw.intake),
       pipeline_stage: raw.pipeline_stage == null ? null : String(raw.pipeline_stage),
+      lead_category: raw.lead_category == null ? null : String(raw.lead_category),
       is_flagged: raw.is_flagged === true,
       flag_reason: raw.flag_reason == null ? null : String(raw.flag_reason),
+      student_user_id:
+        raw.student_user_id == null ? null : String(raw.student_user_id),
     });
   }
 

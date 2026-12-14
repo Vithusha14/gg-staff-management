@@ -26,6 +26,12 @@ export const ROLE_CONFIG = {
     leadManagement: false,
     leadDistribution: false,
   },
+  student: {
+    label: "Student",
+    dashboardPath: "/student/dashboard",
+    leadManagement: false,
+    leadDistribution: false,
+  },
 } satisfies Record<AppRole, RoleConfig>;
 
 export function getRoleLabel(role: AppRole) {

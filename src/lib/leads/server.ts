@@ -91,53 +91,56 @@ export type PendingLeadRemovalRequest = {
   requester_name: string;
 };
 
-export async function getPendingLeadRemovalRequests(): Promise<
-  PendingLeadRemovalRequest[]
-> {
-  const supabase = await createClient();
+export type PendingLeadRemovalResult = {
+  requests: PendingLeadRemovalRequest[];
+  error: string | null;
+};
 
-  // Flat select first - PostgREST embeds can fail if FK names differ.
-  const { data, error } = await supabase
-    .from("lead_removal_requests")
-    .select("id, lead_id, requested_by, reason, created_at")
-    .eq("status", "pending")
-    .order("created_at", { ascending: true })
-    .limit(50);
+function mapPendingRows(
+  rows: Array<Record<string, unknown>>,
+): PendingLeadRemovalRequest[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    lead_id: String(row.lead_id),
+    requested_by: String(row.requested_by),
+    reason: row.reason == null ? null : String(row.reason),
+    created_at: String(row.created_at),
+    student_name: String(row.student_name ?? "Lead"),
+    student_email:
+      row.student_email == null ? null : String(row.student_email),
+    student_phone:
+      row.student_phone == null ? null : String(row.student_phone),
+    requester_name: String(row.requester_name ?? "Staff member"),
+  }));
+}
 
-  if (error) {
-    console.error("Pending lead removal requests failed.", {
-      code: error.code,
-      message: error.message,
-    });
-    return [];
-  }
-
-  const pending = data ?? [];
-  if (pending.length === 0) return [];
+async function hydratePendingRows(
+  client: {
+    from: Awaited<ReturnType<typeof createClient>>["from"];
+  },
+  pending: Array<{
+    id: string;
+    lead_id: string;
+    requested_by: string;
+    reason: string | null;
+    created_at: string;
+  }>,
+): Promise<PendingLeadRemovalRequest[]> {
+  if (!pending.length) return [];
 
   const leadIds = [...new Set(pending.map((r) => r.lead_id))];
   const requesterIds = [...new Set(pending.map((r) => r.requested_by))];
 
   const [leadsRes, profilesRes] = await Promise.all([
-    supabase
+    client
       .from("leads")
       .select("id, student_name, student_email, student_phone")
       .in("id", leadIds),
-    supabase
+    client
       .from("profiles")
       .select("id, first_name, last_name")
       .in("id", requesterIds),
   ]);
-
-  if (leadsRes.error) {
-    console.error("Removal request lead lookup failed.", leadsRes.error.code ?? "unknown");
-  }
-  if (profilesRes.error) {
-    console.error(
-      "Removal request requester lookup failed.",
-      profilesRes.error.code ?? "unknown",
-    );
-  }
 
   const leadById = new Map(
     (leadsRes.data ?? []).map((l) => [l.id, l as Record<string, unknown>]),
@@ -145,34 +148,127 @@ export async function getPendingLeadRemovalRequests(): Promise<
   const nameById = new Map(
     (profilesRes.data ?? []).map((p) => [
       p.id,
-      [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || "Staff member",
+      [p.first_name, p.last_name].filter(Boolean).join(" ").trim() ||
+        "Staff member",
     ]),
   );
 
-  const rows: PendingLeadRemovalRequest[] = [];
-  for (const row of pending) {
+  return pending.map((row) => {
     const lead = leadById.get(row.lead_id);
-    rows.push({
+    return {
       id: String(row.id),
       lead_id: String(row.lead_id),
       requested_by: String(row.requested_by),
       reason: row.reason == null ? null : String(row.reason),
       created_at: String(row.created_at),
-      student_name: lead ? String(lead.student_name ?? "Lead") : "Lead (details unavailable)",
+      student_name: lead
+        ? String(lead.student_name ?? "Lead")
+        : "Lead (details unavailable)",
       student_email:
         lead?.student_email == null ? null : String(lead.student_email),
       student_phone:
         lead?.student_phone == null ? null : String(lead.student_phone),
       requester_name: nameById.get(row.requested_by) ?? "Staff member",
-    });
+    };
+  });
+}
+
+export async function getPendingLeadRemovalRequests(): Promise<PendingLeadRemovalResult> {
+  const supabase = await createClient();
+  const migrationHint =
+    "Database permissions block this page. Open Supabase → SQL Editor, run migration file 20261214130000_hr_lead_removal_reviewers.sql, then refresh.";
+
+  // 1) Preferred: security-definer RPC (HR can list even with older admin-only RLS)
+  const rpc = await supabase.rpc("list_pending_lead_removal_requests");
+  if (!rpc.error && Array.isArray(rpc.data)) {
+    return {
+      requests: mapPendingRows(rpc.data as Array<Record<string, unknown>>),
+      error: null,
+    };
   }
 
-  return rows;
+  // 2) Direct table read as signed-in reviewer
+  const direct = await supabase
+    .from("lead_removal_requests")
+    .select("id, lead_id, requested_by, reason, created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(50);
+
+  if (!direct.error && (direct.data?.length ?? 0) > 0) {
+    return {
+      requests: await hydratePendingRows(supabase, direct.data ?? []),
+      error: null,
+    };
+  }
+
+  // 3) Service role fallback (needs GRANT ALL TO service_role / secret key grants)
+  let adminPermissionDenied = false;
+  try {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const admin = createAdminClient();
+    if (admin) {
+      const adminRows = await admin
+        .from("lead_removal_requests")
+        .select("id, lead_id, requested_by, reason, created_at")
+        .eq("status", "pending")
+        .order("created_at", { ascending: true })
+        .limit(50);
+
+      if (!adminRows.error) {
+        return {
+          requests: await hydratePendingRows(admin, adminRows.data ?? []),
+          error: null,
+        };
+      }
+
+      adminPermissionDenied = /permission denied|42501/i.test(
+        adminRows.error.message ?? "",
+      );
+      console.error("Admin pending removal load failed.", adminRows.error.message);
+    }
+  } catch (adminError) {
+    console.error("Admin pending removal load crashed.", adminError);
+  }
+
+  // Empty user select can mean true empty OR silent RLS hide.
+  // If RPC is missing / admin grant missing, surface the migration action.
+  const rpcMissing = /function|schema cache|does not exist/i.test(
+    rpc.error?.message ?? "",
+  );
+  if (adminPermissionDenied || rpcMissing) {
+    // Confirm notifications exist so we don't scare on a truly empty table.
+    const notif = await supabase
+      .from("notifications")
+      .select("id")
+      .eq("notification_type", "lead_removal_request")
+      .limit(1);
+    if (!notif.error && (notif.data?.length ?? 0) > 0) {
+      return { requests: [], error: migrationHint };
+    }
+    if (adminPermissionDenied || rpcMissing) {
+      return { requests: [], error: migrationHint };
+    }
+  }
+
+  if (direct.error) {
+    console.error("Pending lead removal requests failed.", direct.error.message);
+    return {
+      requests: [],
+      error: /permission denied|42501|row-level security|policy/i.test(
+        direct.error.message,
+      )
+        ? migrationHint
+        : direct.error.message,
+    };
+  }
+
+  return { requests: [], error: null };
 }
 
 export async function getLeads(
   filters: LeadFilters,
-  role: "admin" | "hr_manager" | "staff",
+  role: "admin" | "hr_manager" | "staff" | "student",
   userId: string,
 ): Promise<LeadListResult> {
   if (!(await isLeadWorkflowReady())) {

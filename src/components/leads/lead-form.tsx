@@ -1,10 +1,10 @@
-
 "use client";
 
 import Link from "next/link";
 import { useActionState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { saveLeadAction } from "@/app/staff-actions";
+import { HistoryBackButton } from "@/components/navigation/history-back";
 import type { Lead, LeadActionState, StaffAssignee } from "@/lib/leads/types";
 import {
   getAssigneeName,
@@ -14,6 +14,16 @@ import {
 
 const initialState: LeadActionState = {};
 
+function splitName(full: string | null | undefined) {
+  const parts = String(full ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return { first: "", last: "" };
+  if (parts.length === 1) return { first: parts[0], last: "" };
+  return { first: parts[0], last: parts.slice(1).join(" ") };
+}
+
 export function LeadForm({
   lead,
   staff,
@@ -22,7 +32,10 @@ export function LeadForm({
   lockAssigneeId,
   lockAssigneeLabel,
 }: {
-  lead?: Lead;
+  lead?: Lead & {
+    destination?: string | null;
+    lead_category?: string | null;
+  };
   staff: StaffAssignee[];
   staffLoadError: boolean;
   backHref: string;
@@ -34,16 +47,25 @@ export function LeadForm({
     saveLeadAction,
     initialState,
   );
+  const nameParts = splitName(lead?.student_name);
+  const defaultCategory =
+    lead?.lead_category === "organic" || lead?.lead_category === "inorganic"
+      ? lead.lead_category
+      : String(lead?.source ?? "").toLowerCase() === "organic"
+        ? "organic"
+        : String(lead?.source ?? "").toLowerCase() === "inorganic"
+          ? "inorganic"
+          : "";
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <Link
-        href={backHref}
+      <HistoryBackButton
+        fallbackHref={backHref}
         className="inline-flex items-center gap-2 text-sm font-semibold text-sky-700 hover:text-sky-900"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         Back to leads
-      </Link>
+      </HistoryBackButton>
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-8">
         <div className="mb-6">
@@ -52,7 +74,7 @@ export function LeadForm({
           </p>
 
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            {lead ? "Edit lead" : "Create a lead"}
+            {lead ? "Edit lead" : "+ Create lead"}
           </h2>
 
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
@@ -81,11 +103,26 @@ export function LeadForm({
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Field
-              name="student_name"
-              label="Student name"
+              name="first_name"
+              label="First name"
               required
-              defaultValue={lead?.student_name ?? ""}
+              defaultValue={nameParts.first}
               error={state.fieldErrors?.student_name}
+            />
+
+            <Field
+              name="last_name"
+              label="Last name"
+              defaultValue={nameParts.last}
+            />
+
+            <Field
+              name="student_phone"
+              label="Phone"
+              type="tel"
+              defaultValue={lead?.student_phone ?? ""}
+              error={state.fieldErrors?.student_phone}
+              placeholder="+94 77 123 4567"
             />
 
             <Field
@@ -96,33 +133,54 @@ export function LeadForm({
               error={state.fieldErrors?.student_email}
             />
 
+            <label>
+              <span className="mb-2 block text-sm font-semibold text-slate-700">
+                Category
+              </span>
+              <select
+                name="lead_category"
+                defaultValue={defaultCategory}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              >
+                <option value="">— Select —</option>
+                <option value="organic">Organic</option>
+                <option value="inorganic">Inorganic</option>
+              </select>
+            </label>
+
             <Field
-              name="student_phone"
-              label="Phone"
-              type="tel"
-              defaultValue={lead?.student_phone ?? ""}
-              error={state.fieldErrors?.student_phone}
+              name="source"
+              label="Source"
+              defaultValue={
+                lead?.source &&
+                !["organic", "inorganic"].includes(
+                  String(lead.source).toLowerCase(),
+                )
+                  ? lead.source
+                  : ""
+              }
+              error={state.fieldErrors?.source}
+              placeholder="Walk-in, Facebook, Referral…"
+            />
+
+            <Field
+              name="destination"
+              label="Destination country"
+              defaultValue={lead?.destination ?? ""}
+              error={state.fieldErrors?.destination}
             />
 
             <Field
               name="course_interest"
-              label="Course interest"
+              label="Programme interest"
               defaultValue={lead?.course_interest ?? ""}
               error={state.fieldErrors?.course_interest}
-            />
-
-            <Field
-              name="source"
-              label="Lead source"
-              defaultValue={lead?.source ?? ""}
-              error={state.fieldErrors?.source}
             />
 
             <label>
               <span className="mb-2 block text-sm font-semibold text-slate-700">
                 Status
               </span>
-
               <select
                 name="status"
                 defaultValue={lead?.status ?? "new"}
@@ -137,7 +195,7 @@ export function LeadForm({
             </label>
 
             {lockAssigneeId ? (
-              <label className="sm:col-span-2">
+              <label>
                 <span className="mb-2 block text-sm font-semibold text-[var(--text-secondary)]">
                   Assigned to
                 </span>
@@ -153,47 +211,38 @@ export function LeadForm({
                 </span>
               </label>
             ) : (
-              <label className="sm:col-span-2">
+              <label>
                 <span className="mb-2 block text-sm font-semibold text-slate-700">
-                  Assign to staff
+                  Assigned to
                 </span>
-
                 <select
                   name="assigned_to"
                   defaultValue={lead?.assigned_to ?? ""}
                   className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
                 >
-                  <option value="">Unassigned</option>
-
+                  <option value="">— Unassigned —</option>
                   {lead?.assigned_to &&
                   !staff.some((person) => person.id === lead.assigned_to) ? (
                     <option value={lead.assigned_to}>
                       Current assignee unavailable - reassign or unassign
                     </option>
                   ) : null}
-
                   {staff.map((person) => (
                     <option key={person.id} value={person.id}>
                       {getAssigneeName(person)}
                     </option>
                   ))}
                 </select>
-
                 <span className="mt-1.5 block text-xs text-slate-500">
                   Only active staff are available for assignment.
-                  {lead?.assigned_to &&
-                  !staff.some((person) => person.id === lead.assigned_to)
-                    ? " This lead's current assignment is no longer available and must be changed before saving."
-                    : ""}
                 </span>
               </label>
             )}
 
             <label className="sm:col-span-2">
               <span className="mb-2 block text-sm font-semibold text-slate-700">
-                Internal notes
+                Notes
               </span>
-
               <textarea
                 name="notes"
                 rows={4}
@@ -218,12 +267,12 @@ export function LeadForm({
           ) : null}
 
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-            <Link
-              href={backHref}
+            <HistoryBackButton
+              fallbackHref={backHref}
               className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
-            </Link>
+            </HistoryBackButton>
 
             <button
               type="submit"
@@ -252,6 +301,7 @@ function Field({
   defaultValue,
   required = false,
   error,
+  placeholder,
 }: {
   name: string;
   label: string;
@@ -259,6 +309,7 @@ function Field({
   defaultValue: string;
   required?: boolean;
   error?: string;
+  placeholder?: string;
 }) {
   return (
     <label>
@@ -272,6 +323,7 @@ function Field({
         type={type}
         required={required}
         defaultValue={defaultValue}
+        placeholder={placeholder}
         maxLength={name === "student_email" ? 254 : 160}
         aria-invalid={Boolean(error)}
         className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"

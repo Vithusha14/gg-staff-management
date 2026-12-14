@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { LeadFollowupForm } from "@/components/leads/lead-followup-form";
 import { LeadStatusForm } from "@/components/leads/lead-status-form";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { HistoryBackButton } from "@/components/navigation/history-back";
 import { getStaffAssignee } from "@/lib/leads/server";
 import {
   getAssigneeName,
@@ -33,13 +34,13 @@ export function LeadDetail({
 }) {
   return (
     <div className="space-y-6">
-      <Link
-        href={basePath}
-        className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950"
+      <HistoryBackButton
+        fallbackHref={basePath}
+        className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950 dark:text-sky-300"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         Back to leads
-      </Link>
+      </HistoryBackButton>
       <SectionHeading
         eyebrow={`Lead · ${getLeadStatusLabel(lead.status)}`}
         title={lead.student_name}

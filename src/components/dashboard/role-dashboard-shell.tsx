@@ -50,12 +50,15 @@ export async function RoleDashboardShell({
   profile,
   children,
 }: RoleDashboardShellProps) {
+  const isStudent = profile.role === "student";
   const notificationsPath =
     profile.role === "admin"
       ? "/admin/notifications"
       : profile.role === "hr_manager"
         ? "/hr/notifications"
-        : "/staff/notifications";
+        : profile.role === "student"
+          ? "/student/notifications"
+          : "/staff/notifications";
 
   const attendancePath =
     profile.role === "staff"
@@ -72,7 +75,9 @@ export async function RoleDashboardShell({
         : "/staff/events";
 
   const [presence, unread] = await Promise.all([
-    loadPresence(profile.id),
+    isStudent
+      ? Promise.resolve({ status: "available" as WorkStatus, branch: "Student Portal" })
+      : loadPresence(profile.id),
     loadUnreadCount(profile.id),
   ]);
   const roleLabel = profile.jobTitle || getRoleLabel(profile.role);
@@ -93,12 +98,14 @@ export async function RoleDashboardShell({
             </div>
 
             <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
-              <AttendanceStatusControl
-                initialStatus={presence.status}
-                initialBranch={presence.branch}
-                attendancePath={attendancePath}
-                canCheckout={profile.role === "staff"}
-              />
+              {!isStudent ? (
+                <AttendanceStatusControl
+                  initialStatus={presence.status}
+                  initialBranch={presence.branch}
+                  attendancePath={attendancePath}
+                  canCheckout={profile.role === "staff"}
+                />
+              ) : null}
 
               <details className="group relative hidden sm:block">
                 <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]">
@@ -114,7 +121,8 @@ export async function RoleDashboardShell({
                     {profile.email ?? "Portal account"}
                   </p>
                   <p className="truncate px-2 pb-3 text-xs text-[var(--text-secondary)]">
-                    {roleLabel} · {presence.branch}
+                    {roleLabel}
+                    {!isStudent ? ` · ${presence.branch}` : null}
                   </p>
                   <div className="border-t border-[var(--border)] pt-3">
                     <LogoutButton />
@@ -137,13 +145,15 @@ export async function RoleDashboardShell({
                 ) : null}
               </Link>
 
-              <Link
-                href={eventsPath}
-                aria-label="Company events"
-                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              >
-                <CalendarDays aria-hidden="true" className="size-4" />
-              </Link>
+              {!isStudent ? (
+                <Link
+                  href={eventsPath}
+                  aria-label="Company events"
+                  className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                >
+                  <CalendarDays aria-hidden="true" className="size-4" />
+                </Link>
+              ) : null}
 
               <ThemeToggle />
 
@@ -164,7 +174,7 @@ export async function RoleDashboardShell({
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
           {children}
         </main>
-        <ReminderWatcher />
+        {!isStudent ? <ReminderWatcher /> : null}
       </div>
     </div>
   );

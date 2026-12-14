@@ -7,6 +7,7 @@ import {
   createStaffAccountAction,
   inviteHrManagerAction,
 } from "@/app/staff-actions";
+import { HistoryBackButton } from "@/components/navigation/history-back";
 import type { StaffFormState } from "@/lib/staff/types";
 
 const initialState: StaffFormState = {};
@@ -37,13 +38,13 @@ export function EmployeeAccountForm({
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-5">
-        <Link
-          href={backHref}
+        <HistoryBackButton
+          fallbackHref={backHref}
           className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800 hover:text-sky-950"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           {isStaff ? "Back to staff" : "Back to HR overview"}
-        </Link>
+        </HistoryBackButton>
       </div>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="mb-6">
@@ -125,12 +126,12 @@ export function EmployeeAccountForm({
           ) : null}
 
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-            <Link
-              href={backHref}
+            <HistoryBackButton
+              fallbackHref={backHref}
               className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
-            </Link>
+            </HistoryBackButton>
             <button
               type="submit"
               disabled={isPending}

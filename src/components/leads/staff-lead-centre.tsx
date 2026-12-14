@@ -17,7 +17,6 @@ import {
   CalendarDays,
   FileText,
   Flag,
-  Mail,
   MessageSquare,
   NotebookPen,
   Phone,
@@ -25,17 +24,28 @@ import {
   RefreshCw,
   ScrollText,
   Trash2,
+  UserPlus,
   UserRound,
   Users,
   Wallet,
   X,
+  AlertTriangle,
 } from "lucide-react";
 import {
   addLeadFollowupAction,
+  assignLeadToStaffAction,
   requestLeadRemovalAction,
+  unassignLeadAction,
   updateAssignedLeadStatusAction,
 } from "@/app/staff-actions";
 import { flagLeadAction, saveStaffLeadAction } from "@/app/staff/leads/lead-profile-actions";
+import { inviteStudentPortalAction } from "@/app/student-actions";
+import { AssignLeadDialog } from "@/components/leads/assign-lead-dialog";
+import { LeadAttachmentPanel } from "@/components/leads/lead-attachment-panel";
+import {
+  HistoryAwareLink,
+  markAppNavigation,
+} from "@/components/navigation/history-back";
 import {
   getLeadStatusLabel,
   LEAD_STATUSES,
@@ -43,26 +53,59 @@ import {
   type LeadActionState,
   type LeadActivity,
   type LeadFollowup,
+  type StaffAssignee,
 } from "@/lib/leads/types";
 import { PIPELINE_STAGES } from "@/lib/leads/pipeline-stages";
 
-const statusInitial: LeadActionState = {};
+function StaffStatusSelect({
+  leadId,
+  status,
+  onStatusChange,
+}: {
+  leadId: string;
+  status: Lead["status"];
+  onStatusChange: (next: Lead["status"]) => void;
+}) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [value, setValue] = useState(status);
 
-function StaffStageSelect({ leadId, status }: { leadId: string; status: Lead["status"] }) {
-  const [state, action, pending] = useActionState(updateAssignedLeadStatusAction, statusInitial);
+  useEffect(() => {
+    setValue(status);
+  }, [status, leadId]);
+
+  function handleChange(next: Lead["status"]) {
+    const previous = value;
+    setValue(next);
+    onStatusChange(next);
+    setError(null);
+    start(async () => {
+      const form = new FormData();
+      form.set("id", leadId);
+      form.set("status", next);
+      const res = await updateAssignedLeadStatusAction({}, form);
+      if (res.status === "error") {
+        setValue(previous);
+        onStatusChange(previous);
+        setError(res.message ?? "Status could not be updated.");
+      }
+    });
+  }
+
   return (
-    <form action={action}>
-      <input type="hidden" name="id" value={leadId} />
-      <label className="sr-only" htmlFor={`centre-status-${leadId}`}>
-        Lead status
+    <div className="flex flex-col items-end gap-1">
+      <label
+        htmlFor={`centre-status-${leadId}`}
+        className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]"
+      >
+        Status
       </label>
       <select
         id={`centre-status-${leadId}`}
-        name="status"
-        defaultValue={status}
+        value={value}
         disabled={pending}
-        onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        className="max-w-40 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-sky-500"
+        onChange={(event) => handleChange(event.target.value as Lead["status"])}
+        className="h-9 min-w-[8.5rem] rounded-xl border border-sky-500/40 bg-[var(--bg-elevated)] px-3 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 disabled:opacity-60"
       >
         {LEAD_STATUSES.map((item) => (
           <option key={item} value={item}>
@@ -70,10 +113,15 @@ function StaffStageSelect({ leadId, status }: { leadId: string; status: Lead["st
           </option>
         ))}
       </select>
-      <span className="sr-only" role={state.status === "error" ? "alert" : "status"}>
-        {state.message ?? ""}
-      </span>
-    </form>
+      {pending ? (
+        <span className="text-[10px] font-medium text-sky-600 dark:text-sky-300">Saving…</span>
+      ) : null}
+      {error ? (
+        <span role="alert" className="max-w-[12rem] text-[10px] font-medium text-rose-600">
+          {error}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -81,8 +129,10 @@ export type CentreLead = Lead & {
   destination?: string | null;
   intake?: string | null;
   pipeline_stage?: string | null;
+  lead_category?: string | null;
   is_flagged?: boolean | null;
   flag_reason?: string | null;
+  student_user_id?: string | null;
 };
 
 type TabId =
@@ -96,7 +146,6 @@ type TabId =
   | "payments"
   | "documents"
   | "messages"
-  | "emails"
   | "ai_calls"
   | "phone_calls"
   | "activity"
@@ -131,7 +180,6 @@ const TABS: { id: TabId; label: string; icon: typeof UserRound }[] = [
   { id: "payments", label: "Payments", icon: Wallet },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "messages", label: "Messages", icon: MessageSquare },
-  { id: "emails", label: "Email", icon: Mail },
   { id: "ai_calls", label: "AI Call Records", icon: Phone },
   { id: "phone_calls", label: "Phone Call Records", icon: PhoneCall },
   { id: "activity", label: "Activity Logs", icon: Activity },
@@ -157,11 +205,27 @@ function fmt(iso: string | null | undefined) {
   }
 }
 
-function Field({ label, value }: { label: string; value: ReactNode }) {
+function Field({
+  label,
+  value,
+  emphasize,
+}: {
+  label: string;
+  value: ReactNode;
+  emphasize?: boolean;
+}) {
   return (
     <div className="min-w-0 border-b border-[var(--border)] py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">{label}</p>
-      <div className="mt-1 break-words text-sm text-[var(--text-primary)]">{value || "-"}</div>
+      <div
+        className={`mt-1 break-words ${
+          emphasize
+            ? "text-base font-semibold text-[var(--text-primary)]"
+            : "text-sm text-[var(--text-primary)]"
+        }`}
+      >
+        {value || "—"}
+      </div>
     </div>
   );
 }
@@ -570,8 +634,6 @@ function DrawerPanel({
   activeTab,
   followups,
   activities,
-  emailRows,
-  communicationsHref,
   onTab,
   onClose,
   onDelete,
@@ -579,14 +641,14 @@ function DrawerPanel({
   onLeadPatched,
   allowRemovalRequest,
   redFlagsHref,
+  canAssign,
+  onAssignClick,
 }: {
   lead: CentreLead;
   staffName: string;
   activeTab: TabId;
   followups: LeadFollowup[];
   activities: LeadActivity[];
-  emailRows: CentreEmailMessage[];
-  communicationsHref: string;
   onTab: (tab: TabId) => void;
   onClose: () => void;
   onDelete: () => void;
@@ -594,10 +656,14 @@ function DrawerPanel({
   onLeadPatched: (patch: Partial<CentreLead>) => void;
   allowRemovalRequest: boolean;
   redFlagsHref: string;
+  canAssign: boolean;
+  onAssignClick: () => void;
 }) {
   const router = useRouter();
   const [flagPending, startFlag] = useTransition();
+  const [invitePending, startInvite] = useTransition();
   const [flagMsg, setFlagMsg] = useState<string | null>(null);
+  const [inviteMsg, setInviteMsg] = useState<string | null>(null);
 
   function sendToRedFlags() {
     setFlagMsg(null);
@@ -608,10 +674,23 @@ function DrawerPanel({
       const res = await flagLeadAction(lead.id, reason);
       if (res.ok) {
         onLeadPatched({ is_flagged: true, flag_reason: reason });
+        markAppNavigation();
         router.push(redFlagsHref);
         router.refresh();
       } else {
         setFlagMsg(res.message);
+      }
+    });
+  }
+
+  function inviteToPortal() {
+    setInviteMsg(null);
+    startInvite(async () => {
+      const res = await inviteStudentPortalAction({ leadId: lead.id });
+      setInviteMsg(res.message);
+      if (res.ok && res.userId) {
+        onLeadPatched({ student_user_id: res.userId });
+        router.refresh();
       }
     });
   }
@@ -621,7 +700,6 @@ function DrawerPanel({
   const messages = followups.filter((f) =>
     ["whatsapp", "email", "message"].includes(f.interaction_type),
   );
-  const emailFollowups = followups.filter((f) => f.interaction_type === "email");
   const reminders = followups.filter((f) => Boolean(f.next_followup_at));
   const courseRows = taggedEntries(followups, "Courses");
   const counsellingRows = taggedEntries(followups, "Counselling");
@@ -640,7 +718,6 @@ function DrawerPanel({
     payments: paymentRows.length,
     documents: documentRows.length,
     messages: messages.length,
-    emails: emailRows.length || emailFollowups.length,
     phone_calls: calls.length,
     activity: activities.length,
     interactions: followups.length,
@@ -684,9 +761,14 @@ function DrawerPanel({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-lg font-bold text-[var(--text-primary)]">{lead.student_name}</h2>
-                <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-950">
+                <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:text-amber-100">
                   {getLeadStatusLabel(lead.status)}
                 </span>
+                {lead.student_user_id ? (
+                  <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-900 dark:text-sky-100">
+                    Student Portal
+                  </span>
+                ) : null}
               </div>
               <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
                 <span className="font-mono">ID: {lead.id}</span>
@@ -700,12 +782,37 @@ function DrawerPanel({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <StaffStageSelect leadId={lead.id} status={lead.status} />
+            <StaffStatusSelect
+              leadId={lead.id}
+              status={lead.status}
+              onStatusChange={(next) => onLeadPatched({ status: next })}
+            />
+            <button
+              type="button"
+              disabled={invitePending || Boolean(lead.student_user_id)}
+              onClick={inviteToPortal}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-400 bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-60"
+              title={
+                lead.student_user_id
+                  ? "Already linked to Student Portal"
+                  : "Create or link Student Portal account"
+              }
+            >
+              <UserRound className="size-3.5" />
+              {lead.student_user_id
+                ? "Portal linked"
+                : invitePending
+                  ? "Inviting…"
+                  : "Invite to Portal"}
+            </button>
             {lead.is_flagged ? (
               <button
                 type="button"
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 text-xs font-semibold text-red-800 hover:bg-red-100"
-                onClick={() => router.push(redFlagsHref)}
+                onClick={() => {
+                  markAppNavigation();
+                  router.push(redFlagsHref);
+                }}
                 title="Open Red Flags"
               >
                 <Flag className="size-3.5" />
@@ -724,7 +831,7 @@ function DrawerPanel({
               </button>
             )}
             {allowRemovalRequest ? (
-              <IconBtn label="Request removal from my list" danger onClick={onDelete}>
+              <IconBtn label="Remove lead" danger onClick={onDelete}>
                 <Trash2 className="size-4" />
               </IconBtn>
             ) : null}
@@ -745,6 +852,14 @@ function DrawerPanel({
             className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-900"
           >
             {flagMsg}
+          </p>
+        ) : null}
+        {inviteMsg ? (
+          <p
+            role="status"
+            className="border-b border-sky-200 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100"
+          >
+            {inviteMsg}
           </p>
         ) : null}
 
@@ -794,16 +909,24 @@ function DrawerPanel({
                       )
                     }
                   />
-                  <Field label="Alternate phone" value="-" />
+                  <Field label="Alternate phone" value="—" />
                   <Field label="Email" value={lead.student_email} />
-                  <Field label="Alternate email" value="-" />
-                  <Field label="First / full name" value={lead.student_name} />
+                  <Field label="Alternate email" value="—" />
+                  <Field label="First / full name" value={lead.student_name} emphasize />
                   <Field label="Destination" value={lead.destination} />
                   <Field label="Intake" value={lead.intake} />
                   <Field label="Programme interest" value={lead.course_interest} />
                   <Field label="Source" value={lead.source} />
-                  <Field label="Assigned to" value={staffName} />
-                  <Field label="Stage" value={lead.pipeline_stage || getLeadStatusLabel(lead.status)} />
+                  <Field label="Assigned to" value={staffName} emphasize />
+                  <Field label="Status" value={getLeadStatusLabel(lead.status)} emphasize />
+                  <Field
+                    label="Pipeline stage"
+                    value={
+                      PIPELINE_STAGES.find((s) => s.value === lead.pipeline_stage)?.label ??
+                      lead.pipeline_stage ??
+                      "—"
+                    }
+                  />
                   <Field label="Flag reason" value={lead.flag_reason} />
                   <Field label="Notes" value={lead.notes} />
                   <Field label="Created" value={fmt(lead.created_at)} />
@@ -840,17 +963,36 @@ function DrawerPanel({
             {activeTab === "staff" ? (
               <div>
                 <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Assigned Staff</h3>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-[var(--text-primary)]">{staffName}</p>
-                      <p className="text-xs text-[var(--text-muted)]">Current assignee</p>
+                {lead.assigned_to ? (
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-[var(--text-primary)]">{staffName}</p>
+                        <p className="text-xs text-[var(--text-muted)]">Current assignee</p>
+                      </div>
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        Current
+                      </span>
                     </div>
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                      Current
-                    </span>
                   </div>
-                </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-amber-500/40 bg-amber-500/10 p-3">
+                    <p className="font-semibold text-amber-900 dark:text-amber-100">Unassigned</p>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      No counsellor is assigned to this lead yet.
+                    </p>
+                    {canAssign ? (
+                      <button
+                        type="button"
+                        onClick={onAssignClick}
+                        className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-500"
+                      >
+                        <UserPlus className="size-3.5" aria-hidden />
+                        Assign to staff
+                      </button>
+                    ) : null}
+                  </div>
+                )}
               </div>
             ) : null}
 
@@ -962,69 +1104,6 @@ function DrawerPanel({
               </div>
             ) : null}
 
-            {activeTab === "emails" ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
-                    <Mail className="size-4 text-sky-600" />
-                    Email Communication
-                  </h3>
-                  <Link
-                    href={`${communicationsHref}?tab=email`}
-                    className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white"
-                  >
-                    Compose in Communication Centre
-                  </Link>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Lead email: {lead.student_email || "-"} · Sent/received Gmail records for this lead
-                  appear below (no duplicates - one row per Gmail message id).
-                </p>
-                {!emailRows.length && !emailFollowups.length ? (
-                  <Empty text="No email conversations for this lead yet." />
-                ) : null}
-                {emailRows.length ? (
-                  <ul className="space-y-2">
-                    {emailRows.map((row) => (
-                      <li
-                        key={row.id}
-                        className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-sm"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold uppercase">
-                            {row.direction}
-                          </span>
-                          <span className="text-[10px] capitalize text-[var(--text-muted)]">
-                            {row.status}
-                          </span>
-                        </div>
-                        <p className="mt-1 font-semibold text-[var(--text-primary)]">
-                          {row.subject || "(no subject)"}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {row.sender} → {row.recipient}
-                        </p>
-                        <p className="mt-2 whitespace-pre-wrap text-[var(--text-secondary)]">
-                          {row.body_text || row.snippet || "-"}
-                        </p>
-                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                          {fmt(row.sent_at || row.received_at || row.created_at)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {emailFollowups.length ? (
-                  <div>
-                    <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
-                      Follow-up log (email)
-                    </p>
-                    <EntryList rows={emailFollowups} />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
             {activeTab === "activity" ? (
               <div>
                 <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Activity Logs</h3>
@@ -1096,31 +1175,29 @@ function DrawerPanel({
 
             {activeTab === "payments" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">Payments</h3>
-                <LogForm
-                  leadId={lead.id}
-                  type="other"
-                  buttonLabel="Record payment"
-                  placeholder="Description / amount / currency / status…"
-                  tag="Payments"
-                  onSaved={onFollowupSaved}
-                />
-                <EntryList rows={paymentRows} />
+                <LeadAttachmentPanel leadId={lead.id} category="payments" title="Payments" />
+                {paymentRows.length ? (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                      Earlier text notes
+                    </p>
+                    <EntryList rows={paymentRows} />
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
             {activeTab === "documents" ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">Documents</h3>
-                <LogForm
-                  leadId={lead.id}
-                  type="other"
-                  buttonLabel="Add document"
-                  placeholder="Document name / status…"
-                  tag="Documents"
-                  onSaved={onFollowupSaved}
-                />
-                <EntryList rows={documentRows} />
+                <LeadAttachmentPanel leadId={lead.id} category="documents" title="Documents" />
+                {documentRows.length ? (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                      Earlier text notes
+                    </p>
+                    <EntryList rows={documentRows} />
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -1164,7 +1241,7 @@ export function StaffLeadCentre({
   leads,
   followupsByLead,
   activitiesByLead,
-  emailsByLead = {},
+  emailsByLead: _emailsByLead = {},
   staffName,
   initialLeadId,
   initialTab,
@@ -1173,7 +1250,10 @@ export function StaffLeadCentre({
   backLabel = "My follow-ups only →",
   createLeadHref,
   assigneeNames = {},
+  assignees = [],
+  canAssign = false,
   allowRemovalRequest = true,
+  removalMode = "request",
   redFlagsHref,
 }: {
   leads: CentreLead[];
@@ -1188,7 +1268,12 @@ export function StaffLeadCentre({
   backLabel?: string;
   createLeadHref?: string | null;
   assigneeNames?: Record<string, string>;
+  /** Active staff list for HR/Admin assign dialog. */
+  assignees?: StaffAssignee[];
+  canAssign?: boolean;
   allowRemovalRequest?: boolean;
+  /** Staff: request HR/Admin approval. HR/Admin: unassign immediately. */
+  removalMode?: "request" | "unassign";
   redFlagsHref?: string;
 }) {
   const resolvedRedFlagsHref =
@@ -1198,23 +1283,77 @@ export function StaffLeadCentre({
       : basePath.startsWith("/admin/")
         ? "/admin/leads/red-flags"
         : "/staff/leads/red-flags");
-  const communicationsHref = basePath.startsWith("/hr/")
-    ? "/hr/communications"
-    : basePath.startsWith("/admin/")
-      ? "/admin/communications"
-      : "/staff/communications";
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "organic" | "active" | "future">("all");
+  const filterParam = searchParams.get("filter");
+  const initialFilter =
+    filterParam === "organic" ||
+    filterParam === "active" ||
+    filterParam === "future"
+      ? filterParam
+      : "all";
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const [filter, setFilter] = useState<"all" | "organic" | "active" | "future">(
+    initialFilter,
+  );
   const [pending, start] = useTransition();
   const [notice, setNotice] = useState<string | null>(null);
   const [leadRows, setLeadRows] = useState(leads);
   const [followupMap, setFollowupMap] = useState(followupsByLead);
+  const [removalTarget, setRemovalTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [removalError, setRemovalError] = useState<string | null>(null);
+  const [assignTarget, setAssignTarget] = useState<CentreLead | null>(null);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assignPending, startAssign] = useTransition();
+  const [nameMap, setNameMap] = useState(assigneeNames);
+  const drawerPushRef = useState({ depth: 0 })[0];
+
+  useEffect(() => {
+    setNameMap(assigneeNames);
+  }, [assigneeNames]);
 
   function assigneeLabel(assignedTo: string | null | undefined) {
     if (!assignedTo) return "Unassigned";
-    return assigneeNames[assignedTo] ?? staffName;
+    return nameMap[assignedTo] ?? staffName;
+  }
+
+  function openAssign(item: CentreLead) {
+    if (!canAssign || item.assigned_to) return;
+    setAssignError(null);
+    setAssignTarget(item);
+  }
+
+  function confirmAssign(staffId: string) {
+    if (!assignTarget) return;
+    const leadId = assignTarget.id;
+    setAssignError(null);
+    startAssign(async () => {
+      const res = await assignLeadToStaffAction(leadId, staffId);
+      if (!res.ok) {
+        setAssignError(res.message);
+        return;
+      }
+      setLeadRows((rows) =>
+        rows.map((row) =>
+          row.id === leadId ? { ...row, assigned_to: staffId } : row,
+        ),
+      );
+      const person = assignees.find((s) => s.id === staffId);
+      if (person) {
+        const label =
+          [person.first_name, person.last_name]
+            .filter((part): part is string => Boolean(part?.trim()))
+            .join(" ")
+            .trim() || person.work_email || "Staff";
+        setNameMap((prev) => ({ ...prev, [staffId]: label }));
+      }
+      setAssignTarget(null);
+      setNotice(res.message);
+      router.refresh();
+    });
   }
 
   useEffect(() => {
@@ -1225,14 +1364,31 @@ export function StaffLeadCentre({
     setFollowupMap(followupsByLead);
   }, [followupsByLead]);
 
+  // Restore filter/search when browser Back restores URL params.
+  useEffect(() => {
+    const nextFilter =
+      filterParam === "organic" ||
+      filterParam === "active" ||
+      filterParam === "future"
+        ? filterParam
+        : "all";
+    setFilter(nextFilter);
+    setQuery(searchParams.get("q") ?? "");
+  }, [filterParam, searchParams]);
+
   const selectedId = searchParams.get("lead") || initialLeadId || null;
-  const tabParam = (searchParams.get("tab") || initialTab || "profile") as TabId;
+  const rawTab = searchParams.get("tab") || initialTab || "profile";
+  // Removed Email tab - old ?tab=emails links land on Documents.
+  const tabParam = (rawTab === "emails" ? "documents" : rawTab) as TabId;
   const activeTab = TABS.some((t) => t.id === tabParam) ? tabParam : "profile";
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return leadRows.filter((l) => {
-      if (filter === "organic" && String(l.source ?? "").toLowerCase() !== "organic") return false;
+      if (filter === "organic") {
+        const category = String(l.lead_category ?? l.source ?? "").toLowerCase();
+        if (category !== "organic") return false;
+      }
       if (filter === "active" && ["unqualified", "converted"].includes(l.status)) return false;
       if (filter === "future" && l.status !== "new") return false;
       if (!q) return true;
@@ -1245,8 +1401,6 @@ export function StaffLeadCentre({
   const lead = selectedId ? leadRows.find((l) => l.id === selectedId) ?? null : null;
   const followups = lead ? followupMap[lead.id] ?? [] : [];
   const activities = lead ? activitiesByLead[lead.id] ?? [] : [];
-  const emailRows = lead ? emailsByLead[lead.id] ?? [] : [];
-
   function appendFollowup(row: LeadFollowup) {
     setFollowupMap((prev) => {
       const existing = prev[row.lead_id] ?? [];
@@ -1259,42 +1413,108 @@ export function StaffLeadCentre({
     setLeadRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
-  function openLead(id: string, tab: TabId = "profile") {
+  function writeCentreParams(
+    mutate: (params: URLSearchParams) => void,
+    mode: "push" | "replace",
+    overrides?: {
+      filter?: "all" | "organic" | "active" | "future";
+      query?: string;
+    },
+  ) {
     const params = new URLSearchParams(searchParams.toString());
-    params.set("lead", id);
-    params.set("tab", tab);
-    router.replace(`${basePath}?${params.toString()}`, { scroll: false });
+    mutate(params);
+    const nextFilter = overrides?.filter ?? filter;
+    const nextQuery = (overrides?.query ?? query).trim();
+    if (nextFilter !== "all") params.set("filter", nextFilter);
+    else params.delete("filter");
+    if (nextQuery) params.set("q", nextQuery);
+    else params.delete("q");
+    const qs = params.toString();
+    const url = qs ? `${basePath}?${qs}` : basePath;
+    if (mode === "push") {
+      markAppNavigation();
+      drawerPushRef.depth += 1;
+      router.push(url, { scroll: false });
+    } else {
+      router.replace(url, { scroll: false });
+    }
+  }
+
+  function openLead(id: string, tab: TabId = "profile") {
+    const prevLead = searchParams.get("lead");
+    writeCentreParams((params) => {
+      params.set("lead", id);
+      params.set("tab", tab);
+    }, prevLead === id ? "replace" : "push");
   }
 
   function closeDrawer() {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("lead");
-    params.delete("tab");
-    const qs = params.toString();
-    router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
+    if (drawerPushRef.depth > 0) {
+      drawerPushRef.depth -= 1;
+      router.back();
+      return;
+    }
+    writeCentreParams((params) => {
+      params.delete("lead");
+      params.delete("tab");
+    }, "replace");
   }
 
   function setTab(tab: TabId) {
     if (!lead) return;
-    openLead(lead.id, tab);
+    writeCentreParams((params) => {
+      params.set("lead", lead.id);
+      params.set("tab", tab);
+    }, "replace");
+  }
+
+  function setFilterAndUrl(next: "all" | "organic" | "active" | "future") {
+    setFilter(next);
+    writeCentreParams(() => {}, "replace", { filter: next });
+  }
+
+  function setQueryAndUrl(next: string) {
+    setQuery(next);
+    writeCentreParams(() => {}, "replace", { query: next });
   }
 
   function handleDelete(id: string, name: string) {
-    if (
-      !window.confirm(
-        `Request removal of “${name}” from your Lead Centre list? Admin will review the request. The lead stays assigned to you until it is approved.`,
-      )
-    ) {
-      return;
-    }
+    setRemovalError(null);
+    setRemovalTarget({ id, name });
+  }
+
+  function closeRemovalModal() {
+    if (pending) return;
+    setRemovalTarget(null);
+    setRemovalError(null);
+  }
+
+  function confirmRemoval() {
+    if (!removalTarget) return;
+    const isRequest = removalMode === "request";
+    const { id, name } = removalTarget;
     setNotice(null);
+    setRemovalError(null);
     start(async () => {
-      const res = await requestLeadRemovalAction(id);
+      const res = isRequest
+        ? await requestLeadRemovalAction(id)
+        : await unassignLeadAction(id);
       if (res.status === "success") {
-        setNotice(res.message ?? "Request submitted.");
+        setRemovalTarget(null);
+        setNotice(
+          res.message ??
+            (isRequest
+              ? `Removal request sent for “${name}”.`
+              : `“${name}” is now unassigned.`),
+        );
         router.refresh();
       } else {
-        setNotice(res.message ?? "Could not submit removal request.");
+        setRemovalError(
+          res.message ??
+            (isRequest
+              ? "Could not submit removal request."
+              : "Could not unassign this lead."),
+        );
       }
     });
   }
@@ -1321,18 +1541,21 @@ export function StaffLeadCentre({
             </Link>
           ) : null}
           {backHref ? (
-            <Link
+            <HistoryAwareLink
               href={backHref}
               className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
             >
               {backLabel}
-            </Link>
+            </HistoryAwareLink>
           ) : null}
         </div>
       </div>
 
       {notice ? (
-        <p className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+        <p
+          role="status"
+          className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+        >
           {notice}
         </p>
       ) : null}
@@ -1349,7 +1572,7 @@ export function StaffLeadCentre({
           <button
             key={id}
             type="button"
-            onClick={() => setFilter(id)}
+            onClick={() => setFilterAndUrl(id)}
             className={`lead-chip ${filter === id ? "lead-chip-active" : ""}`}
           >
             {label}
@@ -1362,7 +1585,7 @@ export function StaffLeadCentre({
           className="lead-input max-w-xl"
           placeholder="Search name, email, phone or ID…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => setQueryAndUrl(e.target.value)}
         />
       </div>
 
@@ -1391,7 +1614,7 @@ export function StaffLeadCentre({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-base font-bold text-[var(--text-primary)]">{item.student_name}</span>
-                      <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold capitalize text-sky-900">
+                      <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold capitalize text-amber-900 dark:text-amber-100">
                         {getLeadStatusLabel(item.status)}
                       </span>
                       {source ? (
@@ -1446,13 +1669,37 @@ export function StaffLeadCentre({
                     <CalendarDays className="size-3.5" aria-hidden />
                     {fmt(item.created_at)}
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <UserRound className="size-3.5" aria-hidden />
-                    {assigneeLabel(item.assigned_to)}
-                  </span>
+                  {!item.assigned_to && canAssign ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-500/20 dark:text-amber-100"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openAssign(item);
+                      }}
+                    >
+                      <UserRound className="size-3.5" aria-hidden />
+                      Unassigned · Assign
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                      <UserRound className="size-3.5" aria-hidden />
+                      {assigneeLabel(item.assigned_to)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  {!item.assigned_to && canAssign ? (
+                    <button
+                      type="button"
+                      className="lead-chip inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px] text-sky-700"
+                      onClick={() => openAssign(item)}
+                    >
+                      <UserPlus className="size-3.5" aria-hidden />
+                      Assign
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="lead-chip inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px]"
@@ -1472,7 +1719,11 @@ export function StaffLeadCentre({
                   </IconBtn>
                   {allowRemovalRequest ? (
                     <IconBtn
-                      label="Request removal from my list"
+                      label={
+                        removalMode === "unassign"
+                          ? "Unassign lead"
+                          : "Request removal"
+                      }
                       danger
                       onClick={() => handleDelete(item.id, item.student_name)}
                     >
@@ -1498,8 +1749,6 @@ export function StaffLeadCentre({
           activeTab={activeTab}
           followups={followups}
           activities={activities}
-          emailRows={emailRows}
-          communicationsHref={communicationsHref}
           onTab={setTab}
           onClose={closeDrawer}
           onDelete={() => handleDelete(lead.id, lead.student_name)}
@@ -1507,13 +1756,127 @@ export function StaffLeadCentre({
           onLeadPatched={(patch) => patchLead(lead.id, patch)}
           allowRemovalRequest={allowRemovalRequest}
           redFlagsHref={resolvedRedFlagsHref}
+          canAssign={canAssign}
+          onAssignClick={() => openAssign(lead)}
         />
+      ) : null}
+
+      <AssignLeadDialog
+        open={Boolean(assignTarget)}
+        leadName={assignTarget?.student_name ?? "this lead"}
+        staff={assignees}
+        pending={assignPending}
+        title="Assign lead"
+        confirmLabel="Confirm"
+        onCancel={() => setAssignTarget(null)}
+        onConfirm={confirmAssign}
+      />
+      {assignError ? (
+        <p className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-700 shadow-lg">
+          {assignError}
+        </p>
       ) : null}
 
       {pending ? (
         <p className="sr-only" role="status">
           Updating…
         </p>
+      ) : null}
+
+      {removalTarget ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]"
+          role="presentation"
+          onClick={closeRemovalModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lead-removal-title"
+            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-500">
+                <AlertTriangle className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="lead-removal-title"
+                  className="text-lg font-bold tracking-tight text-[var(--text-primary)]"
+                >
+                  {removalMode === "request"
+                    ? "Request lead removal?"
+                    : "Unassign this lead?"}
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {removalMode === "request" ? (
+                    <>
+                      Send a removal request for{" "}
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {removalTarget.name}
+                      </span>
+                      . HR and Admin will review it. The lead stays on your list
+                      until approved.
+                    </>
+                  ) : (
+                    <>
+                      Remove{" "}
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {removalTarget.name}
+                      </span>{" "}
+                      from the counsellor’s Lead Centre now. This unassigns the
+                      lead immediately.
+                    </>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                aria-label="Close"
+                disabled={pending}
+                onClick={closeRemovalModal}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {removalError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-600"
+              >
+                {removalError}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={closeRemovalModal}
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={confirmRemoval}
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+              >
+                {pending
+                  ? removalMode === "request"
+                    ? "Sending…"
+                    : "Unassigning…"
+                  : removalMode === "request"
+                    ? "Send request"
+                    : "Unassign now"}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

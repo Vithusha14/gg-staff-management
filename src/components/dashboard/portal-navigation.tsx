@@ -23,6 +23,7 @@ import {
   ListTodo,
   MessageSquare,
   MessageSquareText,
+  Search,
   Settings,
   ShieldCheck,
   UserPlus,
@@ -71,6 +72,8 @@ const adminGroups: NavigationGroup[] = [
     items: [
       { label: "Leads", href: "/admin/leads", icon: ClipboardList },
       { label: "Lead Centre", href: "/admin/leads/centre", icon: ClipboardList },
+      { label: "New Leads", href: "/admin/leads/new-portal", icon: UserPlus },
+      { label: "Course Finder", href: "/admin/course-finder", icon: Search },
       { label: "Lead Distribution", href: "/admin/leads/distribution", icon: UsersRound },
       { label: "Removal Requests", href: "/admin/leads/removal-requests", icon: FileWarning },
       { label: "Red Flags", href: "/admin/leads/red-flags", icon: CircleAlert },
@@ -131,6 +134,9 @@ const hrGroups: NavigationGroup[] = [
       { label: "Staff Follow-Ups", href: "/hr/performance", icon: ChartNoAxesCombined },
       { label: "Lead Follow-ups", href: "/hr/follow-ups", icon: CalendarClock },
       { label: "Lead Centre", href: "/hr/leads/centre", icon: ClipboardList },
+      { label: "New Leads", href: "/hr/leads/new-portal", icon: UserPlus },
+      { label: "Course Finder", href: "/hr/course-finder", icon: Search },
+      { label: "Removal Requests", href: "/hr/leads/removal-requests", icon: FileWarning },
       { label: "Red Flags", href: "/hr/leads/red-flags", icon: CircleAlert },
       { label: "Company Events", href: "/hr/events", icon: CalendarDays },
       { label: "Notifications", href: "/hr/notifications", icon: Bell },
@@ -152,6 +158,7 @@ const staffGroups: NavigationGroup[] = [
       { label: "My Follow-up", href: "/staff/follow-ups", icon: CalendarClock },
       { label: "My Leads", href: "/staff/leads", icon: ClipboardList },
       { label: "Lead Centre", href: "/staff/leads/centre", icon: ClipboardList },
+      { label: "Course Finder", href: "/staff/course-finder", icon: Search },
       { label: "Red Flags", href: "/staff/leads/red-flags", icon: CircleAlert },
       { label: "Add Lead", href: "/staff/leads/new", icon: UserPlus },
       { label: "Documents & E-sign", href: "/staff/documents", icon: FileText },
@@ -165,10 +172,27 @@ const staffGroups: NavigationGroup[] = [
   },
 ];
 
+const studentGroups: NavigationGroup[] = [
+  {
+    label: "Student Portal",
+    items: [
+      { label: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard },
+      { label: "Course Finder", href: "/student/course-finder", icon: Search },
+      { label: "My Applications", href: "/student/applications", icon: BookOpenCheck },
+      { label: "My Documents", href: "/student/documents", icon: FileText },
+      { label: "Communication", href: "/student/communication", icon: MessageSquare },
+      { label: "Follow-ups", href: "/student/follow-ups", icon: CalendarClock },
+      { label: "Notifications", href: "/student/notifications", icon: Bell },
+      { label: "My Profile", href: "/student/profile", icon: ContactRound },
+    ],
+  },
+];
+
 const groupByRole: Record<AppRole, NavigationGroup[]> = {
   admin: adminGroups,
   hr_manager: hrGroups,
   staff: staffGroups,
+  student: studentGroups,
 };
 
 function NavigationLinks({ role }: { role: AppRole }) {
@@ -198,6 +222,17 @@ function NavigationLinks({ role }: { role: AppRole }) {
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      if (!active) {
+                        try {
+                          const key = "gg-nav";
+                          const depth = Number(sessionStorage.getItem(key) || "0");
+                          sessionStorage.setItem(key, String(depth + 1));
+                        } catch {
+                          /* ignore */
+                        }
+                      }
+                    }}
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                       active
                         ? "bg-[color-mix(in_srgb,var(--accent)_18%,var(--bg-elevated))] text-[var(--text-primary)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--accent)_45%,var(--border))]"
@@ -233,7 +268,7 @@ export function PortalNavigation({ role }: { role: AppRole }) {
               GLOBAL GUIDANCE
             </span>
             <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">
-              Staff Management
+              {role === "student" ? "Student Portal" : "Staff Management"}
             </span>
           </span>
         </div>

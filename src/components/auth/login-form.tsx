@@ -17,8 +17,9 @@ const roleLabels: Record<AppRole, string> = {
   staff: "Staff",
   hr_manager: "HR Manager",
   admin: "Admin",
+  student: "Student",
 };
-const loginRoles: AppRole[] = ["staff", "hr_manager", "admin"];
+const loginRoles: AppRole[] = ["staff", "hr_manager", "admin", "student"];
 
 export function LoginForm({ initialMessage }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
@@ -27,15 +28,15 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
   return (
     <AuthPageShell
       title="Welcome back"
-      description="Sign in to your staff portal account"
-      footer="Access is limited to authorized Global Guidance team members."
+      description="Sign in to your Global Guidance portal account"
+      footer="Access is limited to authorized Global Guidance accounts."
     >
       <form action={formAction} className="space-y-5" noValidate>
         <fieldset aria-describedby={state.fieldErrors?.role ? "role-error" : undefined}>
           <legend className="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-slate-600">
             Sign in as
           </legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {loginRoles.map((role) => (
               <label key={role} className="relative cursor-pointer">
                 <input
@@ -184,6 +185,16 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
             </>
           )}
         </button>
+
+        <p className="text-center text-sm text-slate-600">
+          New student?{" "}
+          <Link
+            href="/signup"
+            className="font-semibold text-sky-700 underline-offset-4 hover:underline"
+          >
+            Create a Student account
+          </Link>
+        </p>
       </form>
     </AuthPageShell>
   );

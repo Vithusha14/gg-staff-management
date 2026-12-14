@@ -18,7 +18,7 @@ export default async function AdminLeadRemovalRequestsPage() {
       <SectionHeading
         eyebrow="Admin requests"
         title="Lead removal requests"
-        description="When staff delete a lead from their list, the request lands here. Approve to unassign, or reject to keep the assignment."
+        description="When staff delete a lead from their list, the request lands here for Admin and HR. Approve to unassign, reject to keep the assignment, or view lead details."
       />
       <LeadRemovalRequestsSection detailBasePath="/admin/leads" />
     </div>
