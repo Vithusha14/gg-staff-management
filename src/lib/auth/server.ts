@@ -76,7 +76,9 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
 
   const profile = parsedProfile.data;
 
+  const isStudent = profile.role === "student";
   if (
+    !isStudent &&
     profile.employment_status !== "active" &&
     profile.employment_status !== "on_leave"
   ) {
@@ -88,7 +90,7 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
       .filter((name): name is string => Boolean(name?.trim()))
       .join(" ") ||
     user.email ||
-    "Team member";
+    (isStudent ? "Student" : "Team member");
 
   const authenticatedProfile: AuthenticatedProfile = {
     id: user.id,

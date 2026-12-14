@@ -1,6 +1,6 @@
 import { ROLE_CONFIG } from "@/lib/auth/roles.config";
 
-export const APP_ROLES = ["admin", "hr_manager", "staff"] as const;
+export const APP_ROLES = ["admin", "hr_manager", "staff", "student"] as const;
 
 export type AppRole = (typeof APP_ROLES)[number];
 
@@ -35,6 +35,21 @@ export type LoginActionState = {
     email?: string;
     password?: string;
     role?: string;
+  };
+};
+
+export type StudentSignupActionState = {
+  message?: string;
+  status?: "success" | "error";
+  fieldErrors?: {
+    first_name?: string;
+    last_name?: string;
+    email?: string;
+    phone?: string;
+    course_interest?: string;
+    destination?: string;
+    password?: string;
+    confirm_password?: string;
   };
 };
 

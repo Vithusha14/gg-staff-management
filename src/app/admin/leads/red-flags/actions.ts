@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireAnyRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
-function redFlagsPathFor(role: "admin" | "hr_manager" | "staff") {
+function redFlagsPathFor(role: string) {
   if (role === "hr_manager") return "/hr/leads/red-flags";
   if (role === "staff") return "/staff/leads/red-flags";
   return "/admin/leads/red-flags";
@@ -23,7 +23,7 @@ function refreshAllFlags() {
 }
 
 function finishAction(
-  role: "admin" | "hr_manager" | "staff",
+  role: string,
   result: "flagged" | "cleared" | "failed" | "invalid",
 ): never {
   refreshAllFlags();

@@ -135,6 +135,24 @@ export async function saveStaffLeadAction(input: LeadProfileInput): Promise<Lead
     }
   }
 
+  const { data: linked } = await supabase
+    .from("leads")
+    .select("student_user_id, student_name, pipeline_stage")
+    .eq("id", d.leadId)
+    .maybeSingle();
+
+  if (linked?.student_user_id) {
+    await supabase.from("notifications").insert({
+      user_id: linked.student_user_id,
+      created_by: actor.id,
+      notification_type: "student_portal",
+      title: "Application update",
+      body: `Your application progress was updated${
+        linked.pipeline_stage ? ` to “${String(linked.pipeline_stage).replace(/_/g, " ")}”` : ""
+      }.`,
+    });
+  }
+
   refresh(d.leadId);
   return { ok: true, message: "Lead details saved." };
 }

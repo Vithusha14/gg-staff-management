@@ -6,6 +6,7 @@ const roleLabels: Record<AppRole, string> = {
   admin: "Admin",
   hr_manager: "HR Manager",
   staff: "Staff",
+  student: "Student",
 };
 
 function ProfileField({ label, value }: { label: string; value: string | null }) {

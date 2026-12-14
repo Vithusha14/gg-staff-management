@@ -7,6 +7,7 @@ const roleLabels: Record<AppRole, string> = {
   admin: "Admin",
   hr_manager: "HR Manager",
   staff: "Staff",
+  student: "Student",
 };
 
 export async function AccountSettings({

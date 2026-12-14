@@ -596,7 +596,7 @@ export async function updateLeadAssignmentAction(
   _previousState: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
-  await requireRole("admin");
+  await requireAnyRole(["admin", "hr_manager"]);
 
   if (!(await isLeadWorkflowReady())) {
     return {
@@ -662,7 +662,7 @@ export async function updateLeadAssignmentAction(
 
     return {
       status: "error",
-      message: "Lead assignment could not be saved.",
+      message: error?.message || "Lead assignment could not be saved.",
     };
   }
 
@@ -670,13 +670,33 @@ export async function updateLeadAssignmentAction(
   revalidatePath("/admin/leads/distribution");
   revalidatePath("/admin/leads/unassigned");
   revalidatePath("/admin/leads/red-flags");
+  revalidatePath("/admin/leads/new-portal");
+  revalidatePath("/admin/leads/centre");
   revalidatePath("/admin/dashboard");
   revalidatePath("/hr/leads/centre");
+  revalidatePath("/hr/leads/new-portal");
+  revalidatePath("/staff/leads");
+  revalidatePath("/staff/leads/centre");
 
   return {
     status: "success",
     message: "Lead assignment saved.",
   };
+}
+
+/** Direct assign helper for Lead Centre (HR/Admin). */
+export async function assignLeadToStaffAction(
+  leadId: string,
+  staffId: string,
+): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const form = new FormData();
+  form.set("id", leadId);
+  form.set("assigned_to", staffId);
+  const result = await updateLeadAssignmentAction({}, form);
+  if (result.status === "success") {
+    return { ok: true, message: result.message ?? "Lead assigned." };
+  }
+  return { ok: false, message: result.message ?? "Could not assign lead." };
 }
 
 export async function updateLeadStatusAction(
@@ -1052,6 +1072,10 @@ const leadSchema = z.object({
   student_phone: optionalPhone,
   course_interest: optionalText(160),
   source: optionalText(100),
+  destination: optionalText(160),
+  lead_category: z
+    .union([z.enum(["organic", "inorganic"]), z.literal("")])
+    .transform((value) => value || null),
   status: z.enum(LEAD_STATUSES),
   notes: optionalText(5000),
   assigned_to: z
@@ -1089,14 +1113,22 @@ export async function saveLeadAction(
     };
   }
 
+  const firstName = String(formData.get("first_name") ?? "").trim();
+  const lastName = String(formData.get("last_name") ?? "").trim();
+  const combinedName = [firstName, lastName].filter(Boolean).join(" ").trim();
+  const studentNameRaw = String(formData.get("student_name") ?? "").trim();
+  const studentName = combinedName || studentNameRaw;
+
   const parsed = leadSchema.safeParse({
     id: formData.get("id") || undefined,
-    student_name: formData.get("student_name"),
+    student_name: studentName,
     student_email: formData.get("student_email") ?? "",
     student_phone: formData.get("student_phone") ?? "",
     course_interest: formData.get("course_interest") ?? "",
     source: formData.get("source") ?? "",
-    status: formData.get("status"),
+    destination: formData.get("destination") ?? "",
+    lead_category: formData.get("lead_category") ?? "",
+    status: formData.get("status") || "new",
     notes: formData.get("notes") ?? "",
     // Staff-created leads are always assigned to the creating counsellor.
     assigned_to: isStaff ? actor.id : (formData.get("assigned_to") ?? ""),
@@ -1122,16 +1154,24 @@ export async function saveLeadAction(
 
   const supabase = await createClient();
 
-  const values = {
+  const values: Record<string, string | null> = {
     student_name: parsed.data.student_name,
     student_email: parsed.data.student_email?.toLowerCase() ?? null,
     student_phone: parsed.data.student_phone,
     course_interest: parsed.data.course_interest,
-    source: parsed.data.source,
+    // Keep Organic filter working even before lead_category migration.
+    source:
+      parsed.data.source ||
+      parsed.data.lead_category ||
+      null,
+    destination: parsed.data.destination,
     status: parsed.data.status,
     notes: parsed.data.notes,
     assigned_to: parsed.data.assigned_to,
   };
+  if (parsed.data.lead_category) {
+    values.lead_category = parsed.data.lead_category;
+  }
 
   if (values.student_email) {
     let duplicateQuery = supabase
@@ -1207,6 +1247,9 @@ export async function saveLeadAction(
     }
   }
 
+  const withoutCategory = { ...values };
+  delete withoutCategory.lead_category;
+
   if (parsed.data.id) {
     let updateQuery = supabase
       .from("leads")
@@ -1215,7 +1258,21 @@ export async function saveLeadAction(
     if (isStaff) {
       updateQuery = updateQuery.eq("assigned_to", actor.id);
     }
-    const { data, error } = await updateQuery.select("id").maybeSingle();
+    let { data, error } = await updateQuery.select("id").maybeSingle();
+
+    if (
+      error &&
+      /lead_category|schema cache|column/i.test(error.message ?? "")
+    ) {
+      let retry = supabase
+        .from("leads")
+        .update(withoutCategory)
+        .eq("id", parsed.data.id);
+      if (isStaff) {
+        retry = retry.eq("assigned_to", actor.id);
+      }
+      ({ data, error } = await retry.select("id").maybeSingle());
+    }
 
     if (error || !data) {
       console.error("Lead update failed.", {
@@ -1241,7 +1298,7 @@ export async function saveLeadAction(
     };
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("leads")
     .insert({
       ...values,
@@ -1250,6 +1307,21 @@ export async function saveLeadAction(
     })
     .select("id")
     .single();
+
+  if (
+    error &&
+    /lead_category|schema cache|column/i.test(error.message ?? "")
+  ) {
+    ({ data, error } = await supabase
+      .from("leads")
+      .insert({
+        ...withoutCategory,
+        assigned_to: isStaff ? actor.id : withoutCategory.assigned_to,
+        created_by: actor.id,
+      })
+      .select("id")
+      .single());
+  }
 
   if (error || !data) {
     console.error("Lead creation failed.", {
@@ -1272,7 +1344,7 @@ export async function saveLeadAction(
 }
 
 function revalidateLeadPaths(
-  role: "admin" | "staff" | "hr_manager",
+  role: "admin" | "staff" | "hr_manager" | "student",
   leadId: string,
 ) {
   revalidatePath("/admin/leads");
@@ -1406,7 +1478,7 @@ export async function requestLeadRemovalAction(
   if (existing) {
     return {
       status: "success",
-      message: "A removal request for this lead is already waiting for Admin.",
+      message: "A removal request for this lead is already waiting for HR/Admin.",
     };
   }
 
@@ -1416,12 +1488,26 @@ export async function requestLeadRemovalAction(
     .eq("id", parsed.data)
     .maybeSingle();
 
-  const { error } = await supabase.from("lead_removal_requests").insert({
+  let { error } = await supabase.from("lead_removal_requests").insert({
     lead_id: parsed.data,
     requested_by: actor.id,
     reason: trimmedReason,
     status: "pending",
   });
+
+  // Fallback when RLS/policy blocks the staff insert but the lead is assigned.
+  if (error) {
+    const admin = createAdminClient();
+    if (admin) {
+      const retry = await admin.from("lead_removal_requests").insert({
+        lead_id: parsed.data,
+        requested_by: actor.id,
+        reason: trimmedReason,
+        status: "pending",
+      });
+      error = retry.error;
+    }
+  }
 
   if (error) {
     console.error("Lead removal request failed.", {
@@ -1444,24 +1530,24 @@ export async function requestLeadRemovalAction(
   try {
     const adminClient = createAdminClient();
     if (adminClient) {
-      const { data: admins } = await adminClient
+      const { data: reviewers } = await adminClient
         .from("profiles")
-        .select("id")
-        .eq("role", "admin")
+        .select("id, role")
+        .in("role", ["admin", "hr_manager"])
         .eq("employment_status", "active");
 
       const title = `Lead removal request: ${studentName}`;
       const body = [
         `${requesterName} asked to remove “${studentName}” from their Lead Centre.`,
         trimmedReason ? `Reason: ${trimmedReason}` : null,
-        "Open Admin → Lead Removal Requests to approve or reject.",
+        "Open Lead Removal Requests to approve or reject.",
       ]
         .filter(Boolean)
         .join("\n");
 
-      for (const admin of admins ?? []) {
+      for (const reviewer of reviewers ?? []) {
         await adminClient.from("notifications").insert({
-          user_id: admin.id,
+          user_id: reviewer.id,
           created_by: actor.id,
           notification_type: "lead_removal_request",
           title,
@@ -1470,7 +1556,7 @@ export async function requestLeadRemovalAction(
       }
     }
   } catch (notifyError) {
-    console.error("Admin removal notification failed.", notifyError);
+    console.error("Removal notification failed.", notifyError);
   }
 
   revalidateLeadPaths("staff", parsed.data);
@@ -1478,11 +1564,14 @@ export async function requestLeadRemovalAction(
   revalidatePath("/admin/leads/dashboard");
   revalidatePath("/admin/leads/removal-requests");
   revalidatePath("/admin/notifications");
+  revalidatePath("/hr/leads/centre");
+  revalidatePath("/hr/leads/removal-requests");
+  revalidatePath("/hr/notifications");
 
   return {
     status: "success",
     message:
-      "Removal request sent to Admin. The lead stays on your list until it is approved.",
+      "Removal request sent to HR and Admin. The lead stays on your list until it is approved.",
   };
 }
 
@@ -1509,80 +1598,132 @@ export async function reviewLeadRemovalAction(
     return { status: "error", message: "Invalid removal request." };
   }
 
-  const actor = await requireAnyRole(["admin"]);
+  const actor = await requireAnyRole(["admin", "hr_manager"]);
   const supabase = await createClient();
+  const adminClient = createAdminClient();
 
-  const { data: requestRow, error: loadError } = await supabase
-    .from("lead_removal_requests")
-    .select("id, lead_id, status, requested_by")
-    .eq("id", parsed.data.id)
-    .eq("status", "pending")
-    .maybeSingle();
+  // Load request (user client first, then service role if grants allow)
+  let requestRow: {
+    id: string;
+    lead_id: string;
+    requested_by: string;
+  } | null = null;
 
-  if (loadError || !requestRow) {
+  {
+    const loaded = await supabase
+      .from("lead_removal_requests")
+      .select("id, lead_id, status, requested_by")
+      .eq("id", parsed.data.id)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (!loaded.error && loaded.data) {
+      requestRow = {
+        id: String(loaded.data.id),
+        lead_id: String(loaded.data.lead_id),
+        requested_by: String(loaded.data.requested_by),
+      };
+    } else if (adminClient) {
+      const adminLoaded = await adminClient
+        .from("lead_removal_requests")
+        .select("id, lead_id, status, requested_by")
+        .eq("id", parsed.data.id)
+        .eq("status", "pending")
+        .maybeSingle();
+      if (!adminLoaded.error && adminLoaded.data) {
+        requestRow = {
+          id: String(adminLoaded.data.id),
+          lead_id: String(adminLoaded.data.lead_id),
+          requested_by: String(adminLoaded.data.requested_by),
+        };
+      }
+    }
+  }
+
+  if (!requestRow) {
     return {
       status: "error",
       message: "This request is no longer pending.",
     };
   }
 
-  const { data: updated, error: updateError } = await supabase
-    .from("lead_removal_requests")
-    .update({
-      status: parsed.data.decision,
-      reviewed_by: actor.id,
-      reviewed_at: new Date().toISOString(),
-    })
-    .eq("id", parsed.data.id)
-    .eq("status", "pending")
-    .select("id, lead_id, requested_by")
-    .maybeSingle();
+  // Prefer security-definer RPC so HR can approve even with older RLS.
+  const rpc = await supabase.rpc("review_lead_removal_request", {
+    p_request_id: parsed.data.id,
+    p_decision: parsed.data.decision,
+  });
 
-  if (updateError || !updated) {
-    console.error("Lead removal review failed.", {
-      code: updateError?.code,
-      message: updateError?.message,
-    });
-    return {
-      status: "error",
-      message: "This request could not be updated.",
-    };
-  }
-
-  if (parsed.data.decision === "approved") {
-    const { data: released, error: releaseError } = await supabase
-      .from("leads")
-      .update({ assigned_to: null })
-      .eq("id", updated.lead_id)
-      .select("id")
+  let leadId = requestRow.lead_id;
+  if (rpc.error) {
+    const writer = adminClient ?? supabase;
+    const { data: updated, error: updateError } = await writer
+      .from("lead_removal_requests")
+      .update({
+        status: parsed.data.decision,
+        reviewed_by: actor.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", parsed.data.id)
+      .eq("status", "pending")
+      .select("id, lead_id, requested_by")
       .maybeSingle();
 
-    if (releaseError || !released) {
-      console.error("Lead unassign after removal approval failed.", {
-        code: releaseError?.code,
-        message: releaseError?.message,
+    if (updateError || !updated) {
+      console.error("Lead removal review failed.", {
+        rpc: rpc.error.message,
+        code: updateError?.code,
+        message: updateError?.message,
       });
       return {
         status: "error",
         message:
-          "Request was marked approved but the lead could not be unassigned. Check assignment rules.",
+          /function.*review_lead_removal_request|schema cache|does not exist/i.test(
+            rpc.error.message,
+          )
+            ? "Review helper missing. Run migration 20261214130000_hr_lead_removal_reviewers.sql, then try again."
+            : "This request could not be updated.",
       };
     }
+
+    leadId = String(updated.lead_id);
+
+    if (parsed.data.decision === "approved") {
+      const { data: released, error: releaseError } = await writer
+        .from("leads")
+        .update({ assigned_to: null })
+        .eq("id", leadId)
+        .select("id")
+        .maybeSingle();
+
+      if (releaseError || !released) {
+        console.error("Lead unassign after removal approval failed.", {
+          code: releaseError?.code,
+          message: releaseError?.message,
+        });
+        return {
+          status: "error",
+          message:
+            "Request was marked approved but the lead could not be unassigned. Check assignment rules.",
+        };
+      }
+    }
+  } else if (typeof rpc.data === "string") {
+    leadId = rpc.data;
   }
 
+  const reviewerLabel = actor.role === "hr_manager" ? "HR" : "Admin";
+
   try {
-    const adminClient = createAdminClient();
     if (adminClient) {
       const { data: leadMeta } = await adminClient
         .from("leads")
         .select("student_name")
-        .eq("id", updated.lead_id)
+        .eq("id", leadId)
         .maybeSingle();
       const studentName =
         (leadMeta as { student_name?: string } | null)?.student_name?.trim() ||
         "your lead";
       await adminClient.from("notifications").insert({
-        user_id: updated.requested_by,
+        user_id: requestRow.requested_by,
         created_by: actor.id,
         notification_type: "lead_removal_decision",
         title:
@@ -1591,21 +1732,24 @@ export async function reviewLeadRemovalAction(
             : `Removal rejected: ${studentName}`,
         body:
           parsed.data.decision === "approved"
-            ? `Admin approved your request. “${studentName}” is no longer assigned to you.`
-            : `Admin rejected your request. “${studentName}” stays on your list.`,
+            ? `${reviewerLabel} approved your request. “${studentName}” is no longer assigned to you.`
+            : `${reviewerLabel} rejected your request. “${studentName}” stays on your list.`,
       });
     }
   } catch (notifyError) {
     console.error("Staff removal decision notification failed.", notifyError);
   }
 
-  revalidateLeadPaths("admin", updated.lead_id);
-  revalidateLeadPaths("hr_manager", updated.lead_id);
-  revalidateLeadPaths("staff", updated.lead_id);
+  revalidateLeadPaths("admin", leadId);
+  revalidateLeadPaths("hr_manager", leadId);
+  revalidateLeadPaths("staff", leadId);
   revalidatePath("/admin/leads/centre");
   revalidatePath("/admin/leads/dashboard");
   revalidatePath("/admin/leads/removal-requests");
   revalidatePath("/admin/notifications");
+  revalidatePath("/hr/leads/centre");
+  revalidatePath("/hr/leads/removal-requests");
+  revalidatePath("/hr/notifications");
 
   return {
     status: "success",
@@ -1613,6 +1757,105 @@ export async function reviewLeadRemovalAction(
       parsed.data.decision === "approved"
         ? "Removal approved. The lead is now unassigned."
         : "Removal request rejected. The assignment is unchanged.",
+  };
+}
+
+/** HR/Admin: remove a lead from the assigned counsellor immediately (no request). */
+export async function unassignLeadAction(
+  leadId: string,
+): Promise<LeadActionState> {
+  const actor = await requireAnyRole(["admin", "hr_manager"]);
+
+  if (!(await isLeadWorkflowReady())) {
+    return {
+      status: "error",
+      message:
+        "Lead workflows are unavailable until the database migration is applied.",
+    };
+  }
+
+  const parsed = z.string().uuid().safeParse(leadId);
+  if (!parsed.success) {
+    return { status: "error", message: "Invalid lead." };
+  }
+
+  const supabase = await createClient();
+  const { data: lead, error: leadError } = await supabase
+    .from("leads")
+    .select("id, student_name, assigned_to")
+    .eq("id", parsed.data)
+    .maybeSingle();
+
+  if (leadError || !lead) {
+    return { status: "error", message: "Lead not found." };
+  }
+
+  if (!lead.assigned_to) {
+    return {
+      status: "success",
+      message: "This lead is already unassigned.",
+    };
+  }
+
+  const previousAssignee = lead.assigned_to as string;
+
+  const { data: released, error: releaseError } = await supabase
+    .from("leads")
+    .update({ assigned_to: null })
+    .eq("id", parsed.data)
+    .select("id")
+    .maybeSingle();
+
+  if (releaseError || !released) {
+    console.error("Direct lead unassign failed.", {
+      code: releaseError?.code,
+      message: releaseError?.message,
+    });
+    return {
+      status: "error",
+      message: "Could not remove this lead assignment. Try again.",
+    };
+  }
+
+  // Close any pending removal request for this lead.
+  await supabase
+    .from("lead_removal_requests")
+    .update({
+      status: "approved",
+      reviewed_by: actor.id,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq("lead_id", parsed.data)
+    .eq("status", "pending");
+
+  const studentName =
+    (lead as { student_name?: string }).student_name?.trim() || "a lead";
+
+  try {
+    const adminClient = createAdminClient();
+    if (adminClient) {
+      await adminClient.from("notifications").insert({
+        user_id: previousAssignee,
+        created_by: actor.id,
+        notification_type: "lead_removal_decision",
+        title: `Lead removed: ${studentName}`,
+        body: `${actor.role === "hr_manager" ? "HR" : "Admin"} removed “${studentName}” from your Lead Centre.`,
+      });
+    }
+  } catch (notifyError) {
+    console.error("Unassign notification failed.", notifyError);
+  }
+
+  revalidateLeadPaths("admin", parsed.data);
+  revalidateLeadPaths("hr_manager", parsed.data);
+  revalidateLeadPaths("staff", parsed.data);
+  revalidatePath("/admin/leads/removal-requests");
+  revalidatePath("/hr/leads/removal-requests");
+  revalidatePath("/hr/leads/centre");
+
+  return {
+    status: "success",
+    message: `“${studentName}” is now unassigned.`,
   };
 }
 

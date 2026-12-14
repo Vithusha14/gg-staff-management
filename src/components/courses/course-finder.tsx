@@ -1,0 +1,1594 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  BookOpen,
+  Building2,
+  CalendarDays,
+  Check,
+  ExternalLink,
+  FileText,
+  Handshake,
+  Heart,
+  MapPin,
+  Search,
+  UserPlus,
+  X,
+} from "lucide-react";
+import {
+  assignProgrammesToLeadAction,
+  listProgrammeShortlistAction,
+  saveProgrammeQuotationAction,
+  searchLeadsForAssignAction,
+  toggleProgrammeShortlistAction,
+} from "@/app/course-finder-actions";
+import { expressProgrammeInterestAction } from "@/app/student-actions";
+import { markAppNavigation } from "@/components/navigation/history-back";
+import {
+  countryCode,
+  formatTuition,
+  summarizeIntakes,
+  universityInitials,
+} from "@/lib/courses/format";
+import type { Programme, StudyLevel } from "@/lib/courses/types";
+
+type LevelTab = "all" | StudyLevel | "universities" | "shortlist";
+
+function parseLevelTab(raw: string | null): LevelTab {
+  if (
+    raw === "all" ||
+    raw === "universities" ||
+    raw === "shortlist" ||
+    raw === "Undergraduate" ||
+    raw === "Postgraduate" ||
+    raw === "Diploma" ||
+    raw === "Other"
+  ) {
+    return raw;
+  }
+  return "all";
+}
+
+const PAGE_SIZE = 20;
+const CARD_TONES = [
+  "from-orange-700 via-rose-800 to-slate-950",
+  "from-sky-700 via-indigo-900 to-slate-950",
+  "from-violet-700 via-fuchsia-900 to-slate-950",
+  "from-emerald-700 via-teal-900 to-slate-950",
+  "from-amber-700 via-orange-900 to-slate-950",
+];
+const UNI_AVATAR = [
+  "bg-sky-600",
+  "bg-indigo-600",
+  "bg-emerald-600",
+  "bg-amber-600",
+  "bg-rose-600",
+  "bg-teal-600",
+  "bg-violet-600",
+  "bg-cyan-700",
+];
+
+function avatarTone(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = (hash + name.charCodeAt(i) * (i + 1)) % UNI_AVATAR.length;
+  return UNI_AVATAR[hash];
+}
+
+type Props = {
+  programmes: Programme[];
+  basePath: string;
+  preparedByName: string;
+  initialShortlistIds?: string[];
+  mode?: "staff" | "student";
+};
+
+export function CourseFinder({
+  programmes,
+  basePath,
+  preparedByName,
+  initialShortlistIds = [],
+  mode = "staff",
+}: Props) {
+  const isStudent = mode === "student";
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const navDepthRef = useRef({ uni: 0, detail: 0 });
+  const [pending, start] = useTransition();
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const [countries, setCountries] = useState<string[]>(() => {
+    const raw = searchParams.get("c");
+    return raw ? raw.split("|").filter(Boolean) : [];
+  });
+  const [universities, setUniversities] = useState<string[]>(() => {
+    const uni = searchParams.get("uni");
+    return uni ? [uni] : [];
+  });
+  const [levels, setLevels] = useState<StudyLevel[]>([]);
+  const [levelTab, setLevelTab] = useState<LevelTab>(() =>
+    parseLevelTab(searchParams.get("tab")),
+  );
+  const [page, setPage] = useState(() => {
+    const n = Number(searchParams.get("page") || "1");
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+  });
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [shortlist, setShortlist] = useState<Set<string>>(
+    () => new Set(initialShortlistIds),
+  );
+  const [detail, setDetail] = useState<Programme | null>(() => {
+    const id = searchParams.get("detail");
+    return id ? programmes.find((p) => p.id === id) ?? null : null;
+  });
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [showShortlistPanel, setShowShortlistPanel] = useState(
+    () => searchParams.get("tab") === "shortlist",
+  );
+  const [studentName, setStudentName] = useState("");
+  const [message, setMessage] = useState("Hi, here are the options we discussed...");
+  const [leadQuery, setLeadQuery] = useState("");
+  const [leadHits, setLeadHits] = useState<
+    Array<{
+      id: string;
+      student_name: string;
+      student_email: string | null;
+      student_phone: string | null;
+    }>
+  >([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function writeFinderParams(
+    patch: {
+      tab?: LevelTab;
+      uni?: string | null;
+      q?: string;
+      page?: number;
+      c?: string[];
+      detail?: string | null;
+    },
+    modeNav: "push" | "replace",
+  ) {
+    const params = new URLSearchParams(searchParams.toString());
+    const nextTab = patch.tab ?? levelTab;
+    const nextUni =
+      patch.uni !== undefined
+        ? patch.uni
+        : universities[0] ?? null;
+    const nextQ = patch.q !== undefined ? patch.q : query;
+    const nextPage = patch.page ?? page;
+    const nextCountries = patch.c ?? countries;
+    const nextDetail =
+      patch.detail !== undefined ? patch.detail : detail?.id ?? null;
+
+    if (nextTab && nextTab !== "all") params.set("tab", nextTab);
+    else params.delete("tab");
+
+    if (nextUni) params.set("uni", nextUni);
+    else params.delete("uni");
+
+    const trimmedQ = nextQ.trim();
+    if (trimmedQ) params.set("q", trimmedQ);
+    else params.delete("q");
+
+    if (nextPage > 1) params.set("page", String(nextPage));
+    else params.delete("page");
+
+    if (nextCountries.length) params.set("c", nextCountries.join("|"));
+    else params.delete("c");
+
+    if (nextDetail) params.set("detail", nextDetail);
+    else params.delete("detail");
+
+    const qs = params.toString();
+    const url = qs ? `${basePath}?${qs}` : basePath;
+    if (modeNav === "push") {
+      markAppNavigation();
+      router.push(url, { scroll: false });
+    } else {
+      router.replace(url, { scroll: false });
+    }
+  }
+
+  // Browser Back restores finder state from the URL.
+  useEffect(() => {
+    const nextTab = parseLevelTab(searchParams.get("tab"));
+    const nextUni = searchParams.get("uni");
+    const nextQ = searchParams.get("q") ?? "";
+    const nextPageRaw = Number(searchParams.get("page") || "1");
+    const nextPage =
+      Number.isFinite(nextPageRaw) && nextPageRaw > 0
+        ? Math.floor(nextPageRaw)
+        : 1;
+    const nextCountries = (searchParams.get("c") || "")
+      .split("|")
+      .filter(Boolean);
+    const nextDetailId = searchParams.get("detail");
+
+    setLevelTab(nextTab);
+    setUniversities(nextUni ? [nextUni] : []);
+    setQuery(nextQ);
+    setPage(nextPage);
+    setCountries(nextCountries);
+    setShowShortlistPanel(nextTab === "shortlist");
+    setDetail(
+      nextDetailId
+        ? programmes.find((p) => p.id === nextDetailId) ?? null
+        : null,
+    );
+  }, [searchParams, programmes]);
+
+  useEffect(() => {
+    start(async () => {
+      const res = await listProgrammeShortlistAction();
+      if (res.ok) setShortlist(new Set(res.ids));
+    });
+  }, []);
+
+  const universityDirectory = useMemo(() => {
+    const byUni = new Map<
+      string,
+      {
+        name: string;
+        country: string;
+        city: string;
+        count: number;
+        intakes: Set<string>;
+        website: string;
+      }
+    >();
+    for (const p of programmes) {
+      const key = p.university;
+      const existing = byUni.get(key);
+      if (!existing) {
+        byUni.set(key, {
+          name: p.university,
+          country: p.country,
+          city: p.city,
+          count: 1,
+          intakes: new Set(p.intake ? [p.intake] : []),
+          website: p.website,
+        });
+      } else {
+        existing.count += 1;
+        if (p.intake) existing.intakes.add(p.intake);
+        if (!existing.website && p.website) existing.website = p.website;
+      }
+    }
+    return [...byUni.values()].map((u) => ({
+      ...u,
+      intakeLabel: summarizeIntakes(u.intakes),
+    }));
+  }, [programmes]);
+
+  const facets = useMemo(() => {
+    const countryMap = new Map<string, number>();
+    const uniMap = new Map<string, number>();
+    const levelMap = new Map<StudyLevel, number>();
+    const uniCountByCountry = new Map<string, number>();
+    for (const p of programmes) {
+      countryMap.set(p.country, (countryMap.get(p.country) ?? 0) + 1);
+      uniMap.set(p.university, (uniMap.get(p.university) ?? 0) + 1);
+      levelMap.set(p.study_level, (levelMap.get(p.study_level) ?? 0) + 1);
+    }
+    for (const u of universityDirectory) {
+      uniCountByCountry.set(
+        u.country,
+        (uniCountByCountry.get(u.country) ?? 0) + 1,
+      );
+    }
+    return {
+      countries: [...countryMap.entries()].sort((a, b) => b[1] - a[1]),
+      universities: [...uniMap.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+      levels: [...levelMap.entries()],
+      uniCountries: [...uniCountByCountry.entries()].sort((a, b) => b[1] - a[1]),
+      partners: universityDirectory
+        .slice()
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 12),
+    };
+  }, [programmes, universityDirectory]);
+
+  const universitiesByCountry = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filteredUnis = universityDirectory.filter((u) => {
+      if (countries.length && !countries.includes(u.country)) return false;
+      if (!q) return true;
+      return [u.name, u.city, u.country].join(" ").toLowerCase().includes(q);
+    });
+    const groups = new Map<string, typeof filteredUnis>();
+    for (const u of filteredUnis) {
+      const list = groups.get(u.country) ?? [];
+      list.push(u);
+      groups.set(u.country, list);
+    }
+    return [...groups.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([country, unis]) => ({
+        country,
+        unis: unis.sort((a, b) => a.name.localeCompare(b.name)),
+      }));
+  }, [universityDirectory, countries, query]);
+
+  function openUniversityPrograms(universityName: string) {
+    setUniversities([universityName]);
+    setCountries([]);
+    setLevels([]);
+    setLevelTab("all");
+    setPage(1);
+    setQuery("");
+    setNotice(`Showing programmes for ${universityName}`);
+    navDepthRef.current.uni += 1;
+    writeFinderParams(
+      {
+        tab: "all",
+        uni: universityName,
+        q: "",
+        page: 1,
+        c: [],
+        detail: null,
+      },
+      "push",
+    );
+  }
+
+  function backToUniversities() {
+    setUniversities([]);
+    setLevelTab("universities");
+    setPage(1);
+    setNotice(null);
+    if (navDepthRef.current.uni > 0) {
+      navDepthRef.current.uni -= 1;
+      router.back();
+      return;
+    }
+    writeFinderParams(
+      { tab: "universities", uni: null, page: 1, detail: null },
+      "replace",
+    );
+  }
+
+  function openProgrammeDetail(programme: Programme) {
+    setDetail(programme);
+    navDepthRef.current.detail += 1;
+    writeFinderParams({ detail: programme.id }, "push");
+  }
+
+  function closeProgrammeDetail() {
+    setDetail(null);
+    if (navDepthRef.current.detail > 0) {
+      navDepthRef.current.detail -= 1;
+      router.back();
+      return;
+    }
+    writeFinderParams({ detail: null }, "replace");
+  }
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return programmes.filter((p) => {
+      if (levelTab === "shortlist" && !shortlist.has(p.id)) return false;
+      if (
+        levelTab !== "all" &&
+        levelTab !== "universities" &&
+        levelTab !== "shortlist" &&
+        p.study_level !== levelTab
+      ) {
+        return false;
+      }
+      if (countries.length && !countries.includes(p.country)) return false;
+      if (universities.length && !universities.includes(p.university)) return false;
+      if (levels.length && !levels.includes(p.study_level)) return false;
+      if (!q) return true;
+      return [p.program, p.university, p.country, p.city, p.field]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [programmes, query, countries, universities, levels, levelTab, shortlist]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageSafe = Math.min(page, totalPages);
+  const slice = filtered.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
+  const selectedProgrammes = programmes.filter((p) => selected.has(p.id));
+  const shortlistedProgrammes = programmes.filter((p) => shortlist.has(p.id));
+
+  function toggleSet(set: Set<string>, id: string) {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  }
+
+  function toggleFilter(list: string[], value: string, setter: (v: string[]) => void) {
+    setter(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
+    setPage(1);
+  }
+
+  function clearFilters() {
+    setCountries([]);
+    setUniversities([]);
+    setLevels([]);
+    setQuery("");
+    setLevelTab("all");
+    setPage(1);
+    writeFinderParams(
+      { tab: "all", uni: null, q: "", page: 1, c: [], detail: null },
+      "replace",
+    );
+  }
+
+  function onToggleShortlist(p: Programme) {
+    setError(null);
+    setNotice(null);
+    // Optimistic UI
+    setShortlist((prev) => toggleSet(prev, p.id));
+    start(async () => {
+      const res = await toggleProgrammeShortlistAction(p);
+      if (!res.ok) {
+        setShortlist((prev) => toggleSet(prev, p.id));
+        setError(res.message);
+        return;
+      }
+      setNotice(res.message);
+    });
+  }
+
+  function openQuote(forProgrammes?: Programme[]) {
+    const list = forProgrammes ?? selectedProgrammes;
+    if (!list.length) {
+      setError("Select at least one programme with Compare / quote.");
+      return;
+    }
+    setSelected(new Set(list.map((p) => p.id)));
+    setError(null);
+    setQuoteOpen(true);
+  }
+
+  function saveAndOpenQuote() {
+    setError(null);
+    setNotice(null);
+    start(async () => {
+      const items = selectedProgrammes.map((p) => ({
+        programme_id: p.id,
+        university: p.university,
+        city: p.city,
+        country: p.country,
+        program: p.program,
+        study_level: p.study_level,
+        duration: p.duration,
+        tuition_label: formatTuition(p.tuition_amount, p.currency),
+        intake: p.intake,
+        ielts: p.ielts ? `IELTS ${p.ielts}` : "—",
+        entry_requirements: p.entry_requirements || "—",
+      }));
+      const res = await saveProgrammeQuotationAction({
+        studentName,
+        message,
+        items,
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setQuoteOpen(false);
+      setNotice(`Quotation saved for ${studentName}.`);
+      window.open(`${basePath}/quote?id=${res.id}`, "_blank", "noopener,noreferrer");
+    });
+  }
+
+  function searchLeads(value: string) {
+    setLeadQuery(value);
+    if (value.trim().length < 2) {
+      setLeadHits([]);
+      return;
+    }
+    start(async () => {
+      const res = await searchLeadsForAssignAction(value);
+      if (res.ok) setLeadHits(res.rows);
+    });
+  }
+
+  function assignToLead(leadId: string) {
+    const list = detail ? [detail] : selectedProgrammes;
+    if (!list.length) return;
+    start(async () => {
+      const res = await assignProgrammesToLeadAction({
+        leadId,
+        programmes: list.map((p) => ({
+          university: p.university,
+          program: p.program,
+          study_level: p.study_level,
+        })),
+      });
+      if (res.ok) {
+        setAssignOpen(false);
+        setNotice(res.message);
+      } else setError(res.message);
+    });
+  }
+
+  return (
+    <div className="space-y-5 pb-24">
+      <header className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-400">
+              Student services
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+              Course & Program Finder
+            </h1>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Search every programme GG can place a student in.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowShortlistPanel(true);
+                setLevelTab("shortlist");
+                setPage(1);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-rose-500/40"
+            >
+              <Heart className="size-3.5 text-rose-500" />
+              My Shortlist
+              <span className="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {shortlist.size}
+              </span>
+            </button>
+            {!isStudent ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selected.size < 1) {
+                      setError("Select programmes with Compare / quote first.");
+                      return;
+                    }
+                    setCompareOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-500/40"
+                >
+                  Compare
+                  <span className="rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                    {selected.size}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openQuote()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-bold text-white hover:bg-sky-500"
+                >
+                  Quotation ({selected.size})
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+        <p className="border-t border-[var(--border)] px-5 py-2.5 text-xs italic text-[var(--text-muted)] sm:px-6">
+          “Find the right programme, for a brighter future.” — Global Guidance
+        </p>
+      </header>
+
+      {notice ? (
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300"
+        >
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-600"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {showShortlistPanel ? (
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              Shortlisted courses ({shortlistedProgrammes.length})
+            </h2>
+            <button
+              type="button"
+              className="text-xs text-[var(--text-muted)]"
+              onClick={() => setShowShortlistPanel(false)}
+            >
+              Hide
+            </button>
+          </div>
+          {!shortlistedProgrammes.length ? (
+            <p className="text-sm text-[var(--text-muted)]">
+              Tap the heart on a programme card to shortlist it. Favourites save to the database.
+            </p>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {shortlistedProgrammes.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-start justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {p.program}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">
+                      {p.university} - {p.study_level}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onToggleShortlist(p)}
+                    className="shrink-0 rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10"
+                    aria-label="Remove from shortlist"
+                  >
+                    <Heart className="size-4 fill-current" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {levelTab !== "universities" ? (
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                <Handshake className="size-3.5 text-emerald-600" aria-hidden />
+                GG Direct Partner Universities
+              </p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Tap a university to open its related programmes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLevelTab("universities");
+                setPage(1);
+                setUniversities([]);
+                setCountries([]);
+                setQuery("");
+                writeFinderParams(
+                  {
+                    tab: "universities",
+                    uni: null,
+                    page: 1,
+                    q: "",
+                    c: [],
+                    detail: null,
+                  },
+                  "replace",
+                );
+              }}
+              className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-400 dark:hover:text-sky-300"
+            >
+              View all partner universities →
+            </button>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {facets.partners.map((u) => (
+              <button
+                key={u.name}
+                type="button"
+                onClick={() => openUniversityPrograms(u.name)}
+                className="flex w-[15.5rem] shrink-0 flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 text-left shadow-sm transition hover:border-sky-500/50 hover:bg-[var(--bg-card)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                    Direct Partner
+                  </span>
+                  <span
+                    className={`inline-flex size-9 items-center justify-center rounded-xl text-[11px] font-black text-white ${avatarTone(u.name)}`}
+                  >
+                    {universityInitials(u.name)}
+                  </span>
+                </div>
+                <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--text-primary)]">
+                  {u.name}
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">{u.city || u.country}</p>
+                <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                  <span className="text-xs font-semibold text-sky-700 dark:text-sky-300">
+                    {u.count} Programmes
+                  </span>
+                  <span className="truncate text-[11px] text-[var(--text-muted)]">{u.intakeLabel}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["all", "All Programmes"],
+                [
+                  "Undergraduate",
+                  `Undergraduate ${facets.levels.find((l) => l[0] === "Undergraduate")?.[1] ?? 0}`,
+                ],
+                [
+                  "Postgraduate",
+                  `Postgraduate ${facets.levels.find((l) => l[0] === "Postgraduate")?.[1] ?? 0}`,
+                ],
+                [
+                  "Diploma",
+                  `Pathways ${facets.levels.find((l) => l[0] === "Diploma")?.[1] ?? 0}`,
+                ],
+                ["shortlist", `Shortlist ${shortlist.size}`],
+                ["universities", "Universities"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setLevelTab(id);
+                  setPage(1);
+                  if (id === "shortlist") setShowShortlistPanel(true);
+                  writeFinderParams(
+                    {
+                      tab: id,
+                      page: 1,
+                      uni: id === "universities" ? null : universities[0] ?? null,
+                      detail: null,
+                    },
+                    "replace",
+                  );
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  levelTab === id
+                    ? "bg-sky-600 text-white shadow-sm"
+                    : "border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-sky-500/40 hover:bg-[var(--bg-elevated)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              value={query}
+              onChange={(e) => {
+                const next = e.target.value;
+                setQuery(next);
+                setPage(1);
+                writeFinderParams({ q: next, page: 1 }, "replace");
+              }}
+              placeholder={
+                levelTab === "universities"
+                  ? "Search universities or cities…"
+                  : "Search programmes or universities…"
+              }
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-card)] pl-9 pr-3 text-sm text-[var(--text-primary)] shadow-sm outline-none placeholder:text-[var(--text-muted)] focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+            />
+          </label>
+
+          {levelTab === "universities" ? (
+            <>
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-sm">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                  Destination country
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCountries([]);
+                      setPage(1);
+                      writeFinderParams({ c: [], page: 1 }, "replace");
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      countries.length === 0
+                        ? "bg-sky-600 text-white shadow-sm"
+                        : "border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-sky-500/40"
+                    }`}
+                  >
+                    All countries
+                  </button>
+                  {facets.uniCountries.map(([country, count]) => (
+                    <button
+                      key={country}
+                      type="button"
+                      onClick={() => {
+                        setCountries([country]);
+                        setPage(1);
+                        writeFinderParams({ c: [country], page: 1 }, "replace");
+                      }}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                        countries.length === 1 && countries[0] === country
+                          ? "bg-sky-600 text-white shadow-sm"
+                          : "border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-sky-500/40"
+                      }`}
+                    >
+                      <span
+                        className={`mr-1.5 rounded px-1 py-px text-[9px] font-bold tracking-wide ${
+                          countries.length === 1 && countries[0] === country
+                            ? "bg-white/20 text-white"
+                            : "bg-sky-600/15 text-sky-800 dark:text-sky-200"
+                        }`}
+                      >
+                        {countryCode(country)}
+                      </span>
+                      {country}
+                      <span className="ml-1 opacity-70">{count}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-7">
+                {universitiesByCountry.map((group) => (
+                  <section key={group.country}>
+                    <div className="mb-3 flex items-center gap-2">
+                      <span className="inline-flex h-6 items-center rounded-md bg-sky-600 px-1.5 text-[10px] font-bold tracking-wide text-white">
+                        {countryCode(group.country)}
+                      </span>
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        {group.country}
+                      </h3>
+                      <span className="text-xs text-[var(--text-muted)]">
+                        {group.unis.length} {group.unis.length === 1 ? "university" : "universities"}
+                      </span>
+                    </div>
+                    <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {group.unis.map((u) => (
+                        <article
+                          key={u.name}
+                          className="group flex h-full flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm transition hover:border-sky-500/50"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openUniversityPrograms(u.name)}
+                            className="flex flex-1 items-start gap-3 text-left"
+                          >
+                            <span
+                              className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-[11px] font-black tracking-tight text-white ${avatarTone(u.name)}`}
+                            >
+                              {universityInitials(u.name)}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--text-primary)]">
+                                {u.name}
+                              </p>
+                              <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
+                                <MapPin className="size-3 shrink-0" />
+                                <span className="truncate">{u.city || u.country}</span>
+                              </p>
+                              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
+                                  {u.count} program{u.count === 1 ? "" : "s"}
+                                </span>
+                                {u.intakeLabel !== "—" ? (
+                                  <span className="inline-flex rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                                    {u.intakeLabel}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </button>
+                          <div className="mt-3 flex items-center gap-2 border-t border-[var(--border)] pt-3">
+                            <button
+                              type="button"
+                              onClick={() => openUniversityPrograms(u.name)}
+                              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-transparent px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-400/60 hover:bg-white/5"
+                            >
+                              <Building2 className="size-3.5" />
+                              View programs
+                            </button>
+                            {u.website ? (
+                              <a
+                                href={
+                                  u.website.startsWith("http")
+                                    ? u.website
+                                    : `https://${u.website}`
+                                }
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex size-9 items-center justify-center rounded-xl border border-[var(--border)] bg-transparent text-[var(--text-primary)] hover:border-sky-400/60 hover:bg-white/5"
+                                aria-label={`Open ${u.name} website`}
+                              >
+                                <ExternalLink className="size-3.5" />
+                              </a>
+                            ) : null}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {!universitiesByCountry.length ? (
+                  <p className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-card)] px-4 py-10 text-center text-sm text-[var(--text-muted)]">
+                    No universities match these filters.
+                  </p>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-[var(--text-secondary)]">
+              Showing {(pageSafe - 1) * PAGE_SIZE + 1}–
+              {Math.min(pageSafe * PAGE_SIZE, filtered.length)} of {filtered.length} programmes
+              {universities.length === 1 ? (
+                <span className="text-[var(--text-muted)]"> - {universities[0]}</span>
+              ) : null}
+            </p>
+            <div className="flex items-center gap-2 text-xs">
+              {universities.length ? (
+                <button
+                  type="button"
+                  onClick={backToUniversities}
+                  className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                >
+                  Back to universities
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={pageSafe <= 1}
+                onClick={() => {
+                  const next = Math.max(1, pageSafe - 1);
+                  setPage(next);
+                  writeFinderParams({ page: next }, "replace");
+                }}
+                className="rounded-lg border border-[var(--border)] px-2.5 py-1 disabled:opacity-40"
+              >
+                Prev
+              </button>
+              <span className="text-[var(--text-muted)]">
+                Page {pageSafe} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={pageSafe >= totalPages}
+                onClick={() => {
+                  const next = Math.min(totalPages, pageSafe + 1);
+                  setPage(next);
+                  writeFinderParams({ page: next }, "replace");
+                }}
+                className="rounded-lg border border-[var(--border)] px-2.5 py-1 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {slice.map((p, i) => {
+              const tone = CARD_TONES[i % CARD_TONES.length];
+              const fav = shortlist.has(p.id);
+              return (
+                <article
+                  key={p.id}
+                  className="flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm"
+                >
+                  <div className={`relative min-h-36 bg-gradient-to-br ${tone} p-3`}>
+                    <span className="inline-flex max-w-[85%] rounded-full bg-slate-950/85 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm ring-1 ring-white/20">
+                      <span className="truncate">{p.university}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={fav ? "Remove from shortlist" : "Add to shortlist"}
+                      aria-pressed={fav}
+                      disabled={pending}
+                      onClick={() => onToggleShortlist(p)}
+                      className="absolute right-3 top-3 rounded-full bg-black/35 p-1.5 text-white hover:bg-black/50 disabled:opacity-60"
+                    >
+                      <Heart className={`size-4 ${fav ? "fill-rose-400 text-rose-400" : ""}`} />
+                    </button>
+                    <h3 className="mt-8 line-clamp-2 min-h-14 text-lg font-bold leading-snug text-white">
+                      {p.program}
+                    </h3>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-2 p-3.5 text-sm text-[var(--text-secondary)]">
+                    <p className="flex items-center gap-2">
+                      <BookOpen className="size-3.5 shrink-0 text-sky-600" />
+                      {p.study_level} - {p.duration}
+                    </p>
+                    <p className="flex items-center gap-2">
+                      <MapPin className="size-3.5 shrink-0 text-sky-600" />
+                      <span className="truncate">{p.city}, {p.country}</span>
+                    </p>
+                    <p className="flex items-center gap-2">
+                      <CalendarDays className="size-3.5 shrink-0 text-sky-600" />
+                      <span className="truncate">
+                        {p.intake} -{" "}
+                        <span className="font-semibold text-[var(--text-primary)]">
+                          {formatTuition(p.tuition_amount, p.currency)}
+                        </span>
+                      </span>
+                    </p>
+                    {p.ielts ? (
+                      <p className="text-xs font-medium text-[var(--text-muted)]">IELTS {p.ielts}</p>
+                    ) : null}
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                      {isStudent ? (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => {
+                            start(async () => {
+                              const res = await expressProgrammeInterestAction({
+                                university: p.university,
+                                program: p.program,
+                                study_level: p.study_level,
+                              });
+                              if (res.ok) setNotice(res.message);
+                              else setError(res.message);
+                            });
+                          }}
+                          className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
+                        >
+                          Express interest
+                        </button>
+                      ) : (
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(p.id)}
+                            onChange={() => setSelected((s) => toggleSet(s, p.id))}
+                            className="size-4 rounded border-[var(--border)]"
+                          />
+                          Compare / quote
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openProgrammeDetail(p)}
+                        className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
+                      >
+                        View Details →
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+            </>
+          )}
+        </div>
+
+        <aside className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm xl:sticky xl:top-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              {levelTab === "universities" ? "Directory" : "Filter Programmes"}
+            </h2>
+            {levelTab !== "universities" ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-400"
+              >
+                Clear All
+              </button>
+            ) : null}
+          </div>
+
+          {levelTab === "universities" ? (
+            <div className="space-y-3">
+              <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs leading-5 text-[var(--text-secondary)]">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {universityDirectory.length} universities
+                </span>
+                {" - "}
+                {programmes.length} programmes. Open a card to see that university’s courses.
+              </p>
+              <div className="space-y-1">
+                {facets.uniCountries.map(([country, count]) => (
+                  <button
+                    key={country}
+                    type="button"
+                    onClick={() => {
+                      setCountries(countries.length === 1 && countries[0] === country ? [] : [country]);
+                      setPage(1);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
+                      countries.length === 1 && countries[0] === country
+                        ? "bg-sky-600 text-white"
+                        : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className={`inline-flex h-5 min-w-7 items-center justify-center rounded text-[10px] font-bold ${
+                          countries.length === 1 && countries[0] === country
+                            ? "bg-white/20 text-white"
+                            : "bg-sky-600/15 text-sky-800 dark:text-sky-200"
+                        }`}
+                      >
+                        {countryCode(country)}
+                      </span>
+                      {country}
+                    </span>
+                    <span className="text-xs opacity-80">{count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              <FilterGroup title="Destination Country">
+                {facets.countries.map(([country, count]) => (
+                  <label
+                    key={country}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-sm hover:bg-[var(--bg-elevated)]"
+                  >
+                    <span className="inline-flex items-center gap-2 text-[var(--text-primary)]">
+                      <input
+                        type="checkbox"
+                        checked={countries.includes(country)}
+                        onChange={() => toggleFilter(countries, country, setCountries)}
+                        className="accent-sky-600"
+                      />
+                      <span className="inline-flex items-center gap-2">
+                        <span className="inline-flex h-5 min-w-7 items-center justify-center rounded bg-sky-600/15 text-[10px] font-bold text-sky-800 dark:text-sky-200">
+                          {countryCode(country)}
+                        </span>
+                        {country}
+                      </span>
+                    </span>
+                    <span className="rounded-md bg-[var(--bg-elevated)] px-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {count}
+                    </span>
+                  </label>
+                ))}
+              </FilterGroup>
+
+              <FilterGroup title="University">
+                {facets.universities.map(([uni, count]) => (
+                  <label
+                    key={uni}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-sm hover:bg-[var(--bg-elevated)]"
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-2 text-[var(--text-primary)]">
+                      <input
+                        type="checkbox"
+                        checked={universities.includes(uni)}
+                        onChange={() => toggleFilter(universities, uni, setUniversities)}
+                        className="accent-sky-600"
+                      />
+                      <span className="line-clamp-1">{uni}</span>
+                    </span>
+                    <span className="shrink-0 rounded-md bg-[var(--bg-elevated)] px-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {count}
+                    </span>
+                  </label>
+                ))}
+              </FilterGroup>
+
+              <FilterGroup title="Study Level">
+                {facets.levels.map(([level, count]) => (
+                  <label
+                    key={level}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-sm hover:bg-[var(--bg-elevated)]"
+                  >
+                    <span className="inline-flex items-center gap-2 text-[var(--text-primary)]">
+                      <input
+                        type="checkbox"
+                        checked={levels.includes(level)}
+                        onChange={() => {
+                          setLevels((prev) =>
+                            prev.includes(level)
+                              ? prev.filter((x) => x !== level)
+                              : [...prev, level],
+                          );
+                          setPage(1);
+                        }}
+                        className="accent-sky-600"
+                      />
+                      {level}
+                    </span>
+                    <span className="rounded-md bg-[var(--bg-elevated)] px-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {count}
+                    </span>
+                  </label>
+                ))}
+              </FilterGroup>
+            </>
+          )}
+        </aside>
+      </div>
+
+      {!isStudent && selected.size > 0 ? (
+        <div className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-slate-950/95 px-4 py-2.5 shadow-xl backdrop-blur">
+          <span className="text-xs font-semibold text-white">{selected.size} selected</span>
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
+          >
+            Compare
+          </button>
+          <button
+            type="button"
+            onClick={() => openQuote()}
+            className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white"
+          >
+            Quotation
+          </button>
+          <button
+            type="button"
+            onClick={() => setAssignOpen(true)}
+            className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white"
+          >
+            Assign to lead
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            className="rounded-lg px-2 py-1.5 text-xs text-slate-300 hover:text-white"
+          >
+            Clear
+          </button>
+        </div>
+      ) : null}
+
+      {compareOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal
+            className="max-h-[90vh] w-full max-w-5xl overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">Compare programs</h2>
+              <button type="button" onClick={() => setCompareOpen(false)}>
+                <X className="size-4 text-[var(--text-muted)]" />
+              </button>
+            </div>
+            {!selectedProgrammes.length ? (
+              <p className="text-sm text-[var(--text-muted)]">No programmes selected.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--border)]">
+                      <th className="px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]" />
+                      {selectedProgrammes.map((p) => (
+                        <th
+                          key={p.id}
+                          className="px-2 py-2 text-sm font-bold text-[var(--text-primary)]"
+                        >
+                          {p.program}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(
+                      [
+                        ["University", (p: Programme) => p.university],
+                        [
+                          "Location",
+                          (p: Programme) => [p.city, p.country].filter(Boolean).join(", "),
+                        ],
+                        ["Level", (p: Programme) => p.study_level],
+                        ["Field", (p: Programme) => p.field || "—"],
+                        ["Duration", (p: Programme) => p.duration || "—"],
+                        [
+                          "Tuition fee",
+                          (p: Programme) => formatTuition(p.tuition_amount, p.currency),
+                        ],
+                        ["Application fee", () => "—"],
+                        ["Intakes", (p: Programme) => p.intake || "—"],
+                        ["IELTS", (p: Programme) => p.ielts || "—"],
+                        [
+                          "Entry requirements",
+                          (p: Programme) => p.entry_requirements || "—",
+                        ],
+                        ["Scholarship", (p: Programme) => p.scholarship || "—"],
+                        ["Ranking", (p: Programme) => p.ranking || "—"],
+                      ] as const
+                    ).map(([label, getter]) => (
+                      <tr key={label} className="border-b border-[var(--border)] align-top">
+                        <th className="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                          {label}
+                        </th>
+                        {selectedProgrammes.map((p) => (
+                          <td key={p.id} className="px-2 py-2.5 text-[var(--text-primary)]">
+                            {getter(p)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                className="h-10 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text-secondary)]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {detail ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={closeProgrammeDetail}
+        >
+          <div
+            role="dialog"
+            aria-modal
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="inline-flex size-10 items-center justify-center rounded-xl bg-violet-600 text-sm font-bold text-white">
+                {universityInitials(detail.university)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-bold text-[var(--text-primary)]">{detail.program}</h2>
+                <p className="text-sm text-[var(--text-muted)]">
+                  {detail.university} - {detail.city}, {detail.country}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeProgrammeDetail}
+                className="rounded-lg p-1.5 text-[var(--text-muted)]"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <dl className="mt-4 space-y-2 text-sm">
+              {[
+                ["Level", detail.study_level],
+                ["Field", detail.field || "—"],
+                ["Duration", detail.duration || "—"],
+                ["Tuition fee", formatTuition(detail.tuition_amount, detail.currency)],
+                ["Intakes", detail.intake || "—"],
+                ["IELTS", detail.ielts || "—"],
+                ["Entry requirements", detail.entry_requirements || "—"],
+                ["Scholarship", detail.scholarship || "—"],
+                ["Ranking", detail.ranking || "—"],
+                ["Website", detail.website || "—"],
+                ...(!isStudent
+                  ? ([
+                      ["Application route (internal)", detail.application_route || "—"],
+                      ["Staff notes (internal)", detail.staff_notes || "—"],
+                    ] as const)
+                  : []),
+              ].map(([k, v]) => (
+                <div
+                  key={k}
+                  className="grid grid-cols-[8rem_minmax(0,1fr)] gap-2 border-b border-[var(--border)] py-2"
+                >
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    {k}
+                  </dt>
+                  <dd className="text-[var(--text-primary)]">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleShortlist(detail)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                <Heart
+                  className={`size-3.5 ${shortlist.has(detail.id) ? "fill-rose-500 text-rose-500" : ""}`}
+                />
+                Shortlist
+              </button>
+              {isStudent ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    start(async () => {
+                      const res = await expressProgrammeInterestAction({
+                        university: detail.university,
+                        program: detail.program,
+                        study_level: detail.study_level,
+                      });
+                      if (res.ok) {
+                        setNotice(res.message);
+                        closeProgrammeDetail();
+                      } else setError(res.message);
+                    });
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-bold text-white"
+                >
+                  Express interest
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openQuote([detail])}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    <FileText className="size-3.5" /> Quotation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(new Set([detail.id]));
+                      setAssignOpen(true);
+                    }}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-3 text-xs font-bold text-white"
+                  >
+                    <UserPlus className="size-3.5" /> Assign to lead
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {quoteOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={() => setQuoteOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal
+            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">Programme quotation</h2>
+              <button type="button" onClick={() => setQuoteOpen(false)}>
+                <X className="size-4 text-[var(--text-muted)]" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Opens a printable page for {selectedProgrammes.length} program(s). Staff notes and the
+              internal application route are never included.
+            </p>
+            <label className="mt-4 block">
+              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Prepared for (student name)
+              </span>
+              <input
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm text-[var(--text-primary)]"
+              />
+            </label>
+            <label className="mt-3 block">
+              <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Message to the student (optional)
+              </span>
+              <textarea
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                rows={3}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setQuoteOpen(false)}
+                className="h-10 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text-secondary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={pending || !studentName.trim()}
+                onClick={saveAndOpenQuote}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white disabled:opacity-50"
+              >
+                <Check className="size-4" />
+                {pending ? "Saving…" : "Open quotation"}
+              </button>
+            </div>
+            <p className="mt-2 text-[11px] text-[var(--text-muted)]">Prepared by {preparedByName}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {assignOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={() => setAssignOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal
+            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">Assign to a lead</h2>
+              <button type="button" onClick={() => setAssignOpen(false)}>
+                <X className="size-4 text-[var(--text-muted)]" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Adds {(detail ? 1 : selected.size) || 1} program(s) to the lead&apos;s Shortlisted
+              Courses.
+            </p>
+            <input
+              value={leadQuery}
+              onChange={(e) => searchLeads(e.target.value)}
+              placeholder="Search lead by name, phone or email"
+              className="mt-4 h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm text-[var(--text-primary)]"
+            />
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">Type at least 2 characters.</p>
+            <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto">
+              {leadHits.map((lead) => (
+                <li key={lead.id}>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => assignToLead(lead.id)}
+                    className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-left text-sm hover:bg-[var(--bg-elevated)]"
+                  >
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {lead.student_name}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
+                      {lead.student_email || lead.student_phone || lead.id}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setAssignOpen(false)}
+                className="h-10 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text-secondary)]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mb-4 border-b border-[var(--border)] pb-3 last:mb-0 last:border-0 last:pb-0">
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+        {title}
+      </p>
+      <div className="max-h-52 space-y-0.5 overflow-y-auto pr-1">{children}</div>
+    </div>
+  );
+}

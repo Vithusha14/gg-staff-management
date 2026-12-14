@@ -8,6 +8,18 @@ import type { AppRole } from "@/lib/auth/types";
 type SearchItem = { label: string; href: string; keywords?: string };
 
 function itemsForRole(role: AppRole): SearchItem[] {
+  if (role === "student") {
+    return [
+      { label: "Dashboard", href: "/student/dashboard", keywords: "home overview" },
+      { label: "Course Finder", href: "/student/course-finder", keywords: "programme university" },
+      { label: "My Applications", href: "/student/applications", keywords: "status offer" },
+      { label: "My Documents", href: "/student/documents", keywords: "upload files" },
+      { label: "Communication", href: "/student/communication", keywords: "message counsellor" },
+      { label: "Follow-ups", href: "/student/follow-ups", keywords: "appointment meeting" },
+      { label: "Notifications", href: "/student/notifications", keywords: "alerts" },
+      { label: "My Profile", href: "/student/profile", keywords: "settings password" },
+    ];
+  }
   if (role === "staff") {
     return [
       { label: "Dashboard", href: "/staff/dashboard", keywords: "home overview" },
@@ -17,6 +29,7 @@ function itemsForRole(role: AppRole): SearchItem[] {
       { label: "My Follow-up", href: "/staff/follow-ups", keywords: "history" },
       { label: "My Leads", href: "/staff/leads", keywords: "students" },
       { label: "Lead Centre", href: "/staff/leads/centre", keywords: "pipeline call" },
+      { label: "New Leads", href: "/staff/leads/new-portal", keywords: "student signup enrol portal" },
       { label: "Documents & E-sign", href: "/staff/documents", keywords: "checklist" },
       { label: "My Reminders", href: "/staff/reminders", keywords: "followup" },
       { label: "My Attendance", href: "/staff/dashboard?tab=history", keywords: "checkin" },
@@ -31,6 +44,8 @@ function itemsForRole(role: AppRole): SearchItem[] {
       { label: "HR Dashboard", href: "/hr/dashboard" },
       { label: "Communications", href: "/hr/communications" },
       { label: "Staff", href: "/hr/staff" },
+      { label: "Lead Centre", href: "/hr/leads/centre" },
+      { label: "New Leads", href: "/hr/leads/new-portal", keywords: "student signup enrol portal" },
       { label: "Leave", href: "/hr/leave" },
       { label: "Attendance", href: "/hr/attendance" },
       { label: "Events", href: "/hr/events" },
@@ -43,6 +58,7 @@ function itemsForRole(role: AppRole): SearchItem[] {
     { label: "Communications", href: "/admin/communications" },
     { label: "Staff Dashboard", href: "/admin/staff/dashboard" },
     { label: "Lead Centre", href: "/admin/leads/centre" },
+    { label: "New Leads", href: "/admin/leads/new-portal", keywords: "student signup enrol portal" },
     { label: "Events", href: "/admin/events" },
     { label: "Notifications", href: "/admin/notifications" },
   ];

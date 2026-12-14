@@ -6,11 +6,12 @@ export async function LeadRemovalRequestsSection({
 }: {
   detailBasePath: string;
 }) {
-  const requests = await getPendingLeadRemovalRequests();
+  const { requests, error } = await getPendingLeadRemovalRequests();
   return (
     <LeadRemovalRequestsPanel
       requests={requests}
       detailBasePath={detailBasePath}
+      loadError={error}
       alwaysShow
     />
   );
