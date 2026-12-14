@@ -96,6 +96,20 @@ function text(v: unknown, fallback = ""): string {
   return typeof v === "string" ? v : fallback;
 }
 
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const PHONE_RE = /^\+?[0-9\s-]{7,20}$/;
+
+/** Drop emails / junk that were wrongly stored in the mobile field. */
+export function sanitizeMobile(value: unknown): string {
+  const v = typeof value === "string" ? value.trim() : "";
+  if (!v || v.includes("@") || !PHONE_RE.test(v)) return "";
+  return v;
+}
+
+function pickMobile(metaValue: unknown, fallback: string): string {
+  return sanitizeMobile(metaValue) || sanitizeMobile(fallback);
+}
+
 /** Build settings from auth user_metadata (+ fallbacks from the profiles row). */
 export function parseSettings(
   metadata: unknown,
@@ -112,7 +126,7 @@ export function parseSettings(
 
   return {
     displayName: text(s.displayName, fallback.displayName),
-    mobile: text(s.mobile, fallback.mobile),
+    mobile: pickMobile(s.mobile, fallback.mobile),
     avatarStyle: AVATAR_STYLES.some((a) => a.id === s.avatarStyle)
       ? (s.avatarStyle as string)
       : "indigo",
@@ -128,9 +142,6 @@ export function parseSettings(
   };
 }
 
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const PHONE_RE = /^\+?[0-9\s-]{7,20}$/;
-
 /** Server-side validation. Never trust the client. */
 export function validateSettings(
   input: unknown,
@@ -144,10 +155,11 @@ export function validateSettings(
     return { ok: false, message: "Display name must be between 2 and 80 characters." };
   }
 
-  const mobile = text(i.mobile).trim();
-  if (mobile && !PHONE_RE.test(mobile)) {
+  const mobileRaw = text(i.mobile).trim();
+  if (mobileRaw && !sanitizeMobile(mobileRaw)) {
     return { ok: false, message: "Enter a valid mobile number, e.g. +94 77 123 4567." };
   }
+  const mobile = sanitizeMobile(mobileRaw);
 
   const avatarStyle = text(i.avatarStyle);
   if (!AVATAR_STYLES.some((a) => a.id === avatarStyle)) {

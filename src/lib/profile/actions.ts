@@ -59,7 +59,8 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
     }
 
     const phoneKey = PHONE_KEYS.find((k) => k in record);
-    if (phoneKey) patch[phoneKey] = settings.mobile || null;
+    // Always write phone (including null) so a wrongly saved email/mobile can be cleared.
+    if (phoneKey) patch[phoneKey] = settings.mobile.trim() || null;
 
     // Store chosen gradient avatar style in avatar_path as a style: token (no file upload).
     if ("avatar_path" in record) {
