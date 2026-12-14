@@ -72,6 +72,9 @@ export default async function StudentProfilePage() {
     lastSignIn: user?.last_sign_in_at ?? null,
   };
 
+  const cardName = settings.displayName || lead?.student_name || fallbackName;
+  const cardPhone = settings.mobile || lead?.student_phone || "";
+
   return (
     <div className="space-y-5">
       <header>
@@ -82,9 +85,10 @@ export default async function StudentProfilePage() {
       </header>
       {lead ? (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm shadow-sm">
-          <p className="font-semibold text-[var(--text-primary)]">{lead.student_name}</p>
+          <p className="font-semibold text-[var(--text-primary)]">{cardName}</p>
           <p className="mt-1 text-[var(--text-secondary)]">
-            {lead.student_email || email} {lead.student_phone ? `· ${lead.student_phone}` : ""}
+            {lead.student_email || email}
+            {cardPhone ? ` · ${cardPhone}` : ""}
           </p>
           <p className="mt-1 text-[var(--text-muted)]">
             Interest: {lead.course_interest || "—"} · Stage: {pipelineLabel(lead.pipeline_stage)}

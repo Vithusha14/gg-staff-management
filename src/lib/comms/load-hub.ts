@@ -43,6 +43,7 @@ export type CommLead = {
   student_email: string | null;
   status: string;
   assigned_to: string | null;
+  student_user_id: string | null;
 };
 
 export type CommEmailMessage = {
@@ -99,13 +100,17 @@ export async function loadCommunicationsHubData(
     role === "staff"
       ? supabase
           .from("leads")
-          .select("id, student_name, student_phone, student_email, status, assigned_to")
+          .select(
+            "id, student_name, student_phone, student_email, status, assigned_to, student_user_id",
+          )
           .eq("assigned_to", currentUserId)
           .order("updated_at", { ascending: false })
           .limit(100)
       : supabase
           .from("leads")
-          .select("id, student_name, student_phone, student_email, status, assigned_to")
+          .select(
+            "id, student_name, student_phone, student_email, status, assigned_to, student_user_id",
+          )
           .order("updated_at", { ascending: false })
           .limit(150);
 
@@ -202,6 +207,7 @@ export async function loadCommunicationsHubData(
     student_email: (l.student_email as string | null) ?? null,
     status: String(l.status ?? "new"),
     assigned_to: (l.assigned_to as string | null) ?? null,
+    student_user_id: (l.student_user_id as string | null) ?? null,
   }));
 
   const emailMessages: CommEmailMessage[] = (

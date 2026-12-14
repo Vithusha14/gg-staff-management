@@ -15,6 +15,7 @@ export default async function HrCommunicationsPage({
   const data = await loadCommunicationsHubData(profile.id, "hr_manager");
   const tab = typeof params.tab === "string" ? params.tab : null;
   const gmailFlash = typeof params.gmail === "string" ? params.gmail : null;
+  const lead = typeof params.lead === "string" ? params.lead : null;
 
   return (
     <CommunicationCentre
@@ -23,6 +24,7 @@ export default async function HrCommunicationsPage({
       currentUserName={profile.fullName}
       initialTab={tab}
       gmailFlash={gmailFlash}
+      initialLeadId={lead}
       {...data}
     />
   );

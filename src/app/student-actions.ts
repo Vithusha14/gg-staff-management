@@ -229,7 +229,76 @@ export async function sendStudentMessageAction(body: string): Promise<StudentAct
   );
 
   revalidatePath("/student/communication");
+  revalidatePath("/staff/communications");
+  revalidatePath("/hr/communications");
+  revalidatePath("/admin/communications");
   return { ok: true, message: "Message sent." };
+}
+
+export type LeadChatMessage = {
+  id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+  mine: boolean;
+  sender_label: string;
+};
+
+export async function listStudentLeadMessagesAction(
+  leadId: string,
+): Promise<
+  | { ok: true; messages: LeadChatMessage[]; leadName: string }
+  | { ok: false; message: string }
+> {
+  const actor = await requireAnyRole(["staff", "hr_manager", "admin"]);
+  const id = z.string().uuid().parse(leadId);
+  const supabase = await createClient();
+
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id, student_name, student_user_id, assigned_to")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!lead) return { ok: false, message: "Lead not found." };
+  if (actor.role === "staff" && lead.assigned_to !== actor.id) {
+    return { ok: false, message: "Not your assigned lead." };
+  }
+
+  const { data, error } = await supabase
+    .from("student_messages")
+    .select("id, sender_id, body, created_at")
+    .eq("lead_id", id)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    console.error("list student messages failed", error.message);
+    return { ok: false, message: "Could not load messages." };
+  }
+
+  const studentId = lead.student_user_id ? String(lead.student_user_id) : null;
+  const messages: LeadChatMessage[] = (data ?? []).map((row) => {
+    const mine = row.sender_id === actor.id;
+    const fromStudent = studentId != null && row.sender_id === studentId;
+    return {
+      id: String(row.id),
+      sender_id: String(row.sender_id),
+      body: String(row.body),
+      created_at: String(row.created_at),
+      mine,
+      sender_label: mine
+        ? "You"
+        : fromStudent
+          ? String(lead.student_name || "Student")
+          : "Staff",
+    };
+  });
+
+  return {
+    ok: true,
+    messages,
+    leadName: String(lead.student_name || "Lead"),
+  };
 }
 
 export async function replyStudentMessageAction(input: {
@@ -269,6 +338,9 @@ export async function replyStudentMessageAction(input: {
   }
 
   revalidatePath("/student/communication");
+  revalidatePath("/staff/communications");
+  revalidatePath("/hr/communications");
+  revalidatePath("/admin/communications");
   return { ok: true, message: "Reply sent." };
 }
 

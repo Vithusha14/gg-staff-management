@@ -1,10 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { History, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
+import {
+  GraduationCap,
+  History,
+  Mail,
+  MessageCircle,
+  MessageSquare,
+  Phone,
+} from "lucide-react";
 import { CommunicationsHub } from "@/components/comms/communications-hub";
 import { EmailPanel } from "@/components/comms/email-panel";
 import { HistoryPanel } from "@/components/comms/history-panel";
+import { LeadChatPanel } from "@/components/comms/lead-chat-panel";
 import { VoiceCallsPanel } from "@/components/comms/voice-calls-panel";
 import { WhatsAppPanel } from "@/components/comms/whatsapp-panel";
 import type {
@@ -18,9 +26,16 @@ import type {
   HubTeammate,
 } from "@/lib/comms/load-hub";
 
-type CentreTab = "whatsapp" | "voice" | "email" | "history" | "team";
+type CentreTab =
+  | "leadchat"
+  | "whatsapp"
+  | "voice"
+  | "email"
+  | "history"
+  | "team";
 
 const TABS: Array<{ id: CentreTab; label: string; icon: typeof Mail }> = [
+  { id: "leadchat", label: "Lead Chat", icon: GraduationCap },
   { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
   { id: "voice", label: "Voice Calls", icon: Phone },
   { id: "email", label: "Email", icon: Mail },
@@ -44,6 +59,7 @@ export function CommunicationCentre({
   gmailConfigured,
   initialTab,
   gmailFlash,
+  initialLeadId,
 }: {
   roleLabel: string;
   currentUserId: string;
@@ -60,9 +76,11 @@ export function CommunicationCentre({
   gmailConfigured: boolean;
   initialTab?: string | null;
   gmailFlash?: string | null;
+  initialLeadId?: string | null;
 }) {
   const startTab = useMemo<CentreTab>(() => {
     if (
+      initialTab === "leadchat" ||
       initialTab === "whatsapp" ||
       initialTab === "voice" ||
       initialTab === "email" ||
@@ -71,7 +89,7 @@ export function CommunicationCentre({
     ) {
       return initialTab;
     }
-    return "whatsapp";
+    return "leadchat";
   }, [initialTab]);
 
   const [tab, setTab] = useState<CentreTab>(startTab);
@@ -83,8 +101,7 @@ export function CommunicationCentre({
           Communication Centre
         </h1>
         <p className="mt-1 max-w-3xl text-sm font-medium text-[var(--text-secondary)]">
-          WhatsApp Click-to-Chat, company email, call readiness, and lead communication history -
-          inside the existing portal route.
+          Lead portal chat, WhatsApp, email, calls, and team channels — in one place.
         </p>
         <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
           {roleLabel} · {currentUserName}
@@ -108,6 +125,13 @@ export function CommunicationCentre({
         </div>
       </header>
 
+      {tab === "leadchat" ? (
+        <LeadChatPanel
+          leads={leads}
+          currentUserId={currentUserId}
+          initialLeadId={initialLeadId}
+        />
+      ) : null}
       {tab === "whatsapp" ? <WhatsAppPanel leads={leads} /> : null}
       {tab === "voice" ? <VoiceCallsPanel /> : null}
       {tab === "email" ? (

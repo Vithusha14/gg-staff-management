@@ -265,11 +265,18 @@ export function ProfileSettingsForm({
   function handleSave() {
     setNotice(null);
     startSaving(async () => {
-      const res = await saveProfileSettings(form);
-      setNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      if (res.ok) {
-        setSaved(form);
-        router.refresh();
+      try {
+        const res = await saveProfileSettings(form);
+        setNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        if (res.ok) {
+          setSaved(form);
+          router.refresh();
+        }
+      } catch {
+        setNotice({
+          kind: "error",
+          text: "Could not save. Stay on this page and try again.",
+        });
       }
     });
   }
@@ -459,7 +466,7 @@ export function ProfileSettingsForm({
                 <Row label="Email address" hint="Used for notifications and password resets">
                   <input className={inputCls} value={info.email} disabled readOnly />
                 </Row>
-                <Row label="Mobile number" hint="For urgent alerts and WhatsApp notifications">
+                <Row label="Mobile number" hint="Optional. Examples: 0771234567 or +94 77 123 4567">
                   <input
                     className={inputCls}
                     type="tel"
@@ -467,8 +474,18 @@ export function ProfileSettingsForm({
                     autoComplete="tel"
                     placeholder="+94 77 123 4567"
                     value={form.mobile}
-                    onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, mobile: e.target.value });
+                      if (notice?.kind === "error" && /mobile/i.test(notice.text)) {
+                        setNotice(null);
+                      }
+                    }}
                   />
+                  {notice?.kind === "error" && /mobile/i.test(notice.text) ? (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                      {notice.text}
+                    </p>
+                  ) : null}
                 </Row>
                 <Row label="Username" hint="Your login username, managed by admin">
                   <input className={inputCls} value={info.username} disabled readOnly />

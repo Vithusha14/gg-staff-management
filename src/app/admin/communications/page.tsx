@@ -15,6 +15,7 @@ export default async function AdminCommunicationsPage({
   const data = await loadCommunicationsHubData(profile.id, "admin");
   const tab = typeof params.tab === "string" ? params.tab : null;
   const gmailFlash = typeof params.gmail === "string" ? params.gmail : null;
+  const lead = typeof params.lead === "string" ? params.lead : null;
 
   return (
     <CommunicationCentre
@@ -23,6 +24,7 @@ export default async function AdminCommunicationsPage({
       currentUserName={profile.fullName}
       initialTab={tab}
       gmailFlash={gmailFlash}
+      initialLeadId={lead}
       {...data}
     />
   );

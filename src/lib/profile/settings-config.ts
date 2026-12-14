@@ -97,13 +97,22 @@ function text(v: unknown, fallback = ""): string {
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const PHONE_RE = /^\+?[0-9\s-]{7,20}$/;
 
-/** Drop emails / junk that were wrongly stored in the mobile field. */
+/**
+ * Drop emails / junk and normalise phone input.
+ * Accepts common formats: 0771234567, +94 77 123 4567, (077) 123-4567.
+ * Empty is allowed (optional field).
+ */
 export function sanitizeMobile(value: unknown): string {
   const v = typeof value === "string" ? value.trim() : "";
-  if (!v || v.includes("@") || !PHONE_RE.test(v)) return "";
-  return v;
+  if (!v || v.includes("@")) return "";
+
+  const hasPlus = v.trimStart().startsWith("+");
+  const digits = v.replace(/\D/g, "");
+  // E.164 allows up to 15 digits; local numbers often 7–12.
+  if (digits.length < 7 || digits.length > 15) return "";
+
+  return hasPlus ? `+${digits}` : digits;
 }
 
 function pickMobile(metaValue: unknown, fallback: string): string {

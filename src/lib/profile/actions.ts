@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAnyRole } from "@/lib/auth/server";
+import { getCurrentProfile } from "@/lib/auth/server";
+import type { AppRole } from "@/lib/auth/types";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { validateSettings, type ProfileSettings } from "./settings-config";
 
@@ -10,12 +12,38 @@ export type ActionResult = { ok: boolean; message: string };
 const NAME_KEYS = ["full_name", "name", "display_name", "first_name"];
 const PHONE_KEYS = ["phone", "mobile", "mobile_number", "phone_number"];
 
+const PROFILE_ROLES: readonly AppRole[] = [
+  "staff",
+  "hr_manager",
+  "admin",
+  "student",
+];
+
+async function requireProfileActor(): Promise<
+  | { ok: true; id: string; role: AppRole }
+  | { ok: false; message: string }
+> {
+  const result = await getCurrentProfile();
+  if (result.status === "unauthenticated") {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+  if (result.status === "error" || result.status === "unavailable") {
+    return { ok: false, message: "Could not verify your account. Please sign in again." };
+  }
+  if (!PROFILE_ROLES.includes(result.profile.role)) {
+    return { ok: false, message: "You cannot update this profile." };
+  }
+  return { ok: true, id: result.profile.id, role: result.profile.role };
+}
+
 /**
  * Saves display name, mobile, avatar style, notification and general preferences.
- * Allowed for staff, HR, and admin (self-service).
+ * Self-service for staff, HR, admin, and student.
+ * Does not redirect on auth failure — returns an error the form can show.
  */
 export async function saveProfileSettings(input: ProfileSettings): Promise<ActionResult> {
-  const profile = await requireAnyRole(["staff", "hr_manager", "admin"]);
+  const actor = await requireProfileActor();
+  if (!actor.ok) return actor;
 
   const checked = validateSettings(input);
   if (!checked.ok) return { ok: false, message: checked.message };
@@ -25,12 +53,15 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || user.id !== profile.id) {
+  if (!user || user.id !== actor.id) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
   const { error: authError } = await supabase.auth.updateUser({
-    data: { full_name: settings.displayName, settings },
+    data: {
+      full_name: settings.displayName,
+      settings,
+    },
   });
   if (authError) {
     return { ok: false, message: `Could not save your settings: ${authError.message}` };
@@ -42,11 +73,12 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
     .eq("id", user.id)
     .maybeSingle();
 
+  let profileWriteError: string | null = null;
+
   if (row) {
     const record = row as Record<string, unknown>;
     const patch: Record<string, string | null> = {};
 
-    // Prefer splitting display name into first/last when those columns exist.
     if ("first_name" in record || "last_name" in record) {
       const parts = settings.displayName.trim().split(/\s+/);
       if ("first_name" in record) patch.first_name = parts[0] ?? settings.displayName;
@@ -59,10 +91,8 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
     }
 
     const phoneKey = PHONE_KEYS.find((k) => k in record);
-    // Always write phone (including null) so a wrongly saved email/mobile can be cleared.
     if (phoneKey) patch[phoneKey] = settings.mobile.trim() || null;
 
-    // Store chosen gradient avatar style in avatar_path as a style: token (no file upload).
     if ("avatar_path" in record) {
       patch.avatar_path = `style:${settings.avatarStyle}`;
     }
@@ -73,15 +103,44 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
         .update(patch)
         .eq("id", user.id);
       if (profileError) {
-        return {
-          ok: true,
-          message: `Settings saved, but your profile record could not be updated (${profileError.message}).`,
-        };
+        profileWriteError = profileError.message;
+        console.error("Profile row update failed.", profileError.message);
       }
     }
   }
 
+  // Student portal card / staff CRM still read leads.student_*; keep them in sync.
+  if (actor.role === "student") {
+    const admin = createAdminClient();
+    const leadClient = admin ?? supabase;
+    const leadPatch = {
+      student_name: settings.displayName,
+      student_phone: settings.mobile.trim() || null,
+    };
+    const { error: leadError } = await leadClient
+      .from("leads")
+      .update(leadPatch)
+      .eq("student_user_id", user.id);
+    if (leadError) {
+      console.error("Linked lead profile sync failed.", leadError.message);
+      // Auth/profile already saved — don't fail the whole save for lead sync.
+    }
+  }
+
   revalidatePath("/", "layout");
+  revalidatePath("/student/profile");
+  revalidatePath("/student/dashboard");
+  revalidatePath("/staff/profile");
+  revalidatePath("/hr/profile");
+  revalidatePath("/admin/profile");
+
+  if (profileWriteError) {
+    return {
+      ok: true,
+      message: `Settings saved, but your profile record could not be fully updated (${profileWriteError}).`,
+    };
+  }
+
   return { ok: true, message: "Your changes have been saved." };
 }
 
@@ -89,7 +148,8 @@ export async function changePassword(input: {
   current: string;
   next: string;
 }): Promise<ActionResult> {
-  const profile = await requireAnyRole(["staff", "hr_manager", "admin"]);
+  const actor = await requireProfileActor();
+  if (!actor.ok) return actor;
 
   const current = typeof input?.current === "string" ? input.current : "";
   const next = typeof input?.next === "string" ? input.next : "";
@@ -106,7 +166,7 @@ export async function changePassword(input: {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user?.email || user.id !== profile.id) {
+  if (!user?.email || user.id !== actor.id) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
@@ -123,7 +183,9 @@ export async function changePassword(input: {
 }
 
 export async function signOutOtherSessions(): Promise<ActionResult> {
-  await requireAnyRole(["staff", "hr_manager", "admin"]);
+  const actor = await requireProfileActor();
+  if (!actor.ok) return actor;
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signOut({ scope: "others" });
   if (error) return { ok: false, message: `Could not sign out other sessions: ${error.message}` };
