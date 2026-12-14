@@ -237,6 +237,12 @@ export function ProfileSettingsForm({
     if (info.lastSignIn) setLastLogin(relativeTime(info.lastSignIn));
   }, [info.lastSignIn]);
 
+  // Keep form in sync after server refresh (e.g. cleared invalid mobile).
+  useEffect(() => {
+    setSaved(initial);
+    setForm(initial);
+  }, [initial]);
+
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(saved), [form, saved]);
 
   const timezones = useMemo(() => {
@@ -458,7 +464,8 @@ export function ProfileSettingsForm({
                     className={inputCls}
                     type="tel"
                     inputMode="tel"
-                    placeholder="+94 …"
+                    autoComplete="tel"
+                    placeholder="+94 77 123 4567"
                     value={form.mobile}
                     onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                   />
