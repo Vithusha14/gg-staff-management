@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentProfile } from "@/lib/auth/server";
-import { getDashboardPath } from "@/lib/auth/types";
+import { getHomePath } from "@/lib/positions/paths";
 
 export const instant = false;
 
@@ -9,9 +9,9 @@ export default async function HomePage() {
 
   if (result.status === "authenticated") {
     if (result.profile.mustChangePassword) {
-      redirect("/change-password");
+      redirect("/auth/change-password");
     }
-    redirect(getDashboardPath(result.profile.role));
+    redirect(getHomePath(result.profile));
   }
 
   if (result.status === "unavailable") {

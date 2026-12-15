@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
 import { getCurrentProfile } from "@/lib/auth/server";
-import { getDashboardPath } from "@/lib/auth/types";
+import { getHomePath } from "@/lib/positions/paths";
 
 export const metadata: Metadata = {
   title: "Sign in | Global Guidance Staff Portal",
@@ -40,9 +40,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   if (result.status === "authenticated") {
     if (result.profile.mustChangePassword) {
-      redirect("/change-password");
+      redirect("/auth/change-password");
     }
-    redirect(getDashboardPath(result.profile.role));
+    redirect(getHomePath(result.profile));
   }
 
   const initialMessage =

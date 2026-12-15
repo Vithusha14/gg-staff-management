@@ -8,6 +8,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen,
@@ -25,13 +26,16 @@ import {
 } from "lucide-react";
 import {
   assignProgrammesToLeadAction,
+  expressProgrammeInterestAction,
   listProgrammeShortlistAction,
   saveProgrammeQuotationAction,
   searchLeadsForAssignAction,
   toggleProgrammeShortlistAction,
+  toggleUniversityFavouriteAction,
+  trackProgrammeDetailViewAction,
 } from "@/app/course-finder-actions";
-import { expressProgrammeInterestAction } from "@/app/student-actions";
 import { markAppNavigation } from "@/components/navigation/history-back";
+import { universityInterestId } from "@/lib/student/interest-ids";
 import {
   countryCode,
   formatTuition,
@@ -123,10 +127,12 @@ export function CourseFinder({
   const [shortlist, setShortlist] = useState<Set<string>>(
     () => new Set(initialShortlistIds),
   );
+  const [expressed, setExpressed] = useState<Set<string>>(() => new Set());
   const [detail, setDetail] = useState<Programme | null>(() => {
     const id = searchParams.get("detail");
     return id ? programmes.find((p) => p.id === id) ?? null : null;
   });
+  const trackedViewsRef = useRef<Set<string>>(new Set());
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -230,7 +236,10 @@ export function CourseFinder({
   useEffect(() => {
     start(async () => {
       const res = await listProgrammeShortlistAction();
-      if (res.ok) setShortlist(new Set(res.ids));
+      if (res.ok) {
+        setShortlist(new Set(res.favouriteIds));
+        setExpressed(new Set(res.expressedIds));
+      }
     });
   }, []);
 
@@ -361,6 +370,15 @@ export function CourseFinder({
     setDetail(programme);
     navDepthRef.current.detail += 1;
     writeFinderParams({ detail: programme.id }, "push");
+    if (isStudent && !trackedViewsRef.current.has(programme.id)) {
+      trackedViewsRef.current.add(programme.id);
+      void trackProgrammeDetailViewAction({
+        id: programme.id,
+        university: programme.university,
+        program: programme.program,
+        country: programme.country,
+      });
+    }
   }
 
   function closeProgrammeDetail() {
@@ -439,6 +457,53 @@ export function CourseFinder({
         setError(res.message);
         return;
       }
+      setNotice(res.message);
+    });
+  }
+
+  function onToggleUniversityFavourite(uni: {
+    name: string;
+    country: string;
+    city: string;
+  }) {
+    if (!isStudent) return;
+    setError(null);
+    setNotice(null);
+    const id = universityInterestId(uni.name);
+    setShortlist((prev) => toggleSet(prev, id));
+    start(async () => {
+      const res = await toggleUniversityFavouriteAction({
+        university: uni.name,
+        country: uni.country,
+        city: uni.city,
+      });
+      if (!res.ok) {
+        setShortlist((prev) => toggleSet(prev, id));
+        setError(res.message);
+        return;
+      }
+      setNotice(res.message);
+    });
+  }
+
+  function onExpressInterest(p: Programme) {
+    setError(null);
+    setNotice(null);
+    start(async () => {
+      const res = await expressProgrammeInterestAction({
+        id: p.id,
+        university: p.university,
+        program: p.program,
+        study_level: p.study_level,
+        country: p.country,
+        city: p.city,
+        scope: "course",
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setExpressed((prev) => new Set(prev).add(p.id));
       setNotice(res.message);
     });
   }
@@ -533,47 +598,62 @@ export function CourseFinder({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {isStudent ? (
+              <Link
+                href="/student/interests"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-rose-500/40"
+              >
+                <Heart className="size-3.5 text-rose-500" />
+                My Interests
+                <span className="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {shortlist.size}
+                </span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowShortlistPanel(true);
+                  setLevelTab("shortlist");
+                  setPage(1);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-rose-500/40"
+              >
+                <Heart className="size-3.5 text-rose-500" />
+                My Shortlist
+                <span className="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {shortlist.size}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
-                setShowShortlistPanel(true);
-                setLevelTab("shortlist");
-                setPage(1);
+                if (selected.size < 1) {
+                  setError(
+                    isStudent
+                      ? "Select programmes with Compare first."
+                      : "Select programmes with Compare / quote first.",
+                  );
+                  return;
+                }
+                setCompareOpen(true);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-rose-500/40"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-500/40"
             >
-              <Heart className="size-3.5 text-rose-500" />
-              My Shortlist
-              <span className="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {shortlist.size}
+              Compare
+              <span className="rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                {selected.size}
               </span>
             </button>
             {!isStudent ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selected.size < 1) {
-                      setError("Select programmes with Compare / quote first.");
-                      return;
-                    }
-                    setCompareOpen(true);
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-500/40"
-                >
-                  Compare
-                  <span className="rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
-                    {selected.size}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openQuote()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-bold text-white hover:bg-sky-500"
-                >
-                  Quotation ({selected.size})
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => openQuote()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-bold text-white hover:bg-sky-500"
+              >
+                Quotation ({selected.size})
+              </button>
             ) : null}
           </div>
         </div>
@@ -603,19 +683,32 @@ export function CourseFinder({
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Shortlisted courses ({shortlistedProgrammes.length})
+              {isStudent ? "My Interests" : "Shortlisted courses"} (
+              {shortlistedProgrammes.length})
             </h2>
-            <button
-              type="button"
-              className="text-xs text-[var(--text-muted)]"
-              onClick={() => setShowShortlistPanel(false)}
-            >
-              Hide
-            </button>
+            <div className="flex items-center gap-3">
+              {isStudent ? (
+                <Link
+                  href="/student/interests"
+                  className="text-xs font-semibold text-sky-700 dark:text-sky-300"
+                >
+                  Manage all →
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="text-xs text-[var(--text-muted)]"
+                onClick={() => setShowShortlistPanel(false)}
+              >
+                Hide
+              </button>
+            </div>
           </div>
           {!shortlistedProgrammes.length ? (
             <p className="text-sm text-[var(--text-muted)]">
-              Tap the heart on a programme card to shortlist it. Favourites save to the database.
+              {isStudent
+                ? "Tap the heart to like a programme. Use Express Interest when you are seriously considering it."
+                : "Tap the heart on a programme card to shortlist it. Favourites save to the database."}
             </p>
           ) : (
             <ul className="grid gap-2 sm:grid-cols-2">
@@ -736,7 +829,10 @@ export function CourseFinder({
                   "Diploma",
                   `Pathways ${facets.levels.find((l) => l[0] === "Diploma")?.[1] ?? 0}`,
                 ],
-                ["shortlist", `Shortlist ${shortlist.size}`],
+                [
+                  "shortlist",
+                  `${isStudent ? "My Interests" : "Shortlist"} ${shortlist.size}`,
+                ],
                 ["universities", "Universities"],
               ] as const
             ).map(([id, label]) => (
@@ -891,6 +987,34 @@ export function CourseFinder({
                             </div>
                           </button>
                           <div className="mt-3 flex items-center gap-2 border-t border-[var(--border)] pt-3">
+                            {isStudent ? (
+                              <button
+                                type="button"
+                                disabled={pending}
+                                aria-pressed={shortlist.has(universityInterestId(u.name))}
+                                onClick={() =>
+                                  onToggleUniversityFavourite({
+                                    name: u.name,
+                                    country: u.country,
+                                    city: u.city,
+                                  })
+                                }
+                                className="inline-flex size-9 items-center justify-center rounded-xl border border-[var(--border)] text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                                aria-label={
+                                  shortlist.has(universityInterestId(u.name))
+                                    ? "Unlike university"
+                                    : "Like university"
+                                }
+                              >
+                                <Heart
+                                  className={`size-3.5 ${
+                                    shortlist.has(universityInterestId(u.name))
+                                      ? "fill-rose-500"
+                                      : ""
+                                  }`}
+                                />
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => openUniversityPrograms(u.name)}
@@ -899,6 +1023,34 @@ export function CourseFinder({
                               <Building2 className="size-3.5" />
                               View programs
                             </button>
+                            {isStudent ? (
+                              <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => {
+                                  start(async () => {
+                                    const res = await expressProgrammeInterestAction({
+                                      id: universityInterestId(u.name),
+                                      university: u.name,
+                                      program: "",
+                                      study_level: "",
+                                      country: u.country,
+                                      city: u.city,
+                                      scope: "university",
+                                    });
+                                    if (res.ok) {
+                                      setExpressed((prev) =>
+                                        new Set(prev).add(universityInterestId(u.name)),
+                                      );
+                                      setNotice(res.message);
+                                    } else setError(res.message);
+                                  });
+                                }}
+                                className="inline-flex h-9 items-center rounded-xl bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-50"
+                              >
+                                Express
+                              </button>
+                            ) : null}
                             {u.website ? (
                               <a
                                 href={
@@ -1026,36 +1178,15 @@ export function CourseFinder({
                       <p className="text-xs font-medium text-[var(--text-muted)]">IELTS {p.ielts}</p>
                     ) : null}
                     <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-                      {isStudent ? (
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => {
-                            start(async () => {
-                              const res = await expressProgrammeInterestAction({
-                                university: p.university,
-                                program: p.program,
-                                study_level: p.study_level,
-                              });
-                              if (res.ok) setNotice(res.message);
-                              else setError(res.message);
-                            });
-                          }}
-                          className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
-                        >
-                          Express interest
-                        </button>
-                      ) : (
-                        <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-                          <input
-                            type="checkbox"
-                            checked={selected.has(p.id)}
-                            onChange={() => setSelected((s) => toggleSet(s, p.id))}
-                            className="size-4 rounded border-[var(--border)]"
-                          />
-                          Compare / quote
-                        </label>
-                      )}
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(p.id)}
+                          onChange={() => setSelected((s) => toggleSet(s, p.id))}
+                          className="size-4 rounded border-[var(--border)]"
+                        />
+                        {isStudent ? "Compare" : "Compare / quote"}
+                      </label>
                       <button
                         type="button"
                         onClick={() => openProgrammeDetail(p)}
@@ -1214,7 +1345,7 @@ export function CourseFinder({
         </aside>
       </div>
 
-      {!isStudent && selected.size > 0 ? (
+      {selected.size > 0 ? (
         <div className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-slate-950/95 px-4 py-2.5 shadow-xl backdrop-blur">
           <span className="text-xs font-semibold text-white">{selected.size} selected</span>
           <button
@@ -1224,20 +1355,24 @@ export function CourseFinder({
           >
             Compare
           </button>
-          <button
-            type="button"
-            onClick={() => openQuote()}
-            className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white"
-          >
-            Quotation
-          </button>
-          <button
-            type="button"
-            onClick={() => setAssignOpen(true)}
-            className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white"
-          >
-            Assign to lead
-          </button>
+          {!isStudent ? (
+            <>
+              <button
+                type="button"
+                onClick={() => openQuote()}
+                className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                Quotation
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssignOpen(true)}
+                className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                Assign to lead
+              </button>
+            </>
+          ) : null}
           <button
             type="button"
             onClick={() => setSelected(new Set())}
@@ -1396,7 +1531,17 @@ export function CourseFinder({
                 </div>
               ))}
             </dl>
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={selected.has(detail.id)}
+                  onChange={() => setSelected((s) => toggleSet(s, detail.id))}
+                  className="size-4 rounded border-[var(--border)]"
+                />
+                Compare
+              </label>
+              <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={() => onToggleShortlist(detail)}
@@ -1405,28 +1550,22 @@ export function CourseFinder({
                 <Heart
                   className={`size-3.5 ${shortlist.has(detail.id) ? "fill-rose-500 text-rose-500" : ""}`}
                 />
-                Shortlist
+                {isStudent
+                  ? shortlist.has(detail.id)
+                    ? "Liked"
+                    : "Like"
+                  : "Shortlist"}
               </button>
               {isStudent ? (
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || expressed.has(detail.id)}
                   onClick={() => {
-                    start(async () => {
-                      const res = await expressProgrammeInterestAction({
-                        university: detail.university,
-                        program: detail.program,
-                        study_level: detail.study_level,
-                      });
-                      if (res.ok) {
-                        setNotice(res.message);
-                        closeProgrammeDetail();
-                      } else setError(res.message);
-                    });
+                    onExpressInterest(detail);
                   }}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-bold text-white"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-bold text-white disabled:opacity-60"
                 >
-                  Express interest
+                  {expressed.has(detail.id) ? "Interest sent" : "Express Interest"}
                 </button>
               ) : (
                 <>
@@ -1449,6 +1588,7 @@ export function CourseFinder({
                   </button>
                 </>
               )}
+              </div>
             </div>
           </div>
         </div>

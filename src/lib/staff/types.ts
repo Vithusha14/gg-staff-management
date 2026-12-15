@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { POSITION_CODES } from "@/lib/positions/catalog";
 
 export const STAFF_ROLES = ["staff", "hr_manager"] as const;
 export const STAFF_EMPLOYMENT_STATUSES = [
@@ -13,10 +14,22 @@ export const staffProfileSchema = z.object({
   role: z.enum(STAFF_ROLES),
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
+  username: z.string().nullable().optional(),
   work_email: z.string().nullable(),
   phone: z.string().nullable(),
   department: z.string().nullable(),
   job_title: z.string().nullable(),
+  // Unknown / legacy codes soften to null so one bad row cannot blank the directory
+  position_code: z
+    .union([z.enum(POSITION_CODES), z.null(), z.literal(""), z.string()])
+    .optional()
+    .nullable()
+    .transform((v) => {
+      if (v == null || v === "") return null;
+      return (POSITION_CODES as readonly string[]).includes(v)
+        ? (v as (typeof POSITION_CODES)[number])
+        : null;
+    }),
   employment_status: z.enum(STAFF_EMPLOYMENT_STATUSES),
   hired_on: z.string().nullable(),
   created_at: z.string(),
@@ -28,14 +41,18 @@ export type StaffFormState = {
   status?: "success" | "error";
   message?: string;
   temporaryPassword?: string;
+  createdUsername?: string;
   fieldErrors?: Partial<
     Record<
       | "first_name"
       | "last_name"
+      | "username"
+      | "temporary_password"
       | "work_email"
       | "phone"
       | "department"
       | "job_title"
+      | "position_code"
       | "hired_on"
       | "employment_status",
       string

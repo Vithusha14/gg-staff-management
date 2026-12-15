@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { updateStaffProfileAction } from "@/app/staff-actions";
 import { HistoryBackButton } from "@/components/navigation/history-back";
+import { POSITION_CATALOG } from "@/lib/positions/catalog";
 import type { StaffProfile, StaffFormState } from "@/lib/staff/types";
 import { getStaffFullName } from "@/lib/staff/types";
 
@@ -49,6 +50,14 @@ export function StaffProfileForm({
           </h2>
           <p className="mt-2 text-sm text-slate-600">
             {profile.role === "hr_manager" ? "HR Manager" : "Staff"} ·{" "}
+            {profile.username ? (
+              <>
+                Username <span className="font-mono font-semibold">{profile.username}</span>
+              </>
+            ) : (
+              "No username"
+            )}
+            {" · "}
             {profile.work_email || "Work email not provided"}
           </p>
         </div>
@@ -84,6 +93,43 @@ export function StaffProfileForm({
                 </div>
               );
             })}
+            <label className="sm:col-span-2">
+              <span className="mb-2 block text-sm font-semibold text-slate-700">
+                Work email
+              </span>
+              <input
+                name="work_email"
+                type="email"
+                defaultValue={profile.work_email ?? ""}
+                maxLength={254}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+              <span className="mt-1.5 block text-xs text-slate-500">
+                Updating work email does not change their login username.
+              </span>
+              {state.fieldErrors?.work_email ? (
+                <span className="mt-1.5 block text-xs text-red-700">
+                  {state.fieldErrors.work_email}
+                </span>
+              ) : null}
+            </label>
+            <label>
+              <span className="mb-2 block text-sm font-semibold text-slate-700">
+                Company position
+              </span>
+              <select
+                name="position_code"
+                defaultValue={profile.position_code ?? ""}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              >
+                <option value="">Unassigned</option>
+                {POSITION_CATALOG.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               <span className="mb-2 block text-sm font-semibold text-slate-700">
                 Employment status
@@ -101,7 +147,7 @@ export function StaffProfileForm({
             </label>
           </div>
           <p className="text-xs leading-5 text-slate-500">
-            Role, authentication email, and account credentials are not editable here.
+            Username and Auth credentials are managed separately. Passwords are never displayed.
           </p>
 
           {state.message ? (

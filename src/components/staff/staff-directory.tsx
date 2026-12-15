@@ -2,14 +2,20 @@ import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
+  Briefcase,
+  Building2,
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
+  Mail,
+  Phone,
   Plus,
   Table2,
+  UserRound,
 } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { getPositionLabel } from "@/lib/positions/catalog";
 import {
   getStaffDepartments,
   getStaffList,
@@ -39,15 +45,15 @@ function buildHref(
 }
 
 const statusStyles: Record<string, string> = {
-  active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  on_leave: "bg-amber-50 text-amber-700 ring-amber-200",
-  inactive: "bg-slate-100 text-slate-600 ring-slate-200",
-  terminated: "bg-red-50 text-red-700 ring-red-200",
+  active: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300",
+  on_leave: "bg-amber-500/15 text-amber-800 ring-amber-500/30 dark:text-amber-300",
+  inactive: "bg-slate-500/15 text-slate-600 ring-slate-500/30 dark:text-slate-300",
+  terminated: "bg-red-500/15 text-red-700 ring-red-500/30 dark:text-red-300",
 };
 
 function StatusPill({ status }: { status: string }) {
   const style =
-    statusStyles[status] ?? "bg-sky-50 text-sky-700 ring-sky-200";
+    statusStyles[status] ?? "bg-sky-500/15 text-sky-800 ring-sky-500/30 dark:text-sky-300";
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${style}`}
@@ -178,7 +184,7 @@ export async function StaffDirectory({
             className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-sky-800 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-sky-900"
           >
             <Plus aria-hidden="true" className="size-4" />
-            Invite staff
+            Add staff
           </Link>
         }
       />
@@ -374,11 +380,14 @@ export async function StaffDirectory({
             <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
               {result.rows.map((person) => {
                 const name = getStaffFullName(person);
+                const positionLabel = person.position_code
+                  ? getPositionLabel(person.position_code)
+                  : null;
                 return (
                   <Link
                     key={person.id}
                     href={`${basePath}/${person.id}`}
-                    className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
+                    className="group flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <Avatar name={name} large />
@@ -386,37 +395,57 @@ export async function StaffDirectory({
                     </div>
 
                     <div className="mt-4 min-w-0">
-                      <h3 className="truncate text-base font-bold text-slate-900">
+                      <h3 className="truncate text-base font-bold text-[var(--text-primary)]">
                         {name}
                       </h3>
-                      <p className="truncate text-sm text-slate-500">
+                      <p className="truncate text-sm text-[var(--text-secondary)]">
                         {person.job_title || <Muted>No title set</Muted>}
                       </p>
+                      {positionLabel ? (
+                        <p className="mt-1 truncate text-xs font-semibold text-sky-700 dark:text-sky-300">
+                          {positionLabel}
+                        </p>
+                      ) : null}
                     </div>
 
-                    <dl className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-slate-500">Role</dt>
-                        <dd className="font-medium text-slate-700">
+                    <ul className="mt-4 space-y-2.5 border-t border-[var(--border)] pt-4 text-sm">
+                      <li className="flex items-center gap-2.5 min-w-0">
+                        <UserRound className="size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                        <span className="truncate text-[var(--text-secondary)]">
                           {person.role === "hr_manager" ? "HR Manager" : "Staff"}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-slate-500">Department</dt>
-                        <dd className="truncate font-medium text-slate-700">
-                          {person.department || <Muted>-</Muted>}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-slate-500">Email</dt>
-                        <dd className="truncate font-medium text-slate-700">
-                          {person.work_email || <Muted>-</Muted>}
-                        </dd>
-                      </div>
-                    </dl>
+                          {person.username ? (
+                            <span className="font-mono text-xs"> · @{person.username}</span>
+                          ) : null}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2.5 min-w-0">
+                        <Building2 className="size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                        <span className="truncate text-[var(--text-secondary)]">
+                          {person.department || "No department"}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2.5 min-w-0">
+                        <Briefcase className="size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                        <span className="truncate text-[var(--text-secondary)]">
+                          {positionLabel || "Position unassigned"}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2.5 min-w-0">
+                        <Mail className="size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                        <span className="truncate text-[var(--text-secondary)]">
+                          {person.work_email || "No work email"}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2.5 min-w-0">
+                        <Phone className="size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                        <span className="truncate text-[var(--text-secondary)]">
+                          {person.phone || "No phone"}
+                        </span>
+                      </li>
+                    </ul>
 
-                    <p className="mt-4 text-xs font-bold text-sky-800 group-hover:text-sky-950">
-                      View profile →
+                    <p className="mt-4 text-xs font-bold text-sky-700 group-hover:text-sky-500 dark:text-sky-300">
+                      Open profile →
                     </p>
                   </Link>
                 );
@@ -480,18 +509,32 @@ export async function StaffDirectory({
                                 {name}
                               </p>
                               <p className="truncate text-xs text-slate-500">
-                                {person.job_title || "No title set"}
+                                {person.username
+                                  ? `@${person.username}`
+                                  : person.job_title || "No title set"}
                               </p>
                             </div>
                           </div>
                         </td>
                         <td className="px-5 py-3 text-slate-600">
-                          {person.work_email || <Muted>-</Muted>}
+                          <div>{person.work_email || <Muted>-</Muted>}</div>
+                          {person.username ? (
+                            <div className="mt-0.5 font-mono text-xs text-slate-500">
+                              {person.username}
+                            </div>
+                          ) : null}
                         </td>
                         <td className="px-5 py-3">
-                          <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                            {person.role === "hr_manager" ? "HR Manager" : "Staff"}
-                          </span>
+                          <div className="space-y-1">
+                            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                              {person.role === "hr_manager" ? "HR Manager" : "Staff"}
+                            </span>
+                            {person.position_code ? (
+                              <p className="text-xs text-slate-500">
+                                {getPositionLabel(person.position_code)}
+                              </p>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-5 py-3 text-slate-600">
                           {person.department || <Muted>-</Muted>}

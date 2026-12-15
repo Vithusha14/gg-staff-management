@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { loginAction } from "@/app/auth-actions";
 import { AuthPageShell } from "@/components/auth/auth-page-shell";
 import type { AppRole, LoginActionState } from "@/lib/auth/types";
@@ -65,26 +65,29 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
             htmlFor="email"
             className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-600"
           >
-            Email address
+            Username or email
           </label>
           <div className="relative">
-            <Mail
+            <UserRound
               aria-hidden="true"
               className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400"
             />
             <input
               id="email"
               name="email"
-              type="email"
-              autoComplete="email"
+              type="text"
+              autoComplete="username"
               required
               maxLength={254}
               aria-invalid={Boolean(state.fieldErrors?.email)}
-              aria-describedby={state.fieldErrors?.email ? "email-error" : undefined}
+              aria-describedby={state.fieldErrors?.email ? "email-error" : "email-hint"}
               className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
-              placeholder="you@globalguidance.lk"
+              placeholder="username or you@globalguidance.lk"
             />
           </div>
+          <p id="email-hint" className="mt-1.5 text-xs text-slate-500">
+            Staff: use the username from Admin. Students: use your email.
+          </p>
           {state.fieldErrors?.email ? (
             <p id="email-error" className="mt-2 text-sm text-red-600">
               {state.fieldErrors.email}

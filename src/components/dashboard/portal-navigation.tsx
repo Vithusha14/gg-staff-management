@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   Activity,
   Bell,
@@ -12,6 +13,8 @@ import {
   CalendarClock,
   CalendarDays,
   ChartNoAxesCombined,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   ClipboardList,
   ContactRound,
@@ -19,13 +22,18 @@ import {
   FileText,
   FileWarning,
   GitBranch,
+  Heart,
   LayoutDashboard,
   ListTodo,
   MessageSquare,
   MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Receipt,
   Search,
   Settings,
   ShieldCheck,
+  Table2,
   UserPlus,
   Users,
   UsersRound,
@@ -33,6 +41,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "@/lib/auth/types";
+
+const SIDEBAR_COLLAPSED_KEY = "gg-sidebar-collapsed";
 
 type NavigationItem = {
   label: string;
@@ -53,8 +63,22 @@ const adminGroups: NavigationGroup[] = [
       { label: "Information", href: "/admin/information", icon: Building2 },
       { label: "Leads Dashboard", href: "/admin/leads/dashboard", icon: ChartNoAxesCombined },
       { label: "Admissions", href: "/admin/admissions", icon: BookOpenCheck },
+      { label: "Student Applications", href: "/admin/student-applications", icon: FileText },
       { label: "Counselling", href: "/admin/counselling", icon: MessageSquareText },
       { label: "Staff Dashboard", href: "/admin/staff/dashboard", icon: UsersRound },
+    ],
+  },
+  {
+    label: "Masters & Finance",
+    items: [
+      { label: "Universities", href: "/admin/universities", icon: Building2 },
+      { label: "Courses", href: "/admin/courses", icon: BookOpenCheck },
+      { label: "Application Portals", href: "/admin/application-portals", icon: Table2 },
+      { label: "Finance Overview", href: "/admin/finance", icon: Wallet },
+      { label: "Commission", href: "/admin/finance/commission", icon: ChartNoAxesCombined },
+      { label: "Revenue", href: "/admin/finance/revenue", icon: Receipt },
+      { label: "CEO Approvals", href: "/admin/finance/approvals", icon: ShieldCheck },
+      { label: "Payroll Overview", href: "/admin/finance/payroll", icon: Wallet },
     ],
   },
   {
@@ -65,6 +89,7 @@ const adminGroups: NavigationGroup[] = [
       { label: "Staff Profiles", href: "/admin/staff/profiles", icon: ContactRound },
       { label: "Staff Activity", href: "/admin/staff/activity", icon: Activity },
       { label: "Staff Performance", href: "/admin/staff/performance", icon: ChartNoAxesCombined },
+      { label: "Positions & Permissions", href: "/admin/positions", icon: ShieldCheck },
     ],
   },
   {
@@ -142,7 +167,8 @@ const hrGroups: NavigationGroup[] = [
       { label: "Notifications", href: "/hr/notifications", icon: Bell },
       { label: "My Profile", href: "/hr/profile", icon: ContactRound },
       { label: "Policies", href: "/hr/policies", icon: FileText },
-      { label: "Salary & Payslips", href: "/hr/payslips", icon: Wallet },
+      { label: "My Payslips", href: "/hr/payslips", icon: Wallet },
+      { label: "Salary Sheet", href: "/hr/salary-sheet", icon: Table2 },
     ],
   },
 ];
@@ -178,6 +204,7 @@ const studentGroups: NavigationGroup[] = [
     items: [
       { label: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard },
       { label: "Course Finder", href: "/student/course-finder", icon: Search },
+      { label: "My Interests", href: "/student/interests", icon: Heart },
       { label: "My Applications", href: "/student/applications", icon: BookOpenCheck },
       { label: "My Documents", href: "/student/documents", icon: FileText },
       { label: "Communication", href: "/student/communication", icon: MessageSquare },
@@ -195,7 +222,41 @@ const groupByRole: Record<AppRole, NavigationGroup[]> = {
   student: studentGroups,
 };
 
-function NavigationLinks({ role }: { role: AppRole }) {
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
+    } catch {
+      setCollapsed(false);
+    }
+    setReady(true);
+  }, []);
+
+  function toggle() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
+
+  return { collapsed, toggle, ready };
+}
+
+function NavigationLinks({
+  role,
+  collapsed = false,
+}: {
+  role: AppRole;
+  collapsed?: boolean;
+}) {
   const pathname = usePathname();
   const matchingItem = groupByRole[role]
     .flatMap((group) => group.items)
@@ -209,10 +270,17 @@ function NavigationLinks({ role }: { role: AppRole }) {
     <nav aria-label="Primary navigation" className="space-y-6">
       {groupByRole[role].map((group) => (
         <section key={group.label}>
-          <h2 className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
-            {group.label}
-          </h2>
-          <ul className="mt-2 space-y-1">
+          {!collapsed ? (
+            <h2 className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+              {group.label}
+            </h2>
+          ) : (
+            <div
+              className="mx-auto mb-1 h-px w-8 bg-[var(--border)]"
+              aria-hidden
+            />
+          )}
+          <ul className={`mt-2 space-y-1 ${collapsed ? "mt-2" : ""}`}>
             {group.items.map((item) => {
               const active = matchingItem?.href === item.href;
               const Icon = item.icon;
@@ -221,6 +289,8 @@ function NavigationLinks({ role }: { role: AppRole }) {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={collapsed ? item.label : undefined}
                     aria-current={active ? "page" : undefined}
                     onClick={() => {
                       if (!active) {
@@ -233,7 +303,11 @@ function NavigationLinks({ role }: { role: AppRole }) {
                         }
                       }
                     }}
-                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                    className={`flex items-center rounded-xl text-sm font-medium transition ${
+                      collapsed
+                        ? "mx-auto size-10 justify-center px-0"
+                        : "gap-3 px-3 py-2.5"
+                    } ${
                       active
                         ? "bg-[color-mix(in_srgb,var(--accent)_18%,var(--bg-elevated))] text-[var(--text-primary)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--accent)_45%,var(--border))]"
                         : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
@@ -243,7 +317,7 @@ function NavigationLinks({ role }: { role: AppRole }) {
                       aria-hidden="true"
                       className={`size-[18px] shrink-0 ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
                     />
-                    <span>{item.label}</span>
+                    {!collapsed ? <span className="truncate">{item.label}</span> : null}
                   </Link>
                 </li>
               );
@@ -255,24 +329,92 @@ function NavigationLinks({ role }: { role: AppRole }) {
   );
 }
 
+function SidebarToggleButton({
+  collapsed,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={collapsed}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      className="inline-flex size-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+    >
+      {collapsed ? (
+        <PanelLeftOpen className="size-4" aria-hidden />
+      ) : (
+        <PanelLeftClose className="size-4" aria-hidden />
+      )}
+      <span className="sr-only">{collapsed ? "Expand" : "Collapse"}</span>
+    </button>
+  );
+}
+
 export function PortalNavigation({ role }: { role: AppRole }) {
+  const { collapsed, toggle, ready } = useSidebarCollapsed();
+  const isCollapsed = ready && collapsed;
+
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-surface)] px-4 py-6 lg:block">
-        <div className="mb-8 flex items-center gap-3 px-2">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-[var(--bg-card)] text-[var(--accent)] ring-1 ring-[var(--border)]">
-            <ShieldCheck aria-hidden="true" className="size-6" />
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-extrabold tracking-wide text-[var(--text-primary)]">
-              GLOBAL GUIDANCE
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-surface)] py-5 transition-[width,padding] duration-200 ease-out lg:block ${
+          isCollapsed ? "w-[76px] px-2" : "w-[272px] px-4"
+        }`}
+      >
+        <div
+          className={`mb-6 flex items-center ${
+            isCollapsed ? "flex-col gap-3" : "justify-between gap-2 px-1"
+          }`}
+        >
+          <div
+            className={`flex min-w-0 items-center ${
+              isCollapsed ? "justify-center" : "gap-3 px-1"
+            }`}
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-[var(--accent)] ring-1 ring-[var(--border)]">
+              <ShieldCheck aria-hidden="true" className="size-6" />
             </span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">
-              {role === "student" ? "Student Portal" : "Staff Management"}
-            </span>
-          </span>
+            {!isCollapsed ? (
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-extrabold tracking-wide text-[var(--text-primary)]">
+                  GLOBAL GUIDANCE
+                </span>
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">
+                  {role === "student" ? "Student Portal" : "Staff Management"}
+                </span>
+              </span>
+            ) : null}
+          </div>
+          <SidebarToggleButton collapsed={isCollapsed} onToggle={toggle} />
         </div>
-        <NavigationLinks role={role} />
+
+        <NavigationLinks role={role} collapsed={isCollapsed} />
+
+        {isCollapsed ? (
+          <button
+            type="button"
+            onClick={toggle}
+            className="mt-6 flex w-full items-center justify-center rounded-xl border border-dashed border-[var(--border)] py-2 text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+          >
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggle}
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronLeft className="size-3.5" aria-hidden />
+            Collapse menu
+          </button>
+        )}
       </aside>
 
       <details className="group border-b border-[var(--border)] bg-[var(--bg-surface)] lg:hidden">
@@ -282,7 +424,7 @@ export function PortalNavigation({ role }: { role: AppRole }) {
           <span className="hidden text-xs text-[var(--text-muted)] group-open:inline">Close</span>
         </summary>
         <div className="max-h-[65vh] overflow-y-auto px-4 pb-5">
-          <NavigationLinks role={role} />
+          <NavigationLinks role={role} collapsed={false} />
         </div>
       </details>
     </>

@@ -5,6 +5,11 @@ import { redirect } from "next/navigation";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { requireAnyRole, requireRole } from "@/lib/auth/server";
+import {
+  buildStaffAuthEmail,
+  logStaffAccountEvent,
+  normalizeUsername,
+} from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAppBaseUrl } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -61,23 +66,84 @@ const optionalDate = z
   }, "Enter a valid joining date.")
   .transform((value) => value || null);
 
+const positionCodeField = z.preprocess(
+  (v) => {
+    const s = String(v ?? "").trim();
+    return s.length > 0 ? s : null;
+  },
+  z.enum([
+    "founder_ceo",
+    "coo",
+    "head_bd_visa",
+    "head_admissions_hr",
+    "admissions_executive",
+    "student_counsellor",
+    "jr_counsellor_tiktok",
+    "bd_executive",
+    "marketing_social_lead",
+    "comms_coordinator",
+    "front_desk",
+    "software_engineer",
+  ]).nullable(),
+);
+
+const tempPasswordSchema = z
+  .string()
+  .min(12, "Temporary password must be at least 12 characters.")
+  .max(72, "Temporary password must be at most 72 characters.")
+  .regex(/[A-Z]/, "Include at least one uppercase letter.")
+  .regex(/[a-z]/, "Include at least one lowercase letter.")
+  .regex(/[0-9]/, "Include at least one number.");
+
 const employeeAccountSchema = z.object({
   first_name: z.string().trim().min(1, "Enter a first name.").max(80),
   last_name: z.string().trim().min(1, "Enter a last name.").max(80),
-  work_email: z.string().trim().email("Enter a valid work email.").max(254),
+  username: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters.")
+    .max(32, "Username must be at most 32 characters.")
+    .regex(
+      /^[a-zA-Z][a-zA-Z0-9._-]*$/,
+      "Username must start with a letter and use only letters, numbers, . _ -",
+    ),
+  temporary_password: tempPasswordSchema,
+  work_email: z
+    .string()
+    .trim()
+    .max(254)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length ? v : null))
+    .refine((v) => v == null || z.string().email().safeParse(v).success, {
+      message: "Enter a valid work email.",
+    }),
   phone: optionalText(40),
   department: optionalText(100),
   job_title: optionalText(100),
+  position_code: positionCodeField,
   hired_on: optionalDate,
+  employment_status: z.enum(STAFF_EMPLOYMENT_STATUSES),
 });
 
 const updateSchema = z.object({
   id: z.string().uuid("Invalid staff profile."),
   first_name: z.string().trim().min(1, "Enter a first name.").max(80),
   last_name: z.string().trim().min(1, "Enter a last name.").max(80),
+  work_email: z
+    .string()
+    .trim()
+    .max(254)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length ? v : null))
+    .refine((v) => v == null || z.string().email().safeParse(v).success, {
+      message: "Enter a valid work email.",
+    }),
   phone: optionalText(40),
   department: optionalText(100),
   job_title: optionalText(100),
+  position_code: positionCodeField,
   hired_on: optionalDate,
   employment_status: z.enum(STAFF_EMPLOYMENT_STATUSES),
 });
@@ -94,10 +160,13 @@ function getFieldErrors(error: z.ZodError): StaffFormState["fieldErrors"] {
       [
         "first_name",
         "last_name",
+        "username",
+        "temporary_password",
         "work_email",
         "phone",
         "department",
         "job_title",
+        "position_code",
         "hired_on",
         "employment_status",
       ].includes(key)
@@ -140,16 +209,20 @@ export async function createStaffAccountAction(
   _previousState: StaffFormState,
   formData: FormData,
 ): Promise<StaffFormState> {
-  await requireAnyRole(["admin", "hr_manager"]);
+  const actor = await requireAnyRole(["admin", "hr_manager"]);
 
   const parsed = employeeAccountSchema.safeParse({
     first_name: formData.get("first_name"),
     last_name: formData.get("last_name"),
-    work_email: formData.get("work_email"),
+    username: formData.get("username"),
+    temporary_password: formData.get("temporary_password"),
+    work_email: formData.get("work_email") || null,
     phone: formData.get("phone") ?? "",
     department: formData.get("department") ?? "",
     job_title: formData.get("job_title") ?? "",
+    position_code: formData.get("position_code") ?? "",
     hired_on: formData.get("hired_on") ?? "",
+    employment_status: formData.get("employment_status") || "active",
   });
 
   if (!parsed.success) {
@@ -174,57 +247,69 @@ export async function createStaffAccountAction(
     };
   }
 
-  const email = parsed.data.work_email.toLowerCase();
+  const username = normalizeUsername(parsed.data.username);
+  const authEmail = buildStaffAuthEmail(username);
+  const workEmail = parsed.data.work_email
+    ? parsed.data.work_email.toLowerCase()
+    : null;
+  const temporaryPassword = parsed.data.temporary_password;
 
-  // Check for an existing profile using the server-only Admin client.
-  const {
-    data: existingProfile,
-    error: existingProfileError,
-  } = await adminClient
+  const { data: existingUsername } = await adminClient
     .from("profiles")
     .select("id")
-    .ilike("work_email", email)
+    .ilike("username", username)
     .limit(1)
     .maybeSingle();
 
-  if (existingProfileError) {
-    console.error("Staff duplicate-email check failed.", {
-      code: existingProfileError.code,
-      message: existingProfileError.message,
-      details: existingProfileError.details,
-      hint: existingProfileError.hint,
-    });
-
+  if (existingUsername) {
     return {
       status: "error",
-      message:
-        "We couldn't verify whether this email is already in use. Check the server terminal for details and try again.",
-    };
-  }
-
-  if (existingProfile) {
-    return {
-      status: "error",
-      fieldErrors: {
-        work_email: "An account with this email already exists.",
-      },
+      fieldErrors: { username: "This username is already taken." },
       message: "Review the highlighted field.",
     };
   }
 
-  const temporaryPassword = randomBytes(32).toString("base64url");
+  if (workEmail) {
+    const { data: existingEmail, error: existingEmailError } = await adminClient
+      .from("profiles")
+      .select("id")
+      .ilike("work_email", workEmail)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingEmailError) {
+      console.error("Staff duplicate-email check failed.", existingEmailError.code);
+      return {
+        status: "error",
+        message:
+          "We couldn't verify whether this email is already in use. Try again.",
+      };
+    }
+
+    if (existingEmail) {
+      return {
+        status: "error",
+        fieldErrors: {
+          work_email: "An account with this work email already exists.",
+        },
+        message: "Review the highlighted field.",
+      };
+    }
+  }
 
   const { data: created, error: createError } =
     await adminClient.auth.admin.createUser({
-      email,
+      email: authEmail,
       password: temporaryPassword,
       email_confirm: true,
       app_metadata: {
         require_password_change: true,
+        login_username: username,
       },
       user_metadata: {
         first_name: parsed.data.first_name,
         last_name: parsed.data.last_name,
+        username,
       },
     });
 
@@ -237,21 +322,23 @@ export async function createStaffAccountAction(
     return {
       status: "error",
       message:
-        "The Staff account could not be created. Check the email address and try again.",
+        "The Staff account could not be created. Check the username and try again.",
     };
   }
 
-  // Use the Admin client to update the profile created by the Auth trigger.
   const { data: profile, error: profileError } = await adminClient
     .from("profiles")
     .update({
-      work_email: email,
+      username,
+      work_email: workEmail,
       first_name: parsed.data.first_name,
       last_name: parsed.data.last_name,
       phone: parsed.data.phone,
       department: parsed.data.department,
       job_title: parsed.data.job_title,
+      position_code: parsed.data.position_code,
       hired_on: parsed.data.hired_on,
+      employment_status: parsed.data.employment_status,
     })
     .eq("id", created.user.id)
     .eq("role", "staff")
@@ -262,18 +349,53 @@ export async function createStaffAccountAction(
     console.error("New Staff profile update failed.", {
       code: profileError?.code,
       message: profileError?.message,
-      details: profileError?.details,
-      hint: profileError?.hint,
     });
-
     await rollbackNewAuthUser(created.user.id);
-
     return {
       status: "error",
       message:
         "The Auth account was created but the profile could not be completed. Cleanup was attempted; contact an administrator before retrying.",
     };
   }
+
+  const { error: identityError } = await adminClient
+    .from("staff_auth_identities")
+    .insert({
+      user_id: created.user.id,
+      auth_email: authEmail,
+    });
+
+  if (identityError) {
+    console.error("Staff auth identity insert failed.", {
+      code: identityError.code,
+      message: identityError.message,
+    });
+    await rollbackNewAuthUser(created.user.id);
+    const missing =
+      /does not exist|42P01|staff_auth_identities/i.test(
+        identityError.message ?? "",
+      ) || identityError.code === "42P01";
+    const checkFail = /check constraint|23514/i.test(identityError.message ?? "");
+    return {
+      status: "error",
+      message: missing
+        ? "Account identity mapping failed. Apply migrations 20261215200000_staff_username_auth_flow.sql and 20261215201000_fix_staff_auth_identity_check.sql in Supabase, then retry."
+        : checkFail
+          ? "Account identity mapping failed a database check. Apply 20261215201000_fix_staff_auth_identity_check.sql in Supabase, then retry."
+          : `Account identity mapping failed: ${identityError.message}`,
+    };
+  }
+
+  await logStaffAccountEvent({
+    actorId: actor.id,
+    subjectUserId: created.user.id,
+    eventType: "account_created",
+    metadata: {
+      username,
+      position_code: parsed.data.position_code,
+      employment_status: parsed.data.employment_status,
+    },
+  });
 
   revalidatePath("/admin/staff");
   revalidatePath("/admin/dashboard");
@@ -282,10 +404,23 @@ export async function createStaffAccountAction(
 
   return {
     status: "success",
-    message: "Staff account created. No invitation email was sent.",
+    message:
+      "Staff account created. Share the username and temporary password securely — they are shown once.",
     temporaryPassword,
+    createdUsername: username,
   };
 }
+
+const hrInviteSchema = z.object({
+  first_name: z.string().trim().min(1, "Enter a first name.").max(80),
+  last_name: z.string().trim().min(1, "Enter a last name.").max(80),
+  work_email: z.string().trim().email("Enter a valid work email.").max(254),
+  phone: optionalText(40),
+  department: optionalText(100),
+  job_title: optionalText(100),
+  position_code: positionCodeField,
+  hired_on: optionalDate,
+});
 
 export async function inviteHrManagerAction(
   _previousState: StaffFormState,
@@ -293,13 +428,14 @@ export async function inviteHrManagerAction(
 ): Promise<StaffFormState> {
   await requireRole("admin");
 
-  const parsed = employeeAccountSchema.safeParse({
+  const parsed = hrInviteSchema.safeParse({
     first_name: formData.get("first_name"),
     last_name: formData.get("last_name"),
     work_email: formData.get("work_email"),
     phone: formData.get("phone") ?? "",
     department: formData.get("department") ?? "",
     job_title: formData.get("job_title") ?? "",
+    position_code: formData.get("position_code") ?? "",
     hired_on: formData.get("hired_on") ?? "",
   });
 
@@ -409,6 +545,7 @@ export async function inviteHrManagerAction(
       phone: parsed.data.phone,
       department: parsed.data.department,
       job_title: parsed.data.job_title,
+      position_code: parsed.data.position_code,
       hired_on: parsed.data.hired_on,
     })
     .eq("id", invited.user.id)
@@ -454,9 +591,11 @@ export async function updateStaffProfileAction(
     id: formData.get("id"),
     first_name: formData.get("first_name"),
     last_name: formData.get("last_name"),
+    work_email: formData.get("work_email") || null,
     phone: formData.get("phone") ?? "",
     department: formData.get("department") ?? "",
     job_title: formData.get("job_title") ?? "",
+    position_code: formData.get("position_code") ?? "",
     hired_on: formData.get("hired_on") ?? "",
     employment_status: formData.get("employment_status"),
   });
@@ -478,15 +617,23 @@ export async function updateStaffProfileAction(
   }
 
   const supabase = await createClient();
+  const { data: before } = await supabase
+    .from("profiles")
+    .select("position_code, employment_status, work_email")
+    .eq("id", parsed.data.id)
+    .neq("role", "admin")
+    .maybeSingle();
 
   const { data, error } = await supabase
     .from("profiles")
     .update({
       first_name: parsed.data.first_name,
       last_name: parsed.data.last_name,
+      work_email: parsed.data.work_email,
       phone: parsed.data.phone,
       department: parsed.data.department,
       job_title: parsed.data.job_title,
+      position_code: parsed.data.position_code,
       hired_on: parsed.data.hired_on,
       employment_status: parsed.data.employment_status,
     })
@@ -510,6 +657,50 @@ export async function updateStaffProfileAction(
     };
   }
 
+  if (before?.position_code !== parsed.data.position_code) {
+    await logStaffAccountEvent({
+      actorId: actor.id,
+      subjectUserId: parsed.data.id,
+      eventType: "position_changed",
+      metadata: {
+        from: before?.position_code ?? null,
+        to: parsed.data.position_code,
+      },
+    });
+  }
+
+  if (
+    before?.employment_status !== parsed.data.employment_status &&
+    (parsed.data.employment_status === "inactive" ||
+      parsed.data.employment_status === "terminated")
+  ) {
+    await logStaffAccountEvent({
+      actorId: actor.id,
+      subjectUserId: parsed.data.id,
+      eventType: "account_deactivated",
+      metadata: { status: parsed.data.employment_status },
+    });
+  } else if (
+    before?.employment_status !== parsed.data.employment_status &&
+    parsed.data.employment_status === "active"
+  ) {
+    await logStaffAccountEvent({
+      actorId: actor.id,
+      subjectUserId: parsed.data.id,
+      eventType: "account_activated",
+      metadata: { status: parsed.data.employment_status },
+    });
+  }
+
+  if ((before?.work_email ?? null) !== (parsed.data.work_email ?? null)) {
+    await logStaffAccountEvent({
+      actorId: actor.id,
+      subjectUserId: parsed.data.id,
+      eventType: "work_email_updated",
+      metadata: {},
+    });
+  }
+
   revalidatePath("/admin/staff");
   revalidatePath(`/admin/staff/${parsed.data.id}`);
   revalidatePath("/hr/staff");
@@ -520,6 +711,91 @@ export async function updateStaffProfileAction(
   return {
     status: "success",
     message: "Staff profile updated.",
+  };
+}
+
+export async function resetStaffTemporaryPasswordAction(
+  _previousState: StaffFormState,
+  formData: FormData,
+): Promise<StaffFormState> {
+  const actor = await requireAnyRole(["admin", "hr_manager"]);
+  const id = String(formData.get("id") ?? "").trim();
+  const provided = String(formData.get("temporary_password") ?? "").trim();
+
+  if (!z.string().uuid().safeParse(id).success) {
+    return { status: "error", message: "Invalid staff profile." };
+  }
+  if (id === actor.id) {
+    return { status: "error", message: "You cannot reset your own temporary password here." };
+  }
+
+  const passwordParse = provided
+    ? tempPasswordSchema.safeParse(provided)
+    : { success: true as const, data: randomBytes(18).toString("base64url") + "Aa1" };
+
+  if (!passwordParse.success) {
+    return {
+      status: "error",
+      message: "Review the temporary password.",
+      fieldErrors: getFieldErrors(passwordParse.error),
+    };
+  }
+
+  const temporaryPassword = passwordParse.data;
+  const adminClient = createAdminClient();
+  if (!adminClient) {
+    return {
+      status: "error",
+      message:
+        "Password reset requires SUPABASE_SERVICE_ROLE_KEY on the server.",
+    };
+  }
+
+  const { data: profile } = await adminClient
+    .from("profiles")
+    .select("id, role")
+    .eq("id", id)
+    .neq("role", "admin")
+    .maybeSingle();
+
+  if (!profile) {
+    return { status: "error", message: "Staff profile not found." };
+  }
+
+  const { data: userData, error: getError } =
+    await adminClient.auth.admin.getUserById(id);
+  if (getError || !userData.user) {
+    return { status: "error", message: "Auth user could not be loaded." };
+  }
+
+  const { error } = await adminClient.auth.admin.updateUserById(id, {
+    password: temporaryPassword,
+    app_metadata: {
+      ...userData.user.app_metadata,
+      require_password_change: true,
+    },
+  });
+
+  if (error) {
+    console.error("Admin password reset failed.", error.code ?? "unknown");
+    return { status: "error", message: "Temporary password could not be set." };
+  }
+
+  await logStaffAccountEvent({
+    actorId: actor.id,
+    subjectUserId: id,
+    eventType: "password_reset",
+    metadata: { forced_change: true },
+  });
+
+  revalidatePath(`/admin/staff/${id}`);
+  revalidatePath(`/hr/staff/${id}`);
+
+  return {
+    status: "success",
+    message:
+      "Temporary password set. Staff must change it at next login. Shown once below.",
+    temporaryPassword,
   };
 }
 

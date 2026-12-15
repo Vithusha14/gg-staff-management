@@ -43,6 +43,10 @@ import { inviteStudentPortalAction } from "@/app/student-actions";
 import { AssignLeadDialog } from "@/components/leads/assign-lead-dialog";
 import { LeadAttachmentPanel } from "@/components/leads/lead-attachment-panel";
 import {
+  LeadInterestUpdatesPanel,
+  LeadStudentInterestsPanel,
+} from "@/components/leads/lead-student-interests";
+import {
   HistoryAwareLink,
   markAppNavigation,
 } from "@/components/navigation/history-back";
@@ -128,11 +132,14 @@ function StaffStatusSelect({
 export type CentreLead = Lead & {
   destination?: string | null;
   intake?: string | null;
+  university?: string | null;
   pipeline_stage?: string | null;
   lead_category?: string | null;
   is_flagged?: boolean | null;
   flag_reason?: string | null;
   student_user_id?: string | null;
+  student_interest_type?: string | null;
+  student_interest_submitted_at?: string | null;
 };
 
 type TabId =
@@ -175,7 +182,7 @@ const TABS: { id: TabId; label: string; icon: typeof UserRound }[] = [
   { id: "staff", label: "Assigned Staff", icon: Users },
   { id: "reminder", label: "Reminder", icon: Bell },
   { id: "notes", label: "Notes", icon: NotebookPen },
-  { id: "courses", label: "Shortlisted Courses", icon: BookOpen },
+  { id: "courses", label: "Interests & Courses", icon: BookOpen },
   { id: "counselling", label: "Counselling", icon: MessageSquare },
   { id: "payments", label: "Payments", icon: Wallet },
   { id: "documents", label: "Documents", icon: FileText },
@@ -702,6 +709,13 @@ function DrawerPanel({
   );
   const reminders = followups.filter((f) => Boolean(f.next_followup_at));
   const courseRows = taggedEntries(followups, "Courses");
+  const interestUpdates = followups.filter(
+    (f) =>
+      Boolean(f.outcome) &&
+      (f.outcome!.startsWith("student_") ||
+        f.outcome === "course_interest" ||
+        f.outcome === "course_shortlist"),
+  );
   const counsellingRows = taggedEntries(followups, "Counselling");
   const paymentRows = taggedEntries(followups, "Payments");
   const documentRows = taggedEntries(followups, "Documents");
@@ -713,7 +727,7 @@ function DrawerPanel({
     staff: lead.assigned_to ? 1 : 0,
     reminder: reminders.length,
     notes: noteRows.length || (lead.notes ? 1 : 0),
-    courses: courseRows.length,
+    courses: courseRows.length + interestUpdates.length,
     counselling: counsellingRows.length,
     payments: paymentRows.length,
     documents: documentRows.length,
@@ -914,8 +928,21 @@ function DrawerPanel({
                   <Field label="Alternate email" value="—" />
                   <Field label="First / full name" value={lead.student_name} emphasize />
                   <Field label="Destination" value={lead.destination} />
+                  <Field label="University" value={lead.university} />
                   <Field label="Intake" value={lead.intake} />
                   <Field label="Programme interest" value={lead.course_interest} />
+                  <Field
+                    label="Student interest type"
+                    value={lead.student_interest_type}
+                  />
+                  <Field
+                    label="Interest submitted"
+                    value={
+                      lead.student_interest_submitted_at
+                        ? fmt(lead.student_interest_submitted_at)
+                        : null
+                    }
+                  />
                   <Field label="Source" value={lead.source} />
                   <Field label="Assigned to" value={staffName} emphasize />
                   <Field label="Status" value={getLeadStatusLabel(lead.status)} emphasize />
@@ -1105,24 +1132,31 @@ function DrawerPanel({
             ) : null}
 
             {activeTab === "activity" ? (
-              <div>
-                <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Activity Logs</h3>
-                {!activities.length ? (
-                  <Empty text="No activity entries." />
-                ) : (
-                  <ul className="space-y-2">
-                    {activities.map((a) => (
-                      <li key={a.id} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
-                        <p className="font-semibold capitalize text-[var(--text-primary)]">
-                          {a.action} · {a.entity_type.replace(/_/g, " ")}
-                        </p>
-                        <p className="text-xs text-[var(--text-muted)]">
-                          {a.actor_name || "System"} · {fmt(a.created_at)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              <div className="space-y-6">
+                <LeadInterestUpdatesPanel
+                  leadId={lead.id}
+                  followups={followups}
+                  studentName={lead.student_name}
+                />
+                <div>
+                  <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Activity Logs</h3>
+                  {!activities.length ? (
+                    <Empty text="No activity entries." />
+                  ) : (
+                    <ul className="space-y-2">
+                      {activities.map((a) => (
+                        <li key={a.id} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
+                          <p className="font-semibold capitalize text-[var(--text-primary)]">
+                            {a.action} · {a.entity_type.replace(/_/g, " ")}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {a.actor_name || "System"} · {fmt(a.created_at)}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             ) : null}
 
@@ -1144,17 +1178,36 @@ function DrawerPanel({
             ) : null}
 
             {activeTab === "courses" ? (
-              <div className="space-y-3">
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">Shortlisted Courses</h3>
-                <LogForm
+              <div className="space-y-6">
+                <LeadStudentInterestsPanel
                   leadId={lead.id}
-                  type="other"
-                  buttonLabel="Shortlist course"
-                  placeholder="University / programme / country / intake…"
-                  tag="Courses"
-                  onSaved={onFollowupSaved}
+                  studentUserId={lead.student_user_id}
+                  studentName={lead.student_name}
+                  courseInterest={lead.course_interest}
+                  destination={lead.destination}
+                  university={lead.university}
+                  interestType={lead.student_interest_type}
+                  interestSubmittedAt={lead.student_interest_submitted_at}
                 />
-                <EntryList rows={courseRows} />
+                <LeadInterestUpdatesPanel
+                  leadId={lead.id}
+                  followups={followups}
+                  studentName={lead.student_name}
+                />
+                <div className="space-y-3 border-t border-[var(--border)] pt-4">
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    Staff shortlist notes
+                  </h3>
+                  <LogForm
+                    leadId={lead.id}
+                    type="other"
+                    buttonLabel="Shortlist course"
+                    placeholder="University / programme / country / intake…"
+                    tag="Courses"
+                    onSaved={onFollowupSaved}
+                  />
+                  <EntryList rows={courseRows} />
+                </div>
               </div>
             ) : null}
 

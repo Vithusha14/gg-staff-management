@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Download, Paperclip, Replace, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, Download, Eye, Paperclip, Replace, Trash2, Upload } from "lucide-react";
 import {
   deleteLeadAttachmentAction,
   listLeadAttachmentsAction,
@@ -36,10 +36,12 @@ export function LeadAttachmentPanel({
   leadId,
   category,
   title,
+  description,
 }: {
   leadId: string;
   category: "documents" | "payments";
   title: string;
+  description?: string;
 }) {
   const [pending, start] = useTransition();
   const [items, setItems] = useState<LeadAttachment[]>([]);
@@ -163,8 +165,8 @@ export function LeadAttachmentPanel({
   }
 
   return (
-    <div className="space-y-3">
-      <h3 className="text-sm font-bold text-[var(--text-primary)]">{title}</h3>
+    <div className="space-y-5">
+      {title ? <h3 className="text-sm font-bold text-[var(--text-primary)]">{title}</h3> : null}
 
       <input
         ref={replaceInputRef}
@@ -175,15 +177,15 @@ export function LeadAttachmentPanel({
       />
 
       <form
-        className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3"
+        className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/50 p-4"
         onSubmit={onSubmit}
       >
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Notes / label
           </span>
           <textarea
-            className="min-h-16 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
+            className="min-h-[4.5rem] w-full rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
             placeholder={
               category === "payments"
                 ? "Payment description / amount / currency…"
@@ -194,42 +196,42 @@ export function LeadAttachmentPanel({
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Outcome (optional)
           </span>
           <input
-            className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3.5 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
             value={outcome}
             onChange={(e) => setOutcome(e.target.value)}
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
             File upload
           </span>
           <input
             type="file"
             accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
-            className="block w-full text-sm text-[var(--text-secondary)] file:mr-3 file:rounded-lg file:border-0 file:bg-sky-600 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white"
+            className="block w-full text-sm text-[var(--text-secondary)] file:mr-3 file:rounded-xl file:border-0 file:bg-sky-600 file:px-3.5 file:py-2.5 file:text-xs file:font-semibold file:text-white"
             onChange={(e) => {
               const next = e.target.files?.[0] ?? null;
               setFile(next);
               setFileName(next?.name ?? "");
             }}
           />
-          <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-            PDF, Word, Excel, or image · max 10MB · saved to database
+          <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+            {description || "PDF, Word, Excel, or image · max 15MB · saved to database"}
           </p>
         </label>
         {file ? (
           <label className="block">
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+            <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
               File name (edit before save)
             </span>
             <div className="flex items-center gap-2">
               <Paperclip className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
               <input
-                className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
+                className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3.5 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
                 value={fileName}
                 onChange={(e) => setFileName(e.target.value)}
                 placeholder="e.g. Passport_John_Doe.pdf"
@@ -237,7 +239,7 @@ export function LeadAttachmentPanel({
                 required
               />
             </div>
-            <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
               Original size {bytes(file.size)} · change the name above if needed
             </p>
           </label>
@@ -245,13 +247,20 @@ export function LeadAttachmentPanel({
         <button
           type="submit"
           disabled={pending || !file}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-60"
         >
           <Upload className="size-4" aria-hidden />
           {pending ? "Uploading…" : category === "payments" ? "Save payment file" : "Upload document"}
         </button>
         {msg ? (
-          <p role={ok ? "status" : "alert"} className={`text-xs ${ok ? "text-emerald-600" : "text-rose-600"}`}>
+          <p
+            role={ok ? "status" : "alert"}
+            className={`rounded-xl px-3 py-2 text-xs font-medium ${
+              ok
+                ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : "border border-rose-500/30 bg-rose-500/10 text-rose-600"
+            }`}
+          >
             {msg}
           </p>
         ) : null}
@@ -260,15 +269,15 @@ export function LeadAttachmentPanel({
       {loading ? (
         <p className="text-xs text-[var(--text-muted)]">Loading files…</p>
       ) : !items.length ? (
-        <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-6 text-center text-sm text-[var(--text-muted)]">
+        <p className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--text-muted)]">
           No files saved yet.
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {items.map((item) => (
             <li
               key={item.id}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2.5 text-sm"
+              className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/40 px-4 py-3 text-sm"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -284,6 +293,19 @@ export function LeadAttachmentPanel({
                     {item.file_size ? ` · ${bytes(item.file_size)}` : ""}
                     {` · ${fmt(item.created_at)}`}
                   </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {item.staff_verified_at ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="size-3" aria-hidden />
+                        Staff verified · {fmt(item.staff_verified_at)}
+                      </span>
+                    ) : item.staff_viewed_at ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                        <Eye className="size-3" aria-hidden />
+                        Staff viewed · {fmt(item.staff_viewed_at)}
+                      </span>
+                    ) : null}
+                  </div>
                   {replacingId === item.id ? (
                     <label className="mt-2 block">
                       <span className="mb-1 block text-[10px] font-bold uppercase text-[var(--text-muted)]">

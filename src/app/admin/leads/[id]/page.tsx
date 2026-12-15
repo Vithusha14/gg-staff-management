@@ -9,6 +9,7 @@ import {
   getLeadFollowups,
   isLeadWorkflowReady,
 } from "@/lib/leads/server";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Lead Details | Global Guidance" };
 
@@ -20,12 +21,28 @@ export default async function AdminLeadDetailPage({
   await requireRole("admin");
   if (!(await isLeadWorkflowReady())) return <LeadWorkflowUnavailable />;
   const { id } = await params;
-  const [lead, followups, activity] = await Promise.all([
+  const supabase = await createClient();
+  const [lead, followups, activity, extra] = await Promise.all([
     getLead(id),
     getLeadFollowups(id),
     getLeadActivity(id),
+    supabase
+      .from("leads")
+      .select(
+        "destination, student_user_id, university, student_interest_type, student_interest_submitted_at, ceo_notes",
+      )
+      .eq("id", id)
+      .maybeSingle(),
   ]);
   if (!lead) notFound();
+  const row = (extra.data ?? {}) as {
+    destination?: string | null;
+    student_user_id?: string | null;
+    university?: string | null;
+    student_interest_type?: string | null;
+    student_interest_submitted_at?: string | null;
+    ceo_notes?: string | null;
+  };
   return (
     <LeadDetail
       lead={lead}
@@ -35,6 +52,12 @@ export default async function AdminLeadDetailPage({
       activityFailed={!activity.ok}
       role="admin"
       basePath="/admin/leads"
+      destination={row.destination ?? null}
+      studentUserId={row.student_user_id ?? null}
+      university={row.university ?? null}
+      interestType={row.student_interest_type ?? null}
+      interestSubmittedAt={row.student_interest_submitted_at ?? null}
+      ceoNotes={row.ceo_notes ?? null}
     />
   );
 }

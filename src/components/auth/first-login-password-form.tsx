@@ -31,7 +31,9 @@ export function FirstLoginPasswordForm() {
             className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-4 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
           />
         </span>
-        <span id="first-password-hint" className="mt-1.5 block text-xs text-slate-500">Use 12-72 characters.</span>
+        <span id="first-password-hint" className="mt-1.5 block text-xs text-slate-500">
+          Use 12–72 characters with upper, lower, and a number.
+        </span>
         {state.fieldErrors?.password ? <span id="first-password-error" className="mt-1.5 block text-sm text-red-600">{state.fieldErrors.password}</span> : null}
       </label>
 

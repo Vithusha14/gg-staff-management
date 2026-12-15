@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentProfile } from "@/lib/auth/server";
+import { logStaffAccountEvent } from "@/lib/auth/staff-username";
+import { getHomePath } from "@/lib/positions/paths";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAppBaseUrl } from "@/lib/supabase/env";
@@ -30,7 +32,10 @@ const firstLoginPasswordSchema = z
     password: z
       .string()
       .min(12, "Use a password with at least 12 characters.")
-      .max(72, "Use a password with no more than 72 characters."),
+      .max(72, "Use a password with no more than 72 characters.")
+      .regex(/[A-Z]/, "Include at least one uppercase letter.")
+      .regex(/[a-z]/, "Include at least one lowercase letter.")
+      .regex(/[0-9]/, "Include at least one number."),
     confirmPassword: z.string(),
   })
   .refine((values) => values.password === values.confirmPassword, {
@@ -175,7 +180,7 @@ export async function updateTemporaryPasswordAction(
   if (profileResult.status === "unavailable") redirect("/login?reason=account");
   if (profileResult.status === "error") redirect("/login?reason=verification");
   if (!profileResult.profile.mustChangePassword) {
-    redirect("/login");
+    redirect(getHomePath(profileResult.profile));
   }
 
   const adminClient = createAdminClient();
@@ -222,14 +227,26 @@ export async function updateTemporaryPasswordAction(
     };
   }
 
-  const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
-  if (signOutError) {
-    console.error("First-login sign-out failed.", signOutError.code ?? "unknown");
-    return {
-      status: "success",
-      message: "Your password was changed. Sign out, then sign in again with your new password.",
-    };
+  await logStaffAccountEvent({
+    actorId: user.id,
+    subjectUserId: user.id,
+    eventType: "first_password_changed",
+    metadata: {},
+  });
+
+  // Refresh JWT so require_password_change=false is visible to server guards.
+  const { error: refreshError } = await supabase.auth.refreshSession();
+  if (refreshError) {
+    console.error("Session refresh after first password change failed.", refreshError.code ?? "unknown");
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login?reason=first-password-updated");
   }
 
+  const fresh = await getCurrentProfile();
+  if (fresh.status === "authenticated" && !fresh.profile.mustChangePassword) {
+    redirect(getHomePath(fresh.profile));
+  }
+
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login?reason=first-password-updated");
 }

@@ -18,6 +18,8 @@ export type AuthenticatedProfile = {
   email: string | null;
   fullName: string;
   jobTitle: string | null;
+  /** Company position catalog code (separate from system role). */
+  positionCode: string | null;
   role: AppRole;
   employmentStatus: EmploymentStatus;
   mustChangePassword: boolean;
@@ -32,6 +34,7 @@ export type CurrentProfileResult =
 export type LoginActionState = {
   message?: string;
   fieldErrors?: {
+    /** Username or email identifier */
     email?: string;
     password?: string;
     role?: string;

@@ -59,6 +59,10 @@ function itemsForRole(role: AppRole): SearchItem[] {
     { label: "Staff Dashboard", href: "/admin/staff/dashboard" },
     { label: "Lead Centre", href: "/admin/leads/centre" },
     { label: "New Leads", href: "/admin/leads/new-portal", keywords: "student signup enrol portal" },
+    { label: "Universities", href: "/admin/universities", keywords: "masters courses" },
+    { label: "Courses", href: "/admin/courses" },
+    { label: "Student Applications", href: "/admin/student-applications" },
+    { label: "Finance Overview", href: "/admin/finance", keywords: "commission payroll revenue" },
     { label: "Events", href: "/admin/events" },
     { label: "Notifications", href: "/admin/notifications" },
   ];

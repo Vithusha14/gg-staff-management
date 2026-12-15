@@ -376,42 +376,28 @@ export async function requestStudentFollowupAction(
   return { ok: true, message: "Follow-up request sent to your counsellor." };
 }
 
+/** @deprecated Use expressProgrammeInterestAction from course-finder-actions (full payload). */
 export async function expressProgrammeInterestAction(input: {
   university: string;
   program: string;
   study_level: string;
+  id?: string;
+  country?: string;
+  city?: string;
 }): Promise<StudentActionResult> {
-  const profile = await requireRole("student");
-  const parsed = z
-    .object({
-      university: z.string().min(1).max(200),
-      program: z.string().min(1).max(300),
-      study_level: z.string().min(1).max(80),
-    })
-    .parse(input);
-
-  const lead = await getLinkedStudentLead(profile.id);
-  if (!lead) return { ok: false, message: "No linked student record." };
-
-  const supabase = await createClient();
-  const { error } = await supabase.from("lead_followups").insert({
-    lead_id: lead.id,
-    author_id: profile.id,
-    interaction_type: "note",
-    notes: `Student expressed interest in ${parsed.program} at ${parsed.university} (${parsed.study_level}).`,
-    outcome: "course_interest",
-  });
-  if (error) return { ok: false, message: "Could not save interest." };
-
-  await notifyStaff(
-    lead.assigned_to,
-    "Student programme interest",
-    `${lead.student_name} is interested in ${parsed.program} (${parsed.university}).`,
-    profile.id,
+  const { expressProgrammeInterestAction: expressFull } = await import(
+    "@/app/course-finder-actions"
   );
-
-  revalidatePath("/student/course-finder");
-  return { ok: true, message: "Interest shared with your counsellor." };
+  const res = await expressFull({
+    id: input.id || `${input.university}::${input.program}`,
+    university: input.university,
+    program: input.program,
+    study_level: input.study_level,
+    country: input.country ?? "",
+    city: input.city,
+    scope: "course",
+  });
+  return res;
 }
 
 export async function claimStudentPortalLeadAction(

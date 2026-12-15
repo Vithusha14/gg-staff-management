@@ -29,6 +29,8 @@ function refreshComms() {
   revalidatePath("/staff/documents");
   revalidatePath("/admin/documents");
   revalidatePath("/hr/documents");
+  revalidatePath("/student/documents");
+  revalidatePath("/student/dashboard");
 }
 
 export async function ensureDefaultChannelsAction(): Promise<CommsResult> {
@@ -253,13 +255,54 @@ export async function updateChecklistItemStatusAction(
   itemId: string,
   status: "needed" | "received" | "verified" | "waived",
 ): Promise<CommsResult> {
-  await requireAnyRole(["admin", "hr_manager", "staff"]);
+  const actor = await requireAnyRole(["admin", "hr_manager", "staff"]);
   const supabase = await createClient();
-  const { error } = await supabase
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    status,
+    updated_at: now,
+  };
+  if (status === "received" || status === "verified") {
+    patch.staff_viewed_at = now;
+  }
+  if (status === "verified") {
+    patch.staff_verified_at = now;
+  }
+  const { data: item, error } = await supabase
     .from("document_checklist_items")
-    .update({ status, updated_at: new Date().toISOString() })
-    .eq("id", itemId);
+    .update(patch)
+    .eq("id", itemId)
+    .select("id, title, checklist_id")
+    .maybeSingle();
   if (error) return { ok: false, message: error.message };
+
+  if (item && (status === "received" || status === "verified")) {
+    const { data: checklist } = await supabase
+      .from("document_checklists")
+      .select("lead_id")
+      .eq("id", item.checklist_id)
+      .maybeSingle();
+    if (checklist?.lead_id) {
+      const { data: lead } = await supabase
+        .from("leads")
+        .select("student_user_id, student_name")
+        .eq("id", checklist.lead_id)
+        .maybeSingle();
+      if (lead?.student_user_id) {
+        await supabase.from("notifications").insert({
+          user_id: lead.student_user_id,
+          created_by: actor.id,
+          notification_type: "student_portal",
+          title:
+            status === "verified"
+              ? "Document verified by counsellor"
+              : "Document marked received",
+          body: `${item.title} was ${status === "verified" ? "verified" : "marked received"} by your counsellor.`,
+        });
+      }
+    }
+  }
+
   refreshComms();
   return { ok: true, message: "Document status updated." };
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth/server";
+import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type PettyCashActionState = {
@@ -126,7 +126,7 @@ export async function reviewPettyCashRequestAction(
   _previousState: PettyCashActionState,
   formData: FormData,
 ): Promise<PettyCashActionState> {
-  await requireRole("admin");
+  await requireAnyRole(["admin", "hr_manager"]);
   const parsed = z
     .object({
       id: requestId,

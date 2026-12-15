@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: "Staff Management | Global Guidance",
 };
 
+export const instant = false;
+
 export default async function AdminStaffPage({
   searchParams,
 }: {

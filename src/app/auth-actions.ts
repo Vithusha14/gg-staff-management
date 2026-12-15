@@ -5,17 +5,18 @@ import { z } from "zod";
 import { getCurrentProfile } from "@/lib/auth/server";
 import {
   APP_ROLES,
-  getDashboardPath,
   type LoginActionState,
   type LogoutActionState,
   type StudentSignupActionState,
 } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
+import { getHomePath } from "@/lib/positions/paths";
+import { resolveAuthEmailForLogin } from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const credentialsSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address."),
+  email: z.string().trim().min(1, "Enter your username or email.").max(254),
   password: z.string().min(1, "Enter your password."),
   role: z.enum(APP_ROLES),
   rememberMe: z.boolean(),
@@ -46,9 +47,27 @@ export async function loginAction(
     };
   }
 
-  const { rememberMe, role, ...loginCredentials } = credentials.data;
+  const { rememberMe, role, password, email: identifier } = credentials.data;
+
+  // Students continue to sign in with a real email address.
+  if (role === "student" && !identifier.includes("@")) {
+    return {
+      fieldErrors: {
+        email: "Students sign in with their email address.",
+      },
+    };
+  }
+
+  const resolved = await resolveAuthEmailForLogin(identifier);
+  if (!resolved.ok) {
+    return { message: resolved.message };
+  }
+
   const supabase = await createClient({ rememberMe });
-  const { error } = await supabase.auth.signInWithPassword(loginCredentials);
+  const { error } = await supabase.auth.signInWithPassword({
+    email: resolved.email,
+    password,
+  });
 
   if (error) {
     console.error("Supabase sign-in failed.", error.code ?? "unknown");
@@ -68,7 +87,7 @@ export async function loginAction(
       error.code === "invalid_credentials" ||
       error.code === "invalid_login_credentials"
     ) {
-      return { message: "Email or password is incorrect. Please try again." };
+      return { message: "Username/email or password is incorrect. Please try again." };
     }
 
     return {
@@ -89,9 +108,9 @@ export async function loginAction(
       };
     }
     if (profileResult.profile.mustChangePassword) {
-      redirect("/change-password");
+      redirect("/auth/change-password");
     }
-    redirect(getDashboardPath(profileResult.profile.role));
+    redirect(getHomePath(profileResult.profile));
   }
 
   const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });

@@ -34,6 +34,10 @@ export type LeadAttachment = {
   uploaded_by: string | null;
   created_at: string;
   download_url: string | null;
+  staff_viewed_at: string | null;
+  staff_viewed_by: string | null;
+  staff_verified_at: string | null;
+  staff_verified_by: string | null;
 };
 
 function refreshLeadPaths(leadId: string) {
@@ -43,8 +47,44 @@ function refreshLeadPaths(leadId: string) {
   revalidatePath(`/staff/leads/${leadId}`);
   revalidatePath(`/hr/leads/${leadId}`);
   revalidatePath(`/admin/leads/${leadId}`);
+  revalidatePath("/staff/documents");
+  revalidatePath("/hr/documents");
+  revalidatePath("/admin/documents");
   revalidatePath("/student/documents");
+  revalidatePath("/student/dashboard");
 }
+
+function mapAttachmentRow(
+  row: Record<string, unknown>,
+  download_url: string | null,
+): LeadAttachment {
+  return {
+    id: String(row.id),
+    lead_id: String(row.lead_id),
+    category: row.category as LeadAttachmentCategory,
+    title: String(row.title ?? ""),
+    notes: row.notes == null ? null : String(row.notes),
+    outcome: row.outcome == null ? null : String(row.outcome),
+    file_path: String(row.file_path ?? ""),
+    file_name: String(row.file_name ?? ""),
+    file_mime: row.file_mime == null ? null : String(row.file_mime),
+    file_size: typeof row.file_size === "number" ? row.file_size : null,
+    uploaded_by: row.uploaded_by == null ? null : String(row.uploaded_by),
+    created_at: String(row.created_at),
+    download_url,
+    staff_viewed_at:
+      row.staff_viewed_at == null ? null : String(row.staff_viewed_at),
+    staff_viewed_by:
+      row.staff_viewed_by == null ? null : String(row.staff_viewed_by),
+    staff_verified_at:
+      row.staff_verified_at == null ? null : String(row.staff_verified_at),
+    staff_verified_by:
+      row.staff_verified_by == null ? null : String(row.staff_verified_by),
+  };
+}
+
+const ATTACHMENT_SELECT =
+  "id, lead_id, category, title, notes, outcome, file_path, file_name, file_mime, file_size, uploaded_by, created_at, staff_viewed_at, staff_viewed_by, staff_verified_at, staff_verified_by";
 
 function sanitizeFileName(name: string) {
   return name.replace(/[^\w.\-()+ ]+/g, "_").slice(0, 180) || "file";
@@ -106,52 +146,154 @@ export async function listLeadAttachmentsAction(
   const access = await assertCanAccessLead(supabase, actor.role, actor.id, id);
   if (!access.ok) return access;
 
-  const { data, error } = await supabase
+  const primary = await supabase
     .from("lead_attachments")
-    .select(
-      "id, lead_id, category, title, notes, outcome, file_path, file_name, file_mime, file_size, uploaded_by, created_at"
-    )
+    .select(ATTACHMENT_SELECT)
     .eq("lead_id", id)
     .eq("category", categoryRaw)
     .order("created_at", { ascending: false });
 
-  if (error) {
-    console.error("list lead attachments failed", error.message);
+  let rows: Record<string, unknown>[] = (primary.data ?? []) as Record<string, unknown>[];
+  let listError = primary.error;
+
+  if (listError && /staff_viewed|staff_verified|column/i.test(listError.message)) {
+    const legacy = await supabase
+      .from("lead_attachments")
+      .select(
+        "id, lead_id, category, title, notes, outcome, file_path, file_name, file_mime, file_size, uploaded_by, created_at",
+      )
+      .eq("lead_id", id)
+      .eq("category", categoryRaw)
+      .order("created_at", { ascending: false });
+    rows = (legacy.data ?? []) as Record<string, unknown>[];
+    listError = legacy.error;
+  }
+
+  if (listError) {
+    console.error("list lead attachments failed", listError.message);
     return {
       ok: false,
       message:
-        /relation|does not exist|schema cache/i.test(error.message)
+        /relation|does not exist|schema cache/i.test(listError.message)
           ? "Attachments table missing. Ask Admin to run the lead_attachments migration."
           : "Could not load attachments",
     };
   }
 
   const items: LeadAttachment[] = [];
-  for (const row of data ?? []) {
+  for (const row of rows) {
     const path = String(row.file_path ?? "");
     let download_url: string | null = null;
     if (path) {
       const signed = await supabase.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
       download_url = signed.data?.signedUrl ?? null;
     }
-    items.push({
-      id: String(row.id),
-      lead_id: String(row.lead_id),
-      category: row.category as LeadAttachmentCategory,
-      title: String(row.title ?? ""),
-      notes: row.notes == null ? null : String(row.notes),
-      outcome: row.outcome == null ? null : String(row.outcome),
-      file_path: path,
-      file_name: String(row.file_name ?? ""),
-      file_mime: row.file_mime == null ? null : String(row.file_mime),
-      file_size: typeof row.file_size === "number" ? row.file_size : null,
-      uploaded_by: row.uploaded_by == null ? null : String(row.uploaded_by),
-      created_at: String(row.created_at),
-      download_url,
-    });
+    items.push(mapAttachmentRow(row as Record<string, unknown>, download_url));
   }
 
   return { ok: true, items };
+}
+
+export async function reviewLeadAttachmentAction(input: {
+  attachmentId: string;
+  action: "viewed" | "verified";
+}): Promise<
+  | { ok: true; message: string; attachment: LeadAttachment }
+  | { ok: false; message: string }
+> {
+  const actor = await requireAnyRole(["staff", "hr_manager", "admin"]);
+  const attachmentId = String(input.attachmentId ?? "").trim();
+  if (!attachmentId) return { ok: false, message: "Attachment required." };
+
+  const supabase = await createClient();
+  const { data: existing, error: loadError } = await supabase
+    .from("lead_attachments")
+    .select(ATTACHMENT_SELECT)
+    .eq("id", attachmentId)
+    .maybeSingle();
+
+  if (loadError || !existing) {
+    return {
+      ok: false,
+      message: loadError?.message?.includes("column")
+        ? "Run migration 20261215140000_lead_attachment_staff_review.sql first."
+        : "Attachment not found.",
+    };
+  }
+
+  const access = await assertCanAccessLead(
+    supabase,
+    actor.role,
+    actor.id,
+    String(existing.lead_id),
+  );
+  if (!access.ok) return access;
+
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> =
+    input.action === "verified"
+      ? {
+          staff_viewed_at: existing.staff_viewed_at ?? now,
+          staff_viewed_by: existing.staff_viewed_by ?? actor.id,
+          staff_verified_at: now,
+          staff_verified_by: actor.id,
+        }
+      : {
+          staff_viewed_at: now,
+          staff_viewed_by: actor.id,
+        };
+
+  const { data: updated, error } = await supabase
+    .from("lead_attachments")
+    .update(patch)
+    .eq("id", attachmentId)
+    .select(ATTACHMENT_SELECT)
+    .single();
+
+  if (error || !updated) {
+    return { ok: false, message: error?.message || "Could not update review status." };
+  }
+
+  const path = String(updated.file_path ?? "");
+  let download_url: string | null = null;
+  if (path) {
+    const signed = await supabase.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
+    download_url = signed.data?.signedUrl ?? null;
+  }
+
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("student_user_id")
+    .eq("id", updated.lead_id)
+    .maybeSingle();
+
+  if (lead?.student_user_id && input.action === "verified") {
+    await supabase.from("notifications").insert({
+      user_id: lead.student_user_id,
+      created_by: actor.id,
+      notification_type: "student_portal",
+      title: "Document checked by counsellor",
+      body: `“${updated.title || updated.file_name}” was verified by your counsellor.`,
+    });
+  } else if (lead?.student_user_id && input.action === "viewed" && !existing.staff_viewed_at) {
+    await supabase.from("notifications").insert({
+      user_id: lead.student_user_id,
+      created_by: actor.id,
+      notification_type: "student_portal",
+      title: "Counsellor viewed your document",
+      body: `“${updated.title || updated.file_name}” was viewed by your counsellor.`,
+    });
+  }
+
+  refreshLeadPaths(String(updated.lead_id));
+  return {
+    ok: true,
+    message:
+      input.action === "verified"
+        ? "Document verified. Student can see this on My Documents."
+        : "Marked as viewed. Student can see this on My Documents.",
+    attachment: mapAttachmentRow(updated as Record<string, unknown>, download_url),
+  };
 }
 
 export async function uploadLeadAttachmentAction(
@@ -241,21 +383,10 @@ export async function uploadLeadAttachmentAction(
   return {
     ok: true,
     message: "File saved",
-    attachment: {
-      id: String(data.id),
-      lead_id: String(data.lead_id),
-      category: categoryRaw,
-      title: String(data.title),
-      notes: data.notes == null ? null : String(data.notes),
-      outcome: data.outcome == null ? null : String(data.outcome),
-      file_path: path,
-      file_name: String(data.file_name),
-      file_mime: data.file_mime == null ? null : String(data.file_mime),
-      file_size: typeof data.file_size === "number" ? data.file_size : null,
-      uploaded_by: data.uploaded_by == null ? null : String(data.uploaded_by),
-      created_at: String(data.created_at),
-      download_url: signed.data?.signedUrl ?? null,
-    },
+    attachment: mapAttachmentRow(
+      { ...data, file_path: path } as Record<string, unknown>,
+      signed.data?.signedUrl ?? null,
+    ),
   };
 }
 
@@ -397,20 +528,9 @@ export async function replaceLeadAttachmentAction(
   return {
     ok: true,
     message: "File replaced",
-    attachment: {
-      id: String(data.id),
-      lead_id: String(data.lead_id),
-      category: categoryRaw,
-      title: String(data.title),
-      notes: data.notes == null ? null : String(data.notes),
-      outcome: data.outcome == null ? null : String(data.outcome),
-      file_path: newPath,
-      file_name: String(data.file_name),
-      file_mime: data.file_mime == null ? null : String(data.file_mime),
-      file_size: typeof data.file_size === "number" ? data.file_size : null,
-      uploaded_by: data.uploaded_by == null ? null : String(data.uploaded_by),
-      created_at: String(data.created_at),
-      download_url: signed.data?.signedUrl ?? null,
-    },
+    attachment: mapAttachmentRow(
+      { ...data, file_path: newPath } as Record<string, unknown>,
+      signed.data?.signedUrl ?? null,
+    ),
   };
 }

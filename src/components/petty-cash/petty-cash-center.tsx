@@ -26,8 +26,9 @@ type ProfileName = {
 export async function PettyCashCenter({
   role,
 }: {
-  role: Extract<AppRole, "admin" | "staff">;
+  role: Extract<AppRole, "admin" | "staff" | "hr_manager">;
 }) {
+  const canReview = role === "admin" || role === "hr_manager";
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("petty_cash")
@@ -56,7 +57,7 @@ export async function PettyCashCenter({
     }
   }
 
-  if (!error && role === "admin" && claims.length) {
+  if (!error && canReview && claims.length) {
     const { data: profiles, error: profilesError } = await supabase
       .from("profiles")
       .select("id, first_name, last_name")
@@ -80,7 +81,11 @@ export async function PettyCashCenter({
       <SectionHeading
         eyebrow="Expense claims"
         title={role === "staff" ? "My Petty Cash" : "Petty Cash"}
-        description={role === "staff" ? "Submit and track your claims." : "Review pending staff expense claims."}
+        description={
+          role === "staff"
+            ? "Submit and track your claims."
+            : "Review pending staff expense claims."
+        }
       />
       {role === "staff" ? <PettyCashRequestForm /> : null}
       {loadError ? (
@@ -95,7 +100,7 @@ export async function PettyCashCenter({
                 <div>
                   <h3 className="font-bold text-slate-900">{claim.description}</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    {role === "admin" ? `${names.get(claim.employee_id) ?? "Team member"} · ` : ""}
+                    {canReview ? `${names.get(claim.employee_id) ?? "Team member"} · ` : ""}
                     {new Intl.NumberFormat("en-LK", { style: "currency", currency: claim.currency }).format(Number(claim.amount))}
                     {" · "}{new Date(claim.created_at).toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" })}
                   </p>
@@ -112,7 +117,7 @@ export async function PettyCashCenter({
                   <p className="mt-3 text-sm text-amber-800">Receipt unavailable. It may not have finished uploading.</p>
                 )
               ) : null}
-              {role === "admin" && claim.status === "pending" ? <PettyCashReviewForm id={claim.id} /> : null}
+              {canReview && claim.status === "pending" ? <PettyCashReviewForm id={claim.id} /> : null}
             </article>
           ))}
         </div>

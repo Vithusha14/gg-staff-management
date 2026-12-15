@@ -1,0 +1,148 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { Bell, CalendarDays, ChevronDown, UserRound } from "lucide-react";
+import { LogoutButton } from "@/components/auth/logout-button";
+import { ThemeToggle } from "@/components/dashboard/theme-toggle";
+import { AttendanceStatusControl } from "@/components/dashboard/attendance-status-control";
+import { ColomboDateTime } from "@/components/dashboard/colombo-datetime";
+import {
+  PositionMobileNav,
+  PositionPortalNavigation,
+} from "@/components/portal/position-navigation";
+import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
+import type { AuthenticatedProfile } from "@/lib/auth/types";
+import { getRoleLabel } from "@/lib/auth/roles.config";
+import { commonModulePaths } from "@/lib/positions/paths";
+import { getPositionLabel, type PositionCode } from "@/lib/positions/catalog";
+import type { WorkStatus } from "@/lib/presence/types";
+import { createClient } from "@/lib/supabase/server";
+
+async function loadPresence(userId: string): Promise<{ status: WorkStatus; branch: string }> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("staff_presence")
+    .select("work_status, branch")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) return { status: "available", branch: "Colombo" };
+  return {
+    status: (data.work_status as WorkStatus) || "available",
+    branch: String(data.branch || "Colombo"),
+  };
+}
+
+async function loadUnreadCount(userId: string): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("read_at", null);
+  if (error) return 0;
+  return count ?? 0;
+}
+
+export async function PositionPortalShell({
+  profile,
+  positionCode,
+  children,
+}: {
+  profile: AuthenticatedProfile;
+  positionCode: PositionCode;
+  children: ReactNode;
+}) {
+  const paths = commonModulePaths(profile.role);
+  const [presence, unread] = await Promise.all([
+    loadPresence(profile.id),
+    loadUnreadCount(profile.id),
+  ]);
+  const roleLabel = profile.jobTitle || getPositionLabel(positionCode) || getRoleLabel(profile.role);
+  const shortName = profile.fullName.split(/\s+/)[0] || profile.fullName;
+
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
+      <PositionPortalNavigation
+        positionCode={positionCode}
+        role={profile.role}
+        fullName={profile.fullName}
+      />
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur">
+          <div className="flex min-h-[64px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-[var(--text-primary)]">
+                {getPositionLabel(positionCode)}
+              </p>
+              <p className="truncate text-[11px] text-[var(--text-muted)]">
+                Position portal · {getRoleLabel(profile.role)}
+              </p>
+            </div>
+
+            <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+              <AttendanceStatusControl
+                initialStatus={presence.status}
+                initialBranch={presence.branch}
+                attendancePath={paths.attendance}
+                canCheckout={profile.role === "staff"}
+              />
+
+              <details className="group relative hidden sm:block">
+                <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-2.5 text-xs font-semibold text-[var(--text-primary)]">
+                  <UserRound className="size-3.5 text-[var(--accent)]" aria-hidden />
+                  <span className="max-w-[5.5rem] truncate">{shortName}</span>
+                  <ChevronDown className="size-3.5 text-[var(--text-muted)]" aria-hidden />
+                </summary>
+                <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 shadow-xl">
+                  <p className="truncate px-2 text-sm font-semibold">{profile.fullName}</p>
+                  <p className="truncate px-2 pt-1 text-xs text-[var(--text-muted)]">
+                    {profile.email ?? "Portal account"}
+                  </p>
+                  <p className="truncate px-2 pb-3 text-xs text-[var(--text-secondary)]">
+                    {roleLabel} · {presence.branch}
+                  </p>
+                  <div className="border-t border-[var(--border)] pt-3">
+                    <LogoutButton />
+                  </div>
+                </div>
+              </details>
+
+              <Link
+                href={paths.notifications}
+                aria-label="Notifications"
+                className="relative flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              >
+                <Bell className="size-4" aria-hidden />
+                {unread > 0 ? (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                ) : null}
+              </Link>
+
+              <Link
+                href={paths.events}
+                aria-label="Company events"
+                className="flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              >
+                <CalendarDays className="size-4" aria-hidden />
+              </Link>
+
+              <ThemeToggle />
+
+              <span className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 text-[11px] font-semibold tabular-nums md:inline-flex">
+                <CalendarDays className="size-3.5 text-[var(--accent)]" aria-hidden />
+                <ColomboDateTime />
+              </span>
+            </div>
+          </div>
+          <PositionMobileNav positionCode={positionCode} role={profile.role} />
+        </header>
+
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
+          {children}
+        </main>
+        <ReminderWatcher />
+      </div>
+    </div>
+  );
+}

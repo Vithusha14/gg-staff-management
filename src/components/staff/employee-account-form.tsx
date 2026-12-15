@@ -1,26 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState } from "react";
-import { ArrowLeft, Send, UserPlus } from "lucide-react";
+import { useActionState, useState } from "react";
+import { ArrowLeft, Copy, Send, UserPlus } from "lucide-react";
 import {
   createStaffAccountAction,
   inviteHrManagerAction,
 } from "@/app/staff-actions";
 import { HistoryBackButton } from "@/components/navigation/history-back";
+import { POSITION_CATALOG } from "@/lib/positions/catalog";
 import type { StaffFormState } from "@/lib/staff/types";
 
 const initialState: StaffFormState = {};
-
-const fields = [
-  { name: "first_name", label: "First name", type: "text", required: true },
-  { name: "last_name", label: "Last name", type: "text", required: true },
-  { name: "work_email", label: "Work email", type: "email", required: true },
-  { name: "phone", label: "Phone", type: "tel", required: false },
-  { name: "job_title", label: "Job title", type: "text", required: false },
-  { name: "department", label: "Department", type: "text", required: false },
-  { name: "hired_on", label: "Joining date", type: "date", required: false },
-] as const;
 
 export function EmployeeAccountForm({
   backHref,
@@ -34,6 +24,21 @@ export function EmployeeAccountForm({
     isStaff ? createStaffAccountAction : inviteHrManagerAction,
     initialState,
   );
+  const [copied, setCopied] = useState(false);
+
+  async function copyCredentials() {
+    if (!state.temporaryPassword) return;
+    const text = state.createdUsername
+      ? `Username: ${state.createdUsername}\nTemporary password: ${state.temporaryPassword}`
+      : state.temporaryPassword;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -56,53 +61,215 @@ export function EmployeeAccountForm({
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             {isStaff
-              ? "The account is created securely without sending an invitation email. A temporary password will be shown once and must be changed at first sign-in."
+              ? "Create a username and temporary password. No work email is required for first login. The staff member must change the password before opening their position portal."
               : "Only an Admin can invite an HR Manager. Supabase sends the existing invitation email and the Admin assigns the HR Manager role."}
           </p>
-          {isStaff ? (
-            <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
-              New accounts are active by default. Employee ID is not stored in the current database schema; an additive proposal is pending approval.
-            </p>
-          ) : null}
         </div>
 
         <form action={formAction} className="space-y-5" noValidate>
           <div className="grid gap-5 sm:grid-cols-2">
-            {fields.map((field) => {
-              const error = state.fieldErrors?.[
-                field.name as keyof NonNullable<StaffFormState["fieldErrors"]>
-              ];
+            <div>
+              <label htmlFor="first_name" className="mb-2 block text-sm font-semibold text-slate-700">
+                First name <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="first_name"
+                name="first_name"
+                required
+                maxLength={80}
+                aria-invalid={Boolean(state.fieldErrors?.first_name)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+              {state.fieldErrors?.first_name ? (
+                <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.first_name}</p>
+              ) : null}
+            </div>
+            <div>
+              <label htmlFor="last_name" className="mb-2 block text-sm font-semibold text-slate-700">
+                Last name <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="last_name"
+                name="last_name"
+                required
+                maxLength={80}
+                aria-invalid={Boolean(state.fieldErrors?.last_name)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+              {state.fieldErrors?.last_name ? (
+                <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.last_name}</p>
+              ) : null}
+            </div>
 
-              return (
-                <div
-                  key={field.name}
-                  className={field.name === "work_email" ? "sm:col-span-2" : ""}
-                >
-                  <label
-                    htmlFor={field.name}
-                    className="mb-2 block text-sm font-semibold text-slate-700"
-                  >
-                    {field.label}
-                    {field.required ? <span className="text-red-600"> *</span> : null}
+            {isStaff ? (
+              <>
+                <div>
+                  <label htmlFor="username" className="mb-2 block text-sm font-semibold text-slate-700">
+                    Username <span className="text-red-600">*</span>
                   </label>
                   <input
-                    id={field.name}
-                    name={field.name}
-                    type={field.type}
-                    required={field.required}
-                    maxLength={field.type === "email" ? 254 : 100}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={error ? `${field.name}-error` : undefined}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                    id="username"
+                    name="username"
+                    required
+                    autoComplete="off"
+                    maxLength={32}
+                    placeholder="e.g. nimal.perera"
+                    aria-invalid={Boolean(state.fieldErrors?.username)}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
                   />
-                  {error ? (
-                    <p id={`${field.name}-error`} className="mt-1.5 text-xs text-red-700">
-                      {error}
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Unique, case-insensitive. Letters, numbers, . _ -
+                  </p>
+                  {state.fieldErrors?.username ? (
+                    <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.username}</p>
+                  ) : null}
+                </div>
+                <div>
+                  <label
+                    htmlFor="temporary_password"
+                    className="mb-2 block text-sm font-semibold text-slate-700"
+                  >
+                    Temporary password <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="temporary_password"
+                    name="temporary_password"
+                    type="text"
+                    required
+                    minLength={12}
+                    maxLength={72}
+                    autoComplete="new-password"
+                    placeholder="Min 12 chars, upper, lower, number"
+                    aria-invalid={Boolean(state.fieldErrors?.temporary_password)}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                  />
+                  {state.fieldErrors?.temporary_password ? (
+                    <p className="mt-1.5 text-xs text-red-700">
+                      {state.fieldErrors.temporary_password}
                     </p>
                   ) : null}
                 </div>
-              );
-            })}
+              </>
+            ) : null}
+
+            <div className={isStaff ? "" : "sm:col-span-2"}>
+              <label htmlFor="work_email" className="mb-2 block text-sm font-semibold text-slate-700">
+                Work email{isStaff ? " (optional)" : <span className="text-red-600"> *</span>}
+              </label>
+              <input
+                id="work_email"
+                name="work_email"
+                type="email"
+                required={!isStaff}
+                maxLength={254}
+                aria-invalid={Boolean(state.fieldErrors?.work_email)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+              {isStaff ? (
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Can be added later without changing their login username.
+                </p>
+              ) : null}
+              {state.fieldErrors?.work_email ? (
+                <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.work_email}</p>
+              ) : null}
+            </div>
+
+            <div>
+              <label htmlFor="phone" className="mb-2 block text-sm font-semibold text-slate-700">
+                Phone number
+              </label>
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                maxLength={40}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="job_title" className="mb-2 block text-sm font-semibold text-slate-700">
+                Job title
+              </label>
+              <input
+                id="job_title"
+                name="job_title"
+                maxLength={100}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="department" className="mb-2 block text-sm font-semibold text-slate-700">
+                Department
+              </label>
+              <input
+                id="department"
+                name="department"
+                maxLength={100}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="hired_on" className="mb-2 block text-sm font-semibold text-slate-700">
+                Joining date
+              </label>
+              <input
+                id="hired_on"
+                name="hired_on"
+                type="date"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+            </div>
+
+            {isStaff ? (
+              <div>
+                <label
+                  htmlFor="employment_status"
+                  className="mb-2 block text-sm font-semibold text-slate-700"
+                >
+                  Employment status
+                </label>
+                <select
+                  id="employment_status"
+                  name="employment_status"
+                  defaultValue="active"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                >
+                  <option value="active">Active</option>
+                  <option value="on_leave">On leave</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="terminated">Terminated</option>
+                </select>
+              </div>
+            ) : null}
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="position_code"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Company position
+              </label>
+              <select
+                id="position_code"
+                name="position_code"
+                defaultValue=""
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              >
+                <option value="">Unassigned</option>
+                {POSITION_CATALOG.filter((p) => p.code !== "founder_ceo").map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name} · {p.department}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-xs text-slate-500">
+                Controls which position portal opens after login (e.g. COO → /portal/coo).
+              </p>
+              {state.fieldErrors?.position_code ? (
+                <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.position_code}</p>
+              ) : null}
+            </div>
           </div>
 
           {state.message ? (
@@ -117,11 +284,37 @@ export function EmployeeAccountForm({
               {state.message}
             </p>
           ) : null}
+
           {state.temporaryPassword ? (
-            <section className="rounded-xl border border-amber-300 bg-amber-50 p-4" aria-labelledby="temporary-password-title">
-              <h3 id="temporary-password-title" className="text-sm font-bold text-amber-950">One-time temporary password</h3>
-              <p className="mt-1 text-sm text-amber-900">Share this directly with the employee using a secure channel. It will not be emailed or shown again after leaving this page.</p>
-              <code className="mt-3 block select-all break-all rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-sm text-slate-900">{state.temporaryPassword}</code>
+            <section
+              className="rounded-xl border border-amber-300 bg-amber-50 p-4"
+              aria-labelledby="temporary-password-title"
+            >
+              <h3 id="temporary-password-title" className="text-sm font-bold text-amber-950">
+                Share these credentials once
+              </h3>
+              <p className="mt-1 text-sm text-amber-900">
+                Existing passwords are never shown. This temporary password appears only now.
+              </p>
+              {state.createdUsername ? (
+                <p className="mt-3 text-sm text-amber-950">
+                  Username:{" "}
+                  <code className="rounded bg-white px-2 py-0.5 font-mono text-slate-900">
+                    {state.createdUsername}
+                  </code>
+                </p>
+              ) : null}
+              <code className="mt-3 block select-all break-all rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-sm text-slate-900">
+                {state.temporaryPassword}
+              </code>
+              <button
+                type="button"
+                onClick={copyCredentials}
+                className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 text-sm font-semibold text-amber-950 hover:bg-amber-100"
+              >
+                <Copy className="size-4" aria-hidden />
+                {copied ? "Copied" : "Copy username + password"}
+              </button>
             </section>
           ) : null}
 
@@ -144,8 +337,12 @@ export function EmployeeAccountForm({
                 <Send aria-hidden="true" className="size-4" />
               )}
               {isPending
-                ? (isStaff ? "Creating account..." : "Sending invitation...")
-                : (isStaff ? "Create Staff account" : "Send HR Manager invitation")}
+                ? isStaff
+                  ? "Creating account..."
+                  : "Sending invitation..."
+                : isStaff
+                  ? "Create Staff account"
+                  : "Send HR Manager invitation"}
             </button>
           </div>
         </form>

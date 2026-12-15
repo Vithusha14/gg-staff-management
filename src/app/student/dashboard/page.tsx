@@ -75,6 +75,12 @@ export default async function StudentDashboardPage() {
               >
                 Browse programmes
               </Link>
+              <Link
+                href="/student/interests"
+                className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                My Interests
+              </Link>
             </div>
           </section>
 

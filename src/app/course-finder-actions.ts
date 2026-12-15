@@ -9,6 +9,14 @@ import type {
   ProgrammeQuotationItem,
   SavedQuotation,
 } from "@/lib/courses/types";
+import {
+  mapShortlistRow,
+  recordDetailViewActivity,
+  recordExpressedInterest,
+  recordFavouriteActivity,
+  type ShortlistInterest,
+} from "@/lib/student/interests";
+import { universityInterestId } from "@/lib/student/interest-ids";
 
 export type QuoteActionResult =
   | { ok: true; id: string; message: string }
@@ -261,30 +269,162 @@ export async function assignProgrammesToLeadAction(input: {
   };
 }
 
+export type ProgrammeShortlistItem = ShortlistInterest;
+
+const SHORTLIST_SELECT =
+  "id, programme_id, university, program, study_level, country, city, created_at, is_favourite, is_expressed, expressed_at, interest_scope";
+
+function mapItems(data: Record<string, unknown>[] | null): ProgrammeShortlistItem[] {
+  return (data ?? []).map((row) => mapShortlistRow(row));
+}
+
 export async function listProgrammeShortlistAction(): Promise<
-  | { ok: true; ids: string[] }
+  | {
+      ok: true;
+      ids: string[];
+      favouriteIds: string[];
+      expressedIds: string[];
+      items: ProgrammeShortlistItem[];
+      favourites: ProgrammeShortlistItem[];
+      expressed: ProgrammeShortlistItem[];
+    }
   | { ok: false; message: string }
 > {
   const actor = await requireAnyRole(["staff", "hr_manager", "admin", "student"]);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("programme_shortlist")
-    .select("programme_id")
+    .select(SHORTLIST_SELECT)
     .eq("user_id", actor.id)
     .order("created_at", { ascending: false });
 
   if (error) {
+    // Pre-migration DBs without new columns
+    const legacy = await supabase
+      .from("programme_shortlist")
+      .select(
+        "id, programme_id, university, program, study_level, country, city, created_at",
+      )
+      .eq("user_id", actor.id)
+      .order("created_at", { ascending: false });
+    if (legacy.error) {
+      return {
+        ok: false,
+        message: /relation|does not exist|schema cache/i.test(legacy.error.message)
+          ? "Shortlist table missing. Run migration 20261214141000_programme_shortlist.sql."
+          : "Could not load shortlist.",
+      };
+    }
+    const items = mapItems(
+      (legacy.data ?? []).map((row) => ({
+        ...row,
+        is_favourite: true,
+        is_expressed: false,
+        expressed_at: null,
+        interest_scope: "course",
+      })),
+    );
     return {
-      ok: false,
-      message: /relation|does not exist|schema cache/i.test(error.message)
-        ? "Shortlist table missing. Run migration 20261214141000_programme_shortlist.sql."
-        : "Could not load shortlist.",
+      ok: true,
+      items,
+      favourites: items,
+      expressed: [],
+      ids: items.map((i) => i.programme_id),
+      favouriteIds: items.map((i) => i.programme_id),
+      expressedIds: [],
     };
   }
 
+  const items = mapItems((data ?? []) as Record<string, unknown>[]);
+  const favourites = items.filter((i) => i.is_favourite);
+  const expressed = items.filter((i) => i.is_expressed);
   return {
     ok: true,
-    ids: (data ?? []).map((row) => String(row.programme_id)),
+    items,
+    favourites,
+    expressed,
+    ids: favourites.map((i) => i.programme_id),
+    favouriteIds: favourites.map((i) => i.programme_id),
+    expressedIds: expressed.map((i) => i.programme_id),
+  };
+}
+
+/** Staff/HR/Admin: interests saved by a linked student for a lead. */
+export async function listLeadStudentInterestsAction(
+  leadId: string,
+): Promise<
+  | {
+      ok: true;
+      items: ProgrammeShortlistItem[];
+      favourites: ProgrammeShortlistItem[];
+      expressed: ProgrammeShortlistItem[];
+      studentUserId: string | null;
+    }
+  | { ok: false; message: string }
+> {
+  const actor = await requireAnyRole(["staff", "hr_manager", "admin"]);
+  const id = String(leadId ?? "").trim();
+  if (!id) return { ok: false, message: "Lead required." };
+
+  const supabase = await createClient();
+  const { data: lead, error: leadError } = await supabase
+    .from("leads")
+    .select("id, student_user_id, assigned_to")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (leadError || !lead) {
+    return { ok: false, message: "Lead not found." };
+  }
+  if (actor.role === "staff" && lead.assigned_to !== actor.id) {
+    return { ok: false, message: "Not your assigned lead." };
+  }
+  if (!lead.student_user_id) {
+    return { ok: true, items: [], favourites: [], expressed: [], studentUserId: null };
+  }
+
+  const { data, error } = await supabase
+    .from("programme_shortlist")
+    .select(SHORTLIST_SELECT)
+    .eq("user_id", lead.student_user_id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    const legacy = await supabase
+      .from("programme_shortlist")
+      .select(
+        "id, programme_id, university, program, study_level, country, city, created_at",
+      )
+      .eq("user_id", lead.student_user_id)
+      .order("created_at", { ascending: false });
+    if (legacy.error) {
+      return { ok: false, message: "Could not load student interests." };
+    }
+    const items = mapItems(
+      (legacy.data ?? []).map((row) => ({
+        ...row,
+        is_favourite: true,
+        is_expressed: false,
+        expressed_at: null,
+        interest_scope: "course",
+      })),
+    );
+    return {
+      ok: true,
+      studentUserId: String(lead.student_user_id),
+      items,
+      favourites: items,
+      expressed: [],
+    };
+  }
+
+  const items = mapItems((data ?? []) as Record<string, unknown>[]);
+  return {
+    ok: true,
+    studentUserId: String(lead.student_user_id),
+    items,
+    favourites: items.filter((i) => i.is_favourite),
+    expressed: items.filter((i) => i.is_expressed),
   };
 }
 
@@ -315,50 +455,435 @@ export async function toggleProgrammeShortlistAction(
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("programme_shortlist")
-    .select("id")
+    .select("id, is_favourite, is_expressed")
     .eq("user_id", actor.id)
     .eq("programme_id", id)
     .maybeSingle();
 
-  if (existing) {
-    const { error } = await supabase
-      .from("programme_shortlist")
-      .delete()
-      .eq("id", existing.id);
-    if (error) {
-      return { ok: false, message: "Could not remove from shortlist." };
+  if (existing?.is_favourite) {
+    if (existing.is_expressed) {
+      const { error } = await supabase
+        .from("programme_shortlist")
+        .update({ is_favourite: false })
+        .eq("id", existing.id);
+      if (error) return { ok: false, message: "Could not remove favourite." };
+    } else {
+      const { error } = await supabase
+        .from("programme_shortlist")
+        .delete()
+        .eq("id", existing.id);
+      if (error) return { ok: false, message: "Could not remove favourite." };
     }
-    revalidatePath("/staff/course-finder");
-    revalidatePath("/hr/course-finder");
-    revalidatePath("/admin/course-finder");
-    revalidatePath("/student/course-finder");
-    return { ok: true, shortlisted: false, message: "Removed from shortlist." };
-  }
 
-  const { error } = await supabase.from("programme_shortlist").insert({
-    user_id: actor.id,
-    programme_id: id,
-    university: programme.university,
-    program: programme.program,
-    study_level: programme.study_level,
-    country: programme.country,
-    city: programme.city,
-    snapshot: programme,
-  });
+    if (actor.role === "student") {
+      await recordFavouriteActivity({
+        studentUserId: actor.id,
+        studentName: actor.fullName,
+        change: {
+          type: "removed",
+          university: programme.university,
+          program: programme.program,
+          country: programme.country,
+          scope: "course",
+        },
+      });
+    }
 
-  if (error) {
-    console.error("shortlist insert failed", error.message);
+    revalidateInterestPaths();
     return {
-      ok: false,
-      message: /relation|does not exist|schema cache/i.test(error.message)
-        ? "Shortlist table missing. Run migration 20261214141000_programme_shortlist.sql."
-        : "Could not save shortlist.",
+      ok: true,
+      shortlisted: false,
+      message:
+        actor.role === "student"
+          ? "Removed from Liked items."
+          : "Removed from shortlist.",
     };
   }
 
+  if (existing && !existing.is_favourite) {
+    const { error } = await supabase
+      .from("programme_shortlist")
+      .update({ is_favourite: true })
+      .eq("id", existing.id);
+    if (error) return { ok: false, message: "Could not save favourite." };
+  } else if (!existing) {
+    const { error } = await supabase.from("programme_shortlist").insert({
+      user_id: actor.id,
+      programme_id: id,
+      university: programme.university,
+      program: programme.program,
+      study_level: programme.study_level,
+      country: programme.country,
+      city: programme.city,
+      snapshot: programme,
+      is_favourite: true,
+      is_expressed: false,
+      interest_scope: "course",
+    });
+
+    if (error) {
+      console.error("shortlist insert failed", error.message);
+      if (error.code === "23505") {
+        await supabase
+          .from("programme_shortlist")
+          .update({ is_favourite: true })
+          .eq("user_id", actor.id)
+          .eq("programme_id", id);
+      } else if (/is_favourite|interest_scope|schema cache|column/i.test(error.message)) {
+        // Pre-migration fallback
+        const legacy = await supabase.from("programme_shortlist").insert({
+          user_id: actor.id,
+          programme_id: id,
+          university: programme.university,
+          program: programme.program,
+          study_level: programme.study_level,
+          country: programme.country,
+          city: programme.city,
+          snapshot: programme,
+        });
+        if (legacy.error && legacy.error.code !== "23505") {
+          return {
+            ok: false,
+            message: /relation|does not exist/i.test(legacy.error.message)
+              ? "Shortlist table missing. Run migration 20261214141000_programme_shortlist.sql."
+              : "Could not save favourite.",
+          };
+        }
+      } else {
+        return { ok: false, message: "Could not save favourite." };
+      }
+    }
+  }
+
+  if (actor.role === "student") {
+    await recordFavouriteActivity({
+      studentUserId: actor.id,
+      studentName: actor.fullName,
+      change: {
+        type: "added",
+        university: programme.university,
+        program: programme.program,
+        country: programme.country,
+        scope: "course",
+      },
+    });
+  }
+
+  revalidateInterestPaths();
+  return {
+    ok: true,
+    shortlisted: true,
+    message:
+      actor.role === "student"
+        ? "Saved to Liked items under My Interests."
+        : "Added to shortlist.",
+  };
+}
+
+export async function toggleUniversityFavouriteAction(input: {
+  university: string;
+  country: string;
+  city?: string;
+}): Promise<
+  | { ok: true; shortlisted: boolean; message: string }
+  | { ok: false; message: string }
+> {
+  const actor = await requireAnyRole(["student"]);
+  const university = String(input.university ?? "").trim();
+  if (!university) return { ok: false, message: "University required." };
+
+  const id = universityInterestId(university);
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("programme_shortlist")
+    .select("id, is_favourite, is_expressed")
+    .eq("user_id", actor.id)
+    .eq("programme_id", id)
+    .maybeSingle();
+
+  if (existing?.is_favourite) {
+    if (existing.is_expressed) {
+      await supabase
+        .from("programme_shortlist")
+        .update({ is_favourite: false })
+        .eq("id", existing.id);
+    } else {
+      await supabase.from("programme_shortlist").delete().eq("id", existing.id);
+    }
+    await recordFavouriteActivity({
+      studentUserId: actor.id,
+      studentName: actor.fullName,
+      change: {
+        type: "removed",
+        university,
+        program: "",
+        country: input.country,
+        scope: "university",
+      },
+    });
+    revalidateInterestPaths();
+    return { ok: true, shortlisted: false, message: "University removed from Liked items." };
+  }
+
+  if (existing) {
+    await supabase
+      .from("programme_shortlist")
+      .update({ is_favourite: true, interest_scope: "university" })
+      .eq("id", existing.id);
+  } else {
+    const { error } = await supabase.from("programme_shortlist").insert({
+      user_id: actor.id,
+      programme_id: id,
+      university,
+      program: "",
+      study_level: "",
+      country: input.country,
+      city: input.city ?? "",
+      snapshot: { university, country: input.country, city: input.city ?? "" },
+      is_favourite: true,
+      is_expressed: false,
+      interest_scope: "university",
+    });
+    if (error && error.code !== "23505") {
+      return { ok: false, message: "Could not like university." };
+    }
+  }
+
+  await recordFavouriteActivity({
+    studentUserId: actor.id,
+    studentName: actor.fullName,
+    change: {
+      type: "added",
+      university,
+      program: "",
+      country: input.country,
+      scope: "university",
+    },
+  });
+  revalidateInterestPaths();
+  return { ok: true, shortlisted: true, message: "University saved to Liked items." };
+}
+
+export async function expressProgrammeInterestAction(input: {
+  id: string;
+  university: string;
+  program: string;
+  study_level: string;
+  country: string;
+  city?: string;
+  scope?: "course" | "university";
+}): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const actor = await requireAnyRole(["student"]);
+  const parsed = z
+    .object({
+      id: z.string().min(1),
+      university: z.string().min(1).max(200),
+      program: z.string().max(300),
+      study_level: z.string().max(80),
+      country: z.string().max(120),
+      city: z.string().max(120).optional(),
+      scope: z.enum(["course", "university"]).optional(),
+    })
+    .safeParse(input);
+
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid interest." };
+  }
+
+  const scope = parsed.data.scope ?? (parsed.data.program ? "course" : "university");
+  const programmeId =
+    scope === "university"
+      ? universityInterestId(parsed.data.university)
+      : parsed.data.id;
+
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+  const { data: existing } = await supabase
+    .from("programme_shortlist")
+    .select("id, is_expressed")
+    .eq("user_id", actor.id)
+    .eq("programme_id", programmeId)
+    .maybeSingle();
+
+  if (existing?.is_expressed) {
+    return { ok: true, message: "Already marked as Expressed Interest." };
+  }
+
+  if (existing) {
+    const { error } = await supabase
+      .from("programme_shortlist")
+      .update({
+        is_expressed: true,
+        expressed_at: now,
+        interest_scope: scope,
+        university: parsed.data.university,
+        program: parsed.data.program,
+        study_level: parsed.data.study_level,
+        country: parsed.data.country,
+        city: parsed.data.city ?? "",
+      })
+      .eq("id", existing.id);
+    if (error) return { ok: false, message: "Could not save Express Interest." };
+  } else {
+    const { error } = await supabase.from("programme_shortlist").insert({
+      user_id: actor.id,
+      programme_id: programmeId,
+      university: parsed.data.university,
+      program: parsed.data.program,
+      study_level: parsed.data.study_level,
+      country: parsed.data.country,
+      city: parsed.data.city ?? "",
+      snapshot: parsed.data,
+      is_favourite: false,
+      is_expressed: true,
+      expressed_at: now,
+      interest_scope: scope,
+    });
+    if (error) {
+      if (error.code === "23505") {
+        await supabase
+          .from("programme_shortlist")
+          .update({
+            is_expressed: true,
+            expressed_at: now,
+            interest_scope: scope,
+          })
+          .eq("user_id", actor.id)
+          .eq("programme_id", programmeId);
+      } else {
+        return { ok: false, message: "Could not save Express Interest." };
+      }
+    }
+  }
+
+  await recordExpressedInterest({
+    studentUserId: actor.id,
+    studentName: actor.fullName,
+    item: {
+      university: parsed.data.university,
+      program: parsed.data.program,
+      country: parsed.data.country,
+      study_level: parsed.data.study_level,
+      scope,
+    },
+  });
+
+  revalidateInterestPaths();
+  return {
+    ok: true,
+    message: "Express Interest submitted. Your lead profile was updated for staff.",
+  };
+}
+
+export async function removeExpressedInterestAction(input: {
+  programmeId: string;
+}): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const actor = await requireAnyRole(["student"]);
+  const programmeId = String(input.programmeId ?? "").trim();
+  if (!programmeId) return { ok: false, message: "Interest required." };
+
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("programme_shortlist")
+    .select("*")
+    .eq("user_id", actor.id)
+    .eq("programme_id", programmeId)
+    .maybeSingle();
+
+  if (!existing) return { ok: false, message: "Interest not found." };
+
+  const row = mapShortlistRow(existing as Record<string, unknown>);
+  if (row.is_favourite) {
+    const { error } = await supabase
+      .from("programme_shortlist")
+      .update({ is_expressed: false, expressed_at: null })
+      .eq("id", row.id);
+    if (error) return { ok: false, message: "Could not remove expressed interest." };
+  } else {
+    const { error } = await supabase.from("programme_shortlist").delete().eq("id", row.id);
+    if (error) return { ok: false, message: "Could not remove expressed interest." };
+  }
+
+  await recordExpressedInterest({
+    studentUserId: actor.id,
+    studentName: actor.fullName,
+    removed: true,
+    item: {
+      university: row.university,
+      program: row.program,
+      country: row.country,
+      study_level: row.study_level,
+      scope: row.interest_scope,
+    },
+  });
+
+  revalidateInterestPaths();
+  return { ok: true, message: "Expressed interest removed." };
+}
+
+export async function trackProgrammeDetailViewAction(input: {
+  id: string;
+  university: string;
+  program: string;
+  country: string;
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  const actor = await requireAnyRole(["student"]);
+  const parsed = z
+    .object({
+      id: z.string().min(1),
+      university: z.string().min(1),
+      program: z.string().min(1),
+      country: z.string(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Invalid programme." };
+
+  const supabase = await createClient();
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("student_user_id", actor.id)
+    .maybeSingle();
+  if (!lead) return { ok: true };
+
+  const marker = `viewed details for: ${parsed.data.program} at ${parsed.data.university}`;
+  const { data: recent } = await supabase
+    .from("lead_followups")
+    .select("id, notes")
+    .eq("lead_id", lead.id)
+    .eq("outcome", "student_detail_viewed")
+    .gte("created_at", since)
+    .limit(20);
+
+  const already = (recent ?? []).some((row) =>
+    String(row.notes ?? "")
+      .toLowerCase()
+      .includes(marker.toLowerCase()),
+  );
+  if (already) return { ok: true };
+
+  await recordDetailViewActivity({
+    studentUserId: actor.id,
+    studentName: actor.fullName,
+    university: parsed.data.university,
+    program: parsed.data.program,
+    country: parsed.data.country,
+  });
+
+  return { ok: true };
+}
+
+function revalidateInterestPaths() {
   revalidatePath("/staff/course-finder");
   revalidatePath("/hr/course-finder");
   revalidatePath("/admin/course-finder");
   revalidatePath("/student/course-finder");
-  return { ok: true, shortlisted: true, message: "Added to shortlist." };
+  revalidatePath("/student/interests");
+  revalidatePath("/student/dashboard");
+  revalidatePath("/staff/leads/centre");
+  revalidatePath("/hr/leads/centre");
+  revalidatePath("/admin/leads/centre");
+  revalidatePath("/staff/leads");
+  revalidatePath("/admin/leads");
 }

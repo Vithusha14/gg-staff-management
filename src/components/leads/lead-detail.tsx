@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { ArrowLeft, CalendarClock, Pencil, UserRound } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { CeoNotesPanel } from "@/components/leads/ceo-notes-panel";
 import { LeadFollowupForm } from "@/components/leads/lead-followup-form";
+import {
+  LeadInterestUpdatesPanel,
+  LeadStudentInterestsPanel,
+} from "@/components/leads/lead-student-interests";
 import { LeadStatusForm } from "@/components/leads/lead-status-form";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { HistoryBackButton } from "@/components/navigation/history-back";
@@ -23,6 +28,12 @@ export function LeadDetail({
   activityFailed,
   role,
   basePath,
+  destination = null,
+  studentUserId = null,
+  university = null,
+  interestType = null,
+  interestSubmittedAt = null,
+  ceoNotes = null,
 }: {
   lead: Lead;
   followups: LeadFollowup[];
@@ -31,6 +42,12 @@ export function LeadDetail({
   activityFailed: boolean;
   role: AppRole;
   basePath: string;
+  destination?: string | null;
+  studentUserId?: string | null;
+  university?: string | null;
+  interestType?: string | null;
+  interestSubmittedAt?: string | null;
+  ceoNotes?: string | null;
 }) {
   return (
     <div className="space-y-6">
@@ -66,6 +83,7 @@ export function LeadDetail({
               <Detail label="Email" value={lead.student_email} />
               <Detail label="Phone" value={lead.student_phone} />
               <Detail label="Course interest" value={lead.course_interest} />
+              <Detail label="Destination" value={destination} />
               <Detail label="Source" value={lead.source} />
               <Detail
                 label="Created"
@@ -83,6 +101,31 @@ export function LeadDetail({
                 {lead.notes || "No internal notes"}
               </p>
             </div>
+          </section>
+
+          {role === "admin" ? (
+            <CeoNotesPanel leadId={lead.id} initialNotes={ceoNotes} />
+          ) : null}
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <LeadStudentInterestsPanel
+              leadId={lead.id}
+              studentUserId={studentUserId}
+              studentName={lead.student_name}
+              courseInterest={lead.course_interest}
+              destination={destination}
+              university={university}
+              interestType={interestType}
+              interestSubmittedAt={interestSubmittedAt}
+            />
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <LeadInterestUpdatesPanel
+              leadId={lead.id}
+              followups={followups}
+              studentName={lead.student_name}
+            />
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

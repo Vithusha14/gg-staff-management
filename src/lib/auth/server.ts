@@ -19,6 +19,7 @@ const profileSchema = z.object({
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
   job_title: z.string().nullable(),
+  position_code: z.string().nullable().optional(),
 });
 
 export async function getCurrentProfile(): Promise<CurrentProfileResult> {
@@ -52,11 +53,24 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
     return { status: "unauthenticated" };
   }
 
-  const { data, error: profileError } = await supabase
+  let { data, error: profileError } = await supabase
     .from("profiles")
-    .select("role, employment_status, first_name, last_name, job_title")
+    .select("role, employment_status, first_name, last_name, job_title, position_code")
     .eq("id", user.id)
     .maybeSingle();
+
+  // Pre-migration fallback if position_code column is not applied yet.
+  if (profileError && /position_code|42703/i.test(profileError.message ?? "")) {
+    const fallback = await supabase
+      .from("profiles")
+      .select("role, employment_status, first_name, last_name, job_title")
+      .eq("id", user.id)
+      .maybeSingle();
+    data = fallback.data
+      ? { ...fallback.data, position_code: null }
+      : null;
+    profileError = fallback.error;
+  }
 
   if (profileError) {
     console.error("Supabase profile lookup failed.", profileError.code ?? "unknown");
@@ -97,6 +111,7 @@ export async function getCurrentProfile(): Promise<CurrentProfileResult> {
     email: user.email ?? null,
     fullName,
     jobTitle: profile.job_title,
+    positionCode: profile.position_code ?? null,
     role: profile.role,
     employmentStatus: profile.employment_status,
     mustChangePassword: user.app_metadata.require_password_change === true,
@@ -121,7 +136,7 @@ export async function requireRole(role: AppRole): Promise<AuthenticatedProfile> 
   }
 
   if (result.profile.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/auth/change-password");
   }
 
   if (result.profile.role !== role) {
@@ -149,7 +164,7 @@ export async function requireAnyRole(
   }
 
   if (result.profile.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/auth/change-password");
   }
 
   if (!roles.includes(result.profile.role)) {
