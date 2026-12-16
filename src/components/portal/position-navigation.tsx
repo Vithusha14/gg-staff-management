@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   ChevronLeft,
@@ -12,7 +12,7 @@ import {
 import type { AppRole } from "@/lib/auth/types";
 import type { PositionCode } from "@/lib/positions/catalog";
 import { getPositionLabel } from "@/lib/positions/catalog";
-import { getPortalNavGroups } from "@/lib/positions/portal-nav";
+import { getPortalNavGroups, matchPortalNavItem } from "@/lib/positions/portal-nav";
 
 const SIDEBAR_COLLAPSED_KEY = "gg-sidebar-collapsed";
 
@@ -54,16 +54,10 @@ export function PositionPortalNavigation({
   fullName: string;
 }) {
   const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
   const { collapsed, toggle, ready } = useSidebarCollapsed();
   const groups = getPortalNavGroups(positionCode, role);
-
-  const matchingItem = groups
-    .flatMap((g) => g.items)
-    .filter(
-      (item) =>
-        pathname === item.href || pathname.startsWith(`${item.href}/`),
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0];
+  const matchingItem = matchPortalNavItem(groups, pathname, tab)?.item;
 
   if (!ready) {
     return (
@@ -109,7 +103,7 @@ export function PositionPortalNavigation({
                   const active = matchingItem?.href === item.href;
                   const Icon = item.icon;
                   return (
-                    <li key={`${group.label}-${item.href}`}>
+                    <li key={`${group.label}-${item.label}-${item.href}`}>
                       <Link
                         href={item.href}
                         title={collapsed ? item.label : undefined}
@@ -172,8 +166,12 @@ export function PositionMobileNav({
   role: AppRole;
 }) {
   const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
   const groups = getPortalNavGroups(positionCode, role);
-  const items = groups.flatMap((g) => g.items);
+  const items = groups
+    .flatMap((g) => g.items)
+    .filter((item, index, all) => all.findIndex((x) => x.href === item.href) === index);
+  const activeHref = matchPortalNavItem(groups, pathname, tab)?.item.href;
   const [open, setOpen] = useState(false);
 
   return (
@@ -181,6 +179,7 @@ export function PositionMobileNav({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         className="flex h-11 w-full items-center justify-between px-4 text-sm font-semibold"
       >
         Menu
@@ -193,10 +192,9 @@ export function PositionMobileNav({
       {open ? (
         <ul className="max-h-64 space-y-1 overflow-y-auto px-2 pb-3">
           {items.map((item) => {
-            const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = activeHref === item.href;
             return (
-              <li key={item.href}>
+              <li key={`${item.label}-${item.href}`}>
                 <Link
                   href={item.href}
                   onClick={() => setOpen(false)}

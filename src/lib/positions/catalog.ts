@@ -132,7 +132,7 @@ export const POSITION_CATALOG: readonly PositionDefinition[] = [
     department: "Engineering / IT",
     reportsTo: "founder_ceo",
     defaultSystemRole: "staff",
-    portalPath: "/portal/engineering",
+    portalPath: "/portal/software-engineer",
     description: "CRM development and system monitoring.",
   },
 ] as const;
@@ -147,6 +147,7 @@ export const PERMISSION_MODULE_KEYS = [
   "common.notifications",
   "common.profile",
   "common.followups",
+  "common.training",
   "leads.centre",
   "leads.course_finder",
   "admin.dashboard",

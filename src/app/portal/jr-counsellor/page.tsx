@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Users, Video } from "lucide-react";
@@ -19,6 +20,7 @@ export default async function JrCounsellorDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Jr Counsellor & TikTok"
         title="Counselling + Content"

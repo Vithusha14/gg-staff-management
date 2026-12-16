@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChartNoAxesCombined, Video } from "lucide-react";
@@ -9,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Marketing Portal | Global Guidance" };
 
 export default async function MarketingDashboard() {
-  await requirePosition(["marketing_social_lead", "jr_counsellor_tiktok"]);
+  const profile = await requirePosition(["marketing_social_lead", "jr_counsellor_tiktok"]);
   const supabase = await createClient();
   const [content, campaigns] = await Promise.all([
     supabase.from("marketing_content").select("id, status"),
@@ -22,6 +23,7 @@ export default async function MarketingDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Marketing & Content"
         title="Marketing Dashboard"

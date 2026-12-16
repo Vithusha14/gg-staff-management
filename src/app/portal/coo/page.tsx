@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -50,10 +51,11 @@ export default async function CooDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="COO Portal"
         title="Daily Operations Dashboard"
-        description="Day-to-day operations, staff oversight and pending approvals. Shared modules open in your existing CRM workspace."
+        description="Day-to-day operations, staff oversight and pending approvals. Shared employee modules open inside this portal."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

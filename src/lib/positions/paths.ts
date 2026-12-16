@@ -26,6 +26,7 @@ export function commonModulePaths(role: AppRole) {
       attendance: "/hr/attendance",
       leave: "/hr/leave",
       tasks: "/hr/my-tasks",
+      morningPlan: "/hr/my-tasks",
       eod: "/hr/end-of-day-report",
       followups: "/hr/follow-ups",
       communications: "/hr/communications",
@@ -39,6 +40,7 @@ export function commonModulePaths(role: AppRole) {
       reports: "/hr/reports",
       dailyReports: "/hr/daily-work-reports",
       events: "/hr/events",
+      training: "/hr/training",
     };
   }
   if (role === "admin") {
@@ -46,12 +48,13 @@ export function commonModulePaths(role: AppRole) {
       attendance: "/admin/attendance",
       leave: "/admin/leave",
       tasks: "/admin/tasks",
+      morningPlan: "/admin/tasks",
       eod: "/admin/daily-work-reports",
       followups: "/admin/leads/follow-ups",
       communications: "/admin/communications",
       documents: "/admin/information",
       notifications: "/admin/notifications",
-      profile: "/admin/settings",
+      profile: "/admin/profile",
       staff: "/admin/staff",
       performance: "/admin/staff/performance",
       leads: "/admin/leads/centre",
@@ -59,12 +62,14 @@ export function commonModulePaths(role: AppRole) {
       reports: "/admin/reports",
       dailyReports: "/admin/daily-work-reports",
       events: "/admin/events",
+      training: "/admin/training",
     };
   }
   return {
     attendance: "/staff/dashboard?tab=history",
     leave: "/staff/leave",
     tasks: "/staff/task-board",
+    morningPlan: "/staff/dashboard?tab=tasks",
     eod: "/staff/end-of-day-report",
     followups: "/staff/follow-ups",
     communications: "/staff/communications",
@@ -78,5 +83,6 @@ export function commonModulePaths(role: AppRole) {
     reports: "/staff/dashboard",
     dailyReports: "/staff/work-reports",
     events: "/staff/events",
+    training: "/staff/training",
   };
 }

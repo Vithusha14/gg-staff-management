@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FileText, ListTodo, MessageSquare } from "lucide-react";
@@ -20,6 +21,7 @@ export default async function CommsCoordinatorDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Communications & Executive Coordinator"
         title="Daily Operations"

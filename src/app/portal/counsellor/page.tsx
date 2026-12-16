@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarClock, ClipboardList, Users } from "lucide-react";
@@ -22,11 +23,12 @@ export default async function CounsellorDashboard() {
       .from("lead_followups")
       .select("id", { count: "exact", head: true })
       .eq("author_id", profile.id),
-    supabase.from("admissions").select("id", { count: "exact", head: true }),
+    supabase.from("student_applications").select("id", { count: "exact", head: true }),
   ]);
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Student Counsellor"
         title="Counsellor Dashboard"
@@ -47,6 +49,7 @@ export default async function CounsellorDashboard() {
           ["Interview prep", "/portal/counsellor/interview-prep"],
           ["WhatsApp", "/portal/counsellor/whatsapp"],
           ["Applications", "/portal/counsellor/applications"],
+          ["SOP builder", "/portal/counsellor/sop"],
         ].map(([label, href]) => (
           <Link key={href} href={href} className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-semibold hover:border-sky-400">
             {label}
