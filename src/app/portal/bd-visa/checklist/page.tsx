@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
@@ -31,7 +32,7 @@ export default async function BdVisaChecklistPage() {
         description="Per-case checklist JSON on visa cases. Standard template shown for cases without custom items."
       />
       {error ? (
-        <p className="text-sm text-amber-800">{error.message}</p>
+        <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
       ) : (
         <div className="space-y-4">
           {(data ?? []).map((c) => {

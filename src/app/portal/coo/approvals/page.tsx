@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { ApprovalRequestForm } from "@/components/portal/approval-request-form";
 import { StatusPill } from "@/components/portal/status-pill";
@@ -26,7 +27,7 @@ export default async function Page() {
       <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
         <ApprovalRequestForm />
         <ul className="space-y-3">
-          {error ? <li className="text-sm text-amber-800">{error.message}</li> : null}
+          {error ? <li className="text-sm text-amber-800">{dbErrorMessage(error.message)}</li> : null}
           {(data ?? []).length === 0 && !error ? (
             <li className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--text-muted)]">
               No requests yet.

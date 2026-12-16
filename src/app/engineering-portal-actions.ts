@@ -1,5 +1,6 @@
 "use server";
 
+import { dbErrorMessage } from "@/lib/db-errors";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -119,7 +120,7 @@ export async function createEngProjectAction(
     })
     .select("id")
     .single();
-  if (error || !data) return { status: "error", message: error?.message ?? "Could not save project." };
+  if (error || !data) return { status: "error", message: dbErrorMessage(error?.message, "Could not save project.") };
 
   await supabase.from("eng_project_members").insert({
     project_id: data.id,
@@ -154,7 +155,7 @@ export async function updateEngProjectAction(
     .from("eng_projects")
     .update({ ...parsed.data, updated_at: new Date().toISOString() })
     .eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Project updated." };
 }
@@ -174,7 +175,7 @@ export async function addEngProjectMemberAction(
     { project_id: projectId, profile_id: profileId, member_role: role, added_by: actor.id },
     { onConflict: "project_id,profile_id" },
   );
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Member added." };
 }
@@ -194,7 +195,7 @@ export async function removeEngProjectMemberAction(
     .delete()
     .eq("project_id", projectId)
     .eq("profile_id", profileId);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Member removed." };
 }
@@ -236,7 +237,7 @@ export async function createEngRepositoryAction(
     project_id: optUuid(formData, "project_id"),
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Repository saved." };
 }
@@ -274,7 +275,7 @@ export async function createEngRepoRefAction(
     issue_id: optUuid(formData, "issue_id"),
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Reference saved." };
 }
@@ -336,7 +337,7 @@ export async function createEngIssueAction(
     assignee_id: profile.id,
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Issue saved." };
 }
@@ -370,7 +371,7 @@ export async function updateEngIssueAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Issue updated." };
 }
@@ -396,7 +397,7 @@ export async function updateEngIssueStatusAction(
     })
     .eq("id", id);
   void prev;
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Status updated." };
 }
@@ -430,7 +431,7 @@ export async function moveEngIssueStageAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Moved." };
 }
@@ -475,7 +476,7 @@ export async function uploadEngAttachmentAction(
   });
   if (error) {
     await supabase.storage.from(ENG_ATTACHMENT_BUCKET).remove([path]);
-    return { status: "error", message: error.message };
+    return { status: "error", message: dbErrorMessage(error.message) };
   }
   revalidateEng();
   return { status: "success", message: "Attachment uploaded." };
@@ -496,7 +497,7 @@ export async function deleteEngAttachmentAction(
     .eq("id", id)
     .maybeSingle();
   const { error } = await supabase.from("eng_issue_attachments").delete().eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   if (row?.storage_path) {
     await supabase.storage.from(ENG_ATTACHMENT_BUCKET).remove([String(row.storage_path)]);
   }
@@ -534,7 +535,7 @@ export async function createEngPrAction(
     project_id: optUuid(formData, "project_id"),
     author_id: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Pull request tracked." };
 }
@@ -565,7 +566,7 @@ export async function createEngDeploymentAction(
     project_id: optUuid(formData, "project_id"),
     deployed_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Deployment recorded." };
 }
@@ -592,7 +593,7 @@ export async function createEngReleaseAction(
     project_id: optUuid(formData, "project_id"),
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Release recorded." };
 }
@@ -624,7 +625,7 @@ export async function createEngDocAction(
     project_id: optUuid(formData, "project_id"),
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Documentation saved." };
 }
@@ -652,7 +653,7 @@ export async function createEngHealthCheckAction(
     ...parsed.data,
     checked_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateEng();
   return { status: "success", message: "Health check logged." };
 }

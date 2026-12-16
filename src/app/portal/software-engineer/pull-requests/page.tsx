@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { EngPrForm } from "@/components/portal/engineering-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -23,7 +24,7 @@ export default async function Page() {
       <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
         <EngPrForm projects={projects.map((p) => ({ id: p.id, name: p.name }))} />
         <div className="space-y-3">
-          {error ? <p className="text-sm text-amber-800">{error.message}</p> : null}
+          {error ? <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p> : null}
           {(data ?? []).map((row) => (
             <article key={String(row.id)} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
               <div className="flex flex-wrap justify-between gap-2">

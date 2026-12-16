@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { PartnerCommForm } from "@/components/portal/bd-simple-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -38,7 +39,7 @@ export default async function BdPartnerCommsPage() {
         />
         <div className="space-y-3">
           {commsRes.error ? (
-            <p className="text-sm text-amber-800">{commsRes.error.message}</p>
+            <p className="text-sm text-amber-800">{dbErrorMessage(commsRes.error.message)}</p>
           ) : (commsRes.data ?? []).length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">No communications logged.</p>
           ) : (

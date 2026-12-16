@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import {
   EngMemberForm,
@@ -55,7 +56,7 @@ export default async function Page() {
       <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
         <EngProjectForm />
         <div className="space-y-4">
-          {error ? <p className="text-sm text-amber-800">{error}</p> : null}
+          {error ? <p className="text-sm text-amber-800">{dbErrorMessage(error)}</p> : null}
           {projects.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">No projects yet. Create the first one.</p>
           ) : (

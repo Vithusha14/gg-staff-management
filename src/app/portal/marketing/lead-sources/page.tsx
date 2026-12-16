@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
@@ -28,7 +29,7 @@ export default async function Page() {
         description="Counts from existing lead.source values (Instagram DM, Facebook DM, LinkedIn, WhatsApp, Office Call, etc.)."
       />
       {error ? (
-        <p className="text-sm text-rose-700">{error.message}</p>
+        <p className="text-sm text-rose-700">{dbErrorMessage(error.message)}</p>
       ) : (
         <ul className="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--bg-card)]">
           {ranked.map(([source, count]) => (

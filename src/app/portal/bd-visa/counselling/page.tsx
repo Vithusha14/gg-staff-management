@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -33,7 +34,7 @@ export default async function BdCounsellingPage() {
       />
       {error ? (
         <p className="text-sm text-amber-800">
-          Counselling records could not be loaded ({error.message}). Admin counselling module may
+          Counselling records could not be loaded ({dbErrorMessage(error.message)}). Admin counselling module may
           still hold the source entries.
         </p>
       ) : (data ?? []).length === 0 ? (

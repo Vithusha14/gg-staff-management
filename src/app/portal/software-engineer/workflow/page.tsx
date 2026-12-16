@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { EngStageMoveForm } from "@/components/portal/engineering-forms";
 import { StatusPill } from "@/components/portal/status-pill";
@@ -31,7 +32,7 @@ export default async function Page() {
         title="Development Workflow"
         description="Backlog → Development → Code review → Testing → Staging → Released. Move work through the stages; status follows automatically."
       />
-      {issues.error ? <p className="text-sm text-amber-800">{issues.error.message}</p> : null}
+      {issues.error ? <p className="text-sm text-amber-800">{dbErrorMessage(issues.error.message)}</p> : null}
 
       <section aria-label="Issue pipeline" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         {ENG_ISSUE_STAGES.map((stage) => {

@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { MarketingContentForm } from "@/components/portal/phase3-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -22,7 +23,7 @@ export default async function Page() {
         <MarketingContentForm />
         <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)]">
           {error ? (
-            <p className="p-4 text-sm text-amber-800">{error.message}</p>
+            <p className="p-4 text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
           ) : (
             <table className="w-full min-w-[36rem] text-left text-sm">
               <thead>

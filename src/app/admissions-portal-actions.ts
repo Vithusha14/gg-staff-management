@@ -1,5 +1,6 @@
 "use server";
 
+import { dbErrorMessage } from "@/lib/db-errors";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePosition } from "@/lib/positions/access";
@@ -128,7 +129,7 @@ export async function createApplicationAction(
     assigned_executive: profile.id,
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateAll();
   return { status: "success", message: "Application created." };
 }
@@ -163,7 +164,7 @@ export async function updateApplicationAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateAll();
   return { status: "success", message: "Application updated." };
 }
@@ -207,7 +208,7 @@ export async function createPaymentAction(
     paid_at: parsed.data.status === "received" ? new Date().toISOString() : null,
     recorded_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateAll();
   return { status: "success", message: "Payment recorded." };
 }
@@ -231,7 +232,7 @@ export async function updatePaymentStatusAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateAll();
   return { status: "success", message: "Payment updated." };
 }
@@ -273,7 +274,7 @@ export async function saveSopDraftAction(
   const result = id
     ? await supabase.from("sop_drafts").update({ ...values, updated_at: new Date().toISOString() }).eq("id", id)
     : await supabase.from("sop_drafts").insert({ ...values, created_by: profile.id });
-  if (result.error) return { status: "error", message: result.error.message };
+  if (result.error) return { status: "error", message: dbErrorMessage(result.error.message) };
   revalidateAll();
   return { status: "success", message: id ? "SOP updated." : "SOP draft saved." };
 }
@@ -287,7 +288,7 @@ export async function deleteSopDraftAction(
   if (!id) return { status: "error", message: "Missing SOP." };
   const supabase = await createClient();
   const { error } = await supabase.from("sop_drafts").delete().eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateAll();
   return { status: "success", message: "SOP deleted." };
 }
@@ -343,7 +344,7 @@ export async function saveInterviewPrepAction(
   const result = id
     ? await supabase.from("interview_preps").update({ ...values, updated_at: new Date().toISOString() }).eq("id", id)
     : await supabase.from("interview_preps").insert({ ...values, created_by: profile.id });
-  if (result.error) return { status: "error", message: result.error.message };
+  if (result.error) return { status: "error", message: dbErrorMessage(result.error.message) };
   revalidateAll();
   return { status: "success", message: id ? "Interview prep updated." : "Interview prep saved." };
 }

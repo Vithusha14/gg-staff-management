@@ -1,5 +1,6 @@
 "use server";
 
+import { dbErrorMessage } from "@/lib/db-errors";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePosition } from "@/lib/positions/access";
@@ -42,7 +43,7 @@ export async function createApprovalRequestAction(
     status: "pending",
     requested_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidatePath("/portal/coo/approvals");
   revalidatePath("/admin/finance/approvals");
   revalidatePath("/admin/dashboard");

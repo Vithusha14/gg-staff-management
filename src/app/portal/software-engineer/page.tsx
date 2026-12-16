@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -115,7 +116,7 @@ export default async function EngineeringOverviewPage() {
             <h2 className="text-sm font-bold">Recent health checks</h2>
           </div>
           {health.error ? (
-            <p className="mt-3 text-sm text-amber-800">{health.error.message}</p>
+            <p className="mt-3 text-sm text-amber-800">{dbErrorMessage(health.error.message)}</p>
           ) : (health.data ?? []).length === 0 ? (
             <p className="mt-3 text-sm text-[var(--text-muted)]">No health checks yet.</p>
           ) : (

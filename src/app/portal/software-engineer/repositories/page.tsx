@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { EngRefForm, EngRepoForm } from "@/components/portal/engineering-forms";
 import { StatusPill } from "@/components/portal/status-pill";
@@ -39,7 +40,7 @@ export default async function Page() {
       />
       {repos.error ? (
         <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          {repos.error.message}. Apply migration 20261216090000_final_position_portal_completion.sql in Supabase.
+          {dbErrorMessage(repos.error.message)}. Apply migration 20261216090000_final_position_portal_completion.sql in Supabase.
         </p>
       ) : null}
       <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">

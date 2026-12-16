@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { DocumentRegistryForm } from "@/components/portal/phase3-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -25,7 +26,7 @@ export default async function Page() {
       <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
         <DocumentRegistryForm />
         <div className="space-y-2">
-          {error ? <p className="text-sm text-amber-800">{error.message}</p> : null}
+          {error ? <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p> : null}
           {(data ?? []).map((row) => (
             <article key={String(row.id)} className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-sm">
               <div className="flex flex-wrap justify-between gap-2">

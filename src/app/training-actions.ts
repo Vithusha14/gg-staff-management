@@ -1,5 +1,6 @@
 "use server";
 
+import { dbErrorMessage } from "@/lib/db-errors";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAnyRole } from "@/lib/auth/server";
@@ -65,7 +66,7 @@ export async function createTrainingModuleAction(
     audience_positions: audience,
     created_by: profile.id,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateTraining();
   return { status: "success", message: "Training module created." };
 }
@@ -82,7 +83,7 @@ export async function setTrainingModuleActiveAction(
     .from("training_modules")
     .update({ is_active: formData.get("is_active") === "true" })
     .eq("id", id);
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateTraining();
   return { status: "success", message: "Module updated." };
 }
@@ -114,7 +115,7 @@ export async function updateTrainingProgressAction(
     },
     { onConflict: "module_id,profile_id" },
   );
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: dbErrorMessage(error.message) };
   revalidateTraining();
   return { status: "success", message: "Progress saved." };
 }

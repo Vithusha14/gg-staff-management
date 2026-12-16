@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
@@ -30,7 +31,7 @@ export default async function Page() {
         description="One-tap WhatsApp links for your assigned students (opens WhatsApp with a starter message)."
       />
       {error ? (
-        <p className="text-sm text-rose-700">{error.message}</p>
+        <p className="text-sm text-rose-700">{dbErrorMessage(error.message)}</p>
       ) : (data ?? []).length === 0 ? (
         <p className="text-sm text-[var(--text-muted)]">No assigned leads with contact info.</p>
       ) : (

@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeading } from "@/components/dashboard/section-heading";
@@ -29,7 +30,7 @@ export default async function Page() {
         }
       />
       {error ? (
-        <p className="text-sm text-amber-800">{error.message}</p>
+        <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)]">
           <table className="w-full min-w-[36rem] text-left text-sm">
