@@ -192,11 +192,13 @@ export default async function StaffDashboardPage({
   const { tab } = await searchParams;
   const initialTab = TABS.find((t) => t === tab) ?? null;
   const profile = await requireEmployee();
-  // Staff with an official position use their position dashboard as home; the tabbed
-  // views (?tab=history, tasks, report) stay here. Unassigned staff, and Student
-  // Counsellors, keep this existing Staff Portal.
-  const inPortal = isPositionCode(profile.positionCode) && profile.positionCode !== "founder_ceo";
-  if (!initialTab && inPortal && !usesExistingStaffPortal(profile.positionCode)) {
+  // Other positions leave this page for their own portal. Student Counsellor stays
+  // and sees the same workspace overview as the staff portal.
+  const positioned =
+    isPositionCode(profile.positionCode) && profile.positionCode !== "founder_ceo";
+  const staffDashboard = usesExistingStaffPortal(profile.positionCode);
+  const inPortal = positioned && !staffDashboard;
+  if (!initialTab && inPortal) {
     redirect(getHomePath(profile));
   }
   const supabase = await createClient();
