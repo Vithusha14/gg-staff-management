@@ -2,8 +2,6 @@
 
 import { useMemo, useState } from "react";
 
-export const instant = false;
-
 type Col = "todo" | "progress" | "done";
 type Task = { id: number; title: string; assignee: string; when: string; col: Col };
 
