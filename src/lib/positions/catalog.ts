@@ -78,8 +78,8 @@ export const POSITION_CATALOG: readonly PositionDefinition[] = [
     department: "Admissions",
     reportsTo: "head_admissions_hr",
     defaultSystemRole: "staff",
-    portalPath: "/portal/counsellor",
-    description: "Counselling, shortlisting and student follow-ups.",
+    portalPath: "/staff/dashboard",
+    description: "Existing Staff Portal: leads, flags, communication, tasks and follow-ups.",
   },
   {
     code: "jr_counsellor_tiktok",

@@ -15,12 +15,15 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+
 import { CheckInControl, CheckOutControl } from "@/components/attendance/attendance-controls";
 import { requireRole } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { createClient } from "@/lib/supabase/server";
 import { colomboDate as attendanceToday } from "@/lib/attendance/today";
 import { HrDateFilter } from "./date-filter";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "HR Dashboard | Global Guidance",

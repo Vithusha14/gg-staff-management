@@ -20,8 +20,8 @@ import {
   quickAddTaskAction,
   updateTaskStatusAction,
 } from "./daily-actions";
+import type { FocusArea } from "@/lib/staff-daily/types";
 import {
-  FOCUS_AREAS,
   LATE_AFTER,
   MOOD_OPTIONS,
   TASK_PRIORITIES,
@@ -40,8 +40,10 @@ const card =
   "rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-card)_88%,transparent)] p-3.5 shadow-sm backdrop-blur-sm";
 const input =
   "w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60";
+const inputLg =
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60";
 const label = "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]";
-const chipBase = "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors";
+const chipBase = "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors";
 const chipOn = "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
 const chipOff =
   "border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-elevated)_70%,transparent)] text-[var(--text-primary)] hover:border-sky-400/50";
@@ -105,7 +107,13 @@ export function DailyPlanner({
   staffName,
   historySlot,
   initialTab,
+  focusAreas = [],
+  showStudents = true,
 }: {
+  /** Position-specific, optional focus areas for the to-do builder. */
+  focusAreas?: FocusArea[];
+  /** Show the optional "Students" picker (lead-handling positions only). */
+  showStudents?: boolean;
   students: StudentOption[];
   tasks: TaskRow[];
   attendance: AttendanceRow | null;
@@ -158,9 +166,6 @@ export function DailyPlanner({
   const checkedOut = Boolean(attendance?.check_out_at);
   const reportSubmitted = ["submitted", "under_review", "reviewed"].includes(attendance?.eod_status ?? "");
   const sessionActive = checkedIn && !checkedOut;
-  const needsTodoBuilder = checkedIn && !checkedOut && !attendance?.has_details;
-  // has_details means morning plan row exists; after checkInOnly we always create the row.
-  // Use task count / focus as signal that todo was built: if checked in with details but zero today tasks, still allow builder.
   const todayStr = now ? dayKey(now) : null;
 
   const todayTasks = useMemo(
@@ -176,23 +181,20 @@ export function DailyPlanner({
   const todayDone = todayTasks.filter((t) => isDoneStatus(t.status));
   const todayOpen = todayTasks.filter((t) => !isDoneStatus(t.status));
   const pct = todayTasks.length ? Math.round((todayDone.length / todayTasks.length) * 100) : 0;
-  const todayPlannedCount = todayTasks.filter((t) => {
-    const day = t.workDate ?? (t.due ? dayKey(t.due) : null);
-    return todayStr ? day === todayStr : false;
-  }).length;
-  const showTodoBuilder =
-    sessionActive && !reportSubmitted && (needsTodoBuilder || todayPlannedCount === 0);
+  // The builder stays available for the whole working day, so focus areas and custom tasks can be
+  // added at any time. It goes away once the report is filed or the day is checked out.
+  const showTodoBuilder = sessionActive && !reportSubmitted;
 
   const areaCounts = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const a of FOCUS_AREAS) {
+    for (const a of focusAreas) {
       map[a.key] =
         a.stages.length === 0
           ? 1
           : students.filter((s) => s.stage && (a.stages as readonly string[]).includes(s.stage)).length;
     }
     return map;
-  }, [students]);
+  }, [students, focusAreas]);
 
   const estimatedTasks =
     areas.reduce((sum, k) => sum + Math.max(areaCounts[k] ?? 1, 1), 0) +
@@ -238,12 +240,29 @@ export function DailyPlanner({
   function handleBuildTodo() {
     setError(null);
     setNotice(null);
+    const customTitleClean = customTitle.trim();
+    const nothingSelected =
+      areas.length === 0 && studentIds.length === 0 && extraNames.length === 0 && !customTitleClean;
     startTransition(async () => {
+      // Everything on the builder is optional: with nothing picked, go straight to the task board.
+      if (nothingSelected) {
+        router.push("/staff/task-board");
+        return;
+      }
       const res = await buildTodoListAction({
         focusAreas: areas,
         studentIds,
         extraNames,
-        customTasks: [],
+        customTasks: customTitleClean
+          ? [
+              {
+                title: customTitleClean,
+                priority: customPriority,
+                description: customNotes.trim() || undefined,
+                category: "custom",
+              },
+            ]
+          : [],
       });
       if (res.ok) {
         setNotice(res.message);
@@ -313,6 +332,10 @@ export function DailyPlanner({
     { id: "history", text: "Attendance history" },
   ];
 
+  const focusPlaceholder = focusAreas.length
+    ? `For example: ${focusAreas.slice(0, 2).map((a) => a.label.toLowerCase()).join(", ")}`
+    : "What will you focus on today?";
+
   const urgentStudents = students.slice(0, Math.min(10, students.length));
   const otherStudents = students.slice(urgentStudents.length);
 
@@ -337,15 +360,16 @@ export function DailyPlanner({
           )}
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {!checkedIn ? `Welcome Back, ${staffName}` : null}
+              {!checkedIn ? `Welcome back, ${staffName}` : null}
               {checkedOut
                 ? "Checked out"
                 : checkedIn
                   ? `Checked in at ${fmtTime(new Date(attendance!.check_in_at))}`
-                  : " - not checked in yet"}
+                  : ""}
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-300">
               {now ? fmtDate(now) : ""} · {currentTime}
+              {!checkedIn ? " · Not checked in yet" : null}
               {checkedIn
                 ? ` · ${modeLabel}${attendance!.is_late ? " · Late" : ""}${
                     checkedOut
@@ -408,183 +432,220 @@ export function DailyPlanner({
       ) : null}
 
       {!checkedIn && !checkedOut ? (
-        <div className={card}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-sky-500" aria-hidden />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Check in</h2>
+        <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-card)_88%,transparent)] shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
+            <div className="flex items-center gap-3">
+              <span className="flex size-9 items-center justify-center rounded-lg bg-sky-500/10 text-sky-500">
+                <MapPin className="h-4 w-4" aria-hidden />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-[var(--text-primary)]">Check in</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Start your day. After checking in you can build your to-do list.
+                </p>
+              </div>
             </div>
-            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">{currentTime}</p>
+            <p className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-mono text-xl font-bold tabular-nums text-[var(--text-primary)]">
+              {currentTime}
+            </p>
           </div>
 
-          <div className="mt-3 space-y-3">
-            <div>
-              <span className={label}>Location</span>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Work location">
-                {WORK_MODES.map((m) => (
-                  <button
-                    key={m.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={workMode === m.value}
-                    onClick={() => setWorkMode(m.value)}
-                    className={`${chipBase} ${workMode === m.value ? chipOn : chipOff}`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+          <div className="grid gap-5 px-5 py-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="space-y-4">
+              <div>
+                <span className={label}>Location</span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Work location">
+                  {WORK_MODES.map((m) => (
+                    <button
+                      key={m.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={workMode === m.value}
+                      onClick={() => setWorkMode(m.value)}
+                      className={`${chipBase} ${workMode === m.value ? chipOn : chipOff}`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className={label}>Mood</span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Mood">
+                  {MOOD_OPTIONS.map((m) => (
+                    <button
+                      key={m.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={moodLabel === m.value}
+                      onClick={() => setMoodLabel(m.value)}
+                      className={`${chipBase} ${moodLabel === m.value ? chipOn : chipOff}`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div>
-              <span className={label}>Mood</span>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Mood">
-                {MOOD_OPTIONS.map((m) => (
-                  <button
-                    key={m.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={moodLabel === m.value}
-                    onClick={() => setMoodLabel(m.value)}
-                    className={`${chipBase} ${moodLabel === m.value ? chipOn : chipOff}`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
               <label htmlFor="ci-focus" className={label}>
                 Main focus today (optional)
               </label>
               <input
                 id="ci-focus"
-                className={input}
+                className={inputLg}
                 maxLength={200}
-                placeholder="For example: visa files, CAS follow-ups"
+                placeholder={focusPlaceholder}
                 value={focus}
                 onChange={(e) => setFocus(e.target.value)}
               />
+              <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                Shown on your attendance record and in your end-of-day report.
+              </p>
             </div>
+          </div>
 
-            <button className={`${primaryBtn} w-auto min-w-[8.5rem] px-5`} disabled={pending} onClick={handleCheckIn}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--bg-elevated)]/60 px-5 py-3">
+            <p className="text-xs text-[var(--text-muted)]">
+              {isLateNow ? `Late after ${LATE_AFTER} - you will be marked late.` : `Check in before ${LATE_AFTER} to be on time.`}
+            </p>
+            <button className={`${primaryBtn} w-auto min-w-[14rem] px-6 py-2.5`} disabled={pending} onClick={handleCheckIn}>
               <LogIn className="h-4 w-4" aria-hidden />
-              Check In
+              Check in
             </button>
           </div>
         </div>
       ) : null}
-
       {/* -------- After check-in: Build My To-do List -------- */}
       {showTodoBuilder ? (
-        <div className={card}>
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Build my to-do list</h2>
-            <p className="text-[11px] text-slate-500">Select focus areas - tasks are created for you.</p>
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {FOCUS_AREAS.map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                aria-pressed={areas.includes(a.key)}
-                onClick={() => toggle(areas, setAreas, a.key)}
-                className={`${chipBase} relative ${areas.includes(a.key) ? chipOn : chipOff}`}
-              >
-                {areas.includes(a.key) ? (
-                  <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-rose-500" aria-hidden />
-                ) : null}
-                {a.label}
-                {a.stages.length ? ` (${areaCounts[a.key]})` : ""}
-              </button>
-            ))}
-          </div>
-
-          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-            {estimatedTasks === 0
-              ? "Select categories, students, or add a custom task."
-              : `${areas.length} selected · ~${estimatedTasks} tasks`}
-          </p>
-
-          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-card)_88%,transparent)] shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
             <div>
-              <span className={label}>Students (optional)</span>
-              <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-                {[...urgentStudents, ...otherStudents].map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-pressed={studentIds.includes(s.id)}
-                    onClick={() => toggle(studentIds, setStudentIds, s.id)}
-                    className={`${chipBase} ${studentIds.includes(s.id) ? chipOn : chipOff}`}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-                {extraNames.map((n) => (
-                  <span key={n} className={`${chipBase} ${chipOn}`}>
-                    {n}
-                  </span>
-                ))}
-                {!students.length && !extraNames.length ? (
-                  <p className="text-[11px] text-slate-500">No assigned leads yet.</p>
-                ) : null}
+              <h2 className="text-base font-bold text-[var(--text-primary)]">Build my to-do list</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                Optional. Pick focus areas for your role, add a custom task, or go straight to your task board.
+              </p>
+            </div>
+            <span
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                estimatedTasks === 0
+                  ? "border-[var(--border)] text-[var(--text-muted)]"
+                  : "border-sky-500/50 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+              }`}
+            >
+              {estimatedTasks === 0
+                ? "Nothing selected"
+                : `${areas.length} area${areas.length === 1 ? "" : "s"} · ~${estimatedTasks} tasks`}
+            </span>
+          </div>
+
+          <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="space-y-5">
+              <div>
+                <span className={label}>Focus areas (optional)</span>
+                <div className="flex flex-wrap gap-2">
+                  {focusAreas.map((a) => (
+                    <button
+                      key={a.key}
+                      type="button"
+                      aria-pressed={areas.includes(a.key)}
+                      onClick={() => toggle(areas, setAreas, a.key)}
+                      className={`${chipBase} relative px-3 py-1.5 text-xs ${areas.includes(a.key) ? chipOn : chipOff}`}
+                    >
+                      {areas.includes(a.key) ? (
+                        <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500" aria-hidden />
+                      ) : null}
+                      {a.label}
+                      {a.stages.length ? ` (${areaCounts[a.key]})` : ""}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <button type="button" className={ghostBtn} onClick={() => fileRef.current?.click()}>
-                  <Upload className="h-3 w-3" aria-hidden />
-                  CSV
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".csv,text/csv,text/plain"
-                  className="hidden"
-                  onChange={(e) => onFile(e.target.files?.[0])}
-                />
-                <button type="button" className={ghostBtn} onClick={() => setPasteOpen((v) => !v)}>
-                  <ClipboardPaste className="h-3 w-3" aria-hidden />
-                  Paste
-                </button>
-              </div>
-              {pasteOpen ? (
-                <div className="mt-2 space-y-1.5">
-                  <textarea
-                    className={input}
-                    rows={2}
-                    placeholder="One name per line"
-                    value={pasteText}
-                    onChange={(e) => setPasteText(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className={ghostBtn}
-                    onClick={() => {
-                      addNames(pasteText.split(/\r?\n|,/));
-                      setPasteText("");
-                      setPasteOpen(false);
-                    }}
-                  >
-                    Add names
-                  </button>
+
+              {showStudents ? (
+                <div>
+                  <span className={label}>Students (optional)</span>
+                  <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+                    {[...urgentStudents, ...otherStudents].map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-pressed={studentIds.includes(s.id)}
+                        onClick={() => toggle(studentIds, setStudentIds, s.id)}
+                        className={`${chipBase} px-3 py-1.5 text-xs ${studentIds.includes(s.id) ? chipOn : chipOff}`}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                    {extraNames.map((n) => (
+                      <span key={n} className={`${chipBase} px-3 py-1.5 text-xs ${chipOn}`}>
+                        {n}
+                      </span>
+                    ))}
+                    {!students.length && !extraNames.length ? (
+                      <p className="text-xs text-[var(--text-muted)]">No assigned leads yet.</p>
+                    ) : null}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button type="button" className={ghostBtn} onClick={() => fileRef.current?.click()}>
+                      <Upload className="h-3 w-3" aria-hidden />
+                      CSV
+                    </button>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept=".csv,text/csv,text/plain"
+                      className="hidden"
+                      onChange={(e) => onFile(e.target.files?.[0])}
+                    />
+                    <button type="button" className={ghostBtn} onClick={() => setPasteOpen((v) => !v)}>
+                      <ClipboardPaste className="h-3 w-3" aria-hidden />
+                      Paste
+                    </button>
+                  </div>
+                  {pasteOpen ? (
+                    <div className="mt-2 space-y-2">
+                      <textarea
+                        className={inputLg}
+                        rows={2}
+                        placeholder="One name per line"
+                        value={pasteText}
+                        onChange={(e) => setPasteText(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className={ghostBtn}
+                        onClick={() => {
+                          addNames(pasteText.split(/\r?\n|,/));
+                          setPasteText("");
+                          setPasteOpen(false);
+                        }}
+                      >
+                        Add names
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>
 
-            <div className="space-y-1.5">
-              <span className={label}>Custom task</span>
-              <p className="text-[10px] text-slate-500">Adds straight to your Trello-style task board.</p>
+            <div className="space-y-3 self-start rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+              <div>
+                <span className={`${label} mb-0`}>Custom task</span>
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Adds to your list and opens My Tasks.</p>
+              </div>
               <input
-                className={input}
+                className={inputLg}
                 placeholder="Task title"
+                aria-label="Task title"
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
               />
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 <select
-                  className={input}
+                  className={inputLg}
                   value={customPriority}
                   onChange={(e) => setCustomPriority(e.target.value)}
                   aria-label="Priority"
@@ -596,45 +657,41 @@ export function DailyPlanner({
                   ))}
                 </select>
                 <input
-                  className={input}
+                  className={inputLg}
                   placeholder="Notes"
+                  aria-label="Notes"
                   value={customNotes}
                   onChange={(e) => setCustomNotes(e.target.value)}
                 />
               </div>
               <button
                 type="button"
-                className={ghostBtn}
+                className={`${ghostBtn} w-full justify-center py-2`}
                 disabled={pending}
                 onClick={() => {
-                  const title = customTitle.trim();
-                  if (!title) return setError("Enter a custom task title.");
-                  setError(null);
-                  setNotice(null);
-                  startTransition(async () => {
-                    const res = await quickAddTaskAction(title, {
-                      priority: customPriority,
-                      description: customNotes.trim() || undefined,
-                      category: "custom",
-                    });
-                    if (res.ok) {
-                      setNotice("Custom task added to your board.");
-                      setCustomTitle("");
-                      setCustomNotes("");
-                      router.refresh();
-                    } else setError(res.message);
-                  });
+                  if (!customTitle.trim()) return setError("Enter a custom task title.");
+                  // Same as Build My To-do List: saves selected focus areas + this task, then opens My Tasks.
+                  handleBuildTodo();
                 }}
               >
-                <Plus className="h-3 w-3" aria-hidden />
-                Add to board
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                Add &amp; open My Tasks
               </button>
             </div>
           </div>
 
-          <button className={`${primaryBtn} mt-3 w-full`} disabled={pending} onClick={handleBuildTodo}>
-            Build My To-do List
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-elevated)_55%,transparent)] px-5 py-3.5">
+            <Link href="/staff/task-board" className="text-sm font-semibold text-[var(--accent)] hover:underline">
+              Skip and open task board
+            </Link>
+            <button
+              className={`${primaryBtn} min-w-[14rem] px-6 py-2.5`}
+              disabled={pending}
+              onClick={handleBuildTodo}
+            >
+              Build My To-do List
+            </button>
+          </div>
         </div>
       ) : null}
 

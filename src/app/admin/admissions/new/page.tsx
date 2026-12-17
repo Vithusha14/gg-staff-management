@@ -4,6 +4,8 @@ import { AdmissionForm } from "@/components/admissions/admission-form";
 import { requireRole } from "@/lib/auth/server";
 import { getAdmissionFormOptions } from "@/lib/admissions/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "New Admission | Global Guidance" };
 
 export default async function NewAdmissionPage() {

@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { ProfileSettingsForm, type ProfileInfo } from "@/components/profile/editable-profile-settings";
 import { requireRole } from "@/lib/auth/server";
 import { getPositionLabel } from "@/lib/positions/catalog";
+import { profilePhotoUrl } from "@/lib/profile/photo";
 import { parseSettings } from "@/lib/profile/settings-config";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "My Profile | Global Guidance",
@@ -75,6 +78,7 @@ export default async function AdminProfilePage() {
     accessLevel: "Super Admin",
     status: status ? status.replace(/_/g, " ") : null,
     lastSignIn: user?.last_sign_in_at ?? null,
+    photoUrl: profilePhotoUrl(avatarPath),
   };
 
   return <ProfileSettingsForm initial={settings} info={info} />;

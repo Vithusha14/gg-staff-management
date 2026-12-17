@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { EmployeeShell } from "@/components/portal/employee-shell";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 
 export const instant = false;
 
@@ -9,7 +9,7 @@ async function AuthorizedStaffLayout({
 }: {
   children: ReactNode;
 }) {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
 
   return (
     <EmployeeShell profile={profile}>{children}</EmployeeShell>

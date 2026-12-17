@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { EventsList } from "@/components/events/events-list";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Company Events | Staff",
 };
 
 export default async function StaffEventsPage() {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const result = await listUpcomingEvents({
     role: profile.role,
     includePastHours: 6,

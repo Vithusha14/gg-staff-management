@@ -5,6 +5,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Document Registry | Global Guidance" };
 
 export default async function Page() {

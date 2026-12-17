@@ -20,13 +20,48 @@ export function getHomePath(profile: AuthenticatedProfile): string {
 }
 
 /** Shared module URLs by system role (reuse existing CRM routes). Safe for client + server. */
-export function commonModulePaths(role: AppRole) {
+export type ModulePathSubject =
+  | AppRole
+  | { role: AppRole; positionCode?: string | null };
+
+/**
+ * Student Counsellor uses the existing Staff Portal (`/staff/dashboard` and its sidebar)
+ * instead of the separate position shell.
+ */
+export function usesExistingStaffPortal(positionCode: string | null | undefined): boolean {
+  return positionCode === "student_counsellor";
+}
+
+/** Positioned employees (every position except Founder & CEO) share one employee portal flow. */
+function usesEmployeePortal(subject: ModulePathSubject): boolean {
+  if (typeof subject === "string") return false;
+  return (
+    subject.role !== "admin" &&
+    isPositionCode(subject.positionCode) &&
+    subject.positionCode !== "founder_ceo"
+  );
+}
+
+export function commonModulePaths(subject: ModulePathSubject) {
+  const role = typeof subject === "string" ? subject : subject.role;
+  if (role === "hr_manager" && usesEmployeePortal(subject)) {
+    // Same employee pages as every other position (attendance → tasks → EOD ...);
+    // management-only tools keep their HR routes.
+    return {
+      ...staffModulePaths(),
+      staff: "/hr/staff",
+      performance: "/hr/performance",
+      leads: "/hr/leads/centre",
+      courseFinder: "/hr/course-finder",
+      reports: "/hr/reports",
+    };
+  }
   if (role === "hr_manager") {
     return {
       attendance: "/hr/attendance",
       leave: "/hr/leave",
       tasks: "/hr/my-tasks",
-      morningPlan: "/hr/my-tasks",
+      taskBoard: "/hr/my-tasks",
       eod: "/hr/end-of-day-report",
       followups: "/hr/follow-ups",
       communications: "/hr/communications",
@@ -48,7 +83,7 @@ export function commonModulePaths(role: AppRole) {
       attendance: "/admin/attendance",
       leave: "/admin/leave",
       tasks: "/admin/tasks",
-      morningPlan: "/admin/tasks",
+      taskBoard: "/admin/tasks",
       eod: "/admin/daily-work-reports",
       followups: "/admin/leads/follow-ups",
       communications: "/admin/communications",
@@ -56,7 +91,7 @@ export function commonModulePaths(role: AppRole) {
       notifications: "/admin/notifications",
       profile: "/admin/profile",
       staff: "/admin/staff",
-      performance: "/admin/staff/performance",
+      performance: "/admin/staff/follow-up",
       leads: "/admin/leads/centre",
       courseFinder: "/admin/course-finder",
       reports: "/admin/reports",
@@ -65,11 +100,15 @@ export function commonModulePaths(role: AppRole) {
       training: "/admin/training",
     };
   }
+  return staffModulePaths();
+}
+
+function staffModulePaths() {
   return {
-    attendance: "/staff/dashboard?tab=history",
+    attendance: "/staff/dashboard?tab=checkin",
     leave: "/staff/leave",
     tasks: "/staff/task-board",
-    morningPlan: "/staff/dashboard?tab=tasks",
+    taskBoard: "/staff/task-board",
     eod: "/staff/end-of-day-report",
     followups: "/staff/follow-ups",
     communications: "/staff/communications",

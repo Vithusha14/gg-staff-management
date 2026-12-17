@@ -73,7 +73,7 @@ async function loadManagerName(managerId: string | null): Promise<string | null>
 export async function EmployeeOverview({ profile }: { profile: AuthenticatedProfile }) {
   await connection();
   const supabase = await createClient();
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const today = colomboDate();
   const dayStart = new Date(`${today}T00:00:00+05:30`).toISOString();
   const dayEnd = new Date(new Date(dayStart).getTime() + 86_400_000).toISOString();
@@ -129,7 +129,6 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
 
   const eodStatus = daily.data?.eod_status ? String(daily.data.eod_status) : null;
   const eodSubmitted = eodStatus && ["submitted", "under_review", "reviewed"].includes(eodStatus);
-  const planSet = Boolean(daily.data?.focus || daily.data?.work_mode) || todays.length > 0;
   const weekDays = (weekAttendance.data ?? []).length;
   const weekWorked = (weekAttendance.data ?? [])
     .filter((r) => r.check_in_at)
@@ -202,7 +201,17 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
               {canAttend ? (
                 <div className="mt-4">
                   {attendance.state === "not_checked_in" ? (
-                    <CheckInControl />
+                    profile.role !== "admin" ? (
+                      // Every position checks in on the Attendance page (location, mood, focus, then build the to-do list).
+                      <Link
+                        href={paths.attendance}
+                        className="inline-flex h-10 items-center justify-center rounded-xl bg-sky-600 px-5 text-sm font-bold text-white hover:bg-sky-500"
+                      >
+                        Check in
+                      </Link>
+                    ) : (
+                      <CheckInControl />
+                    )
                   ) : attendance.state === "checked_in" && attendance.id ? (
                     <CheckOutControl id={attendance.id} reportPending={!eodSubmitted} />
                   ) : (
@@ -257,21 +266,6 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
             <Sunrise className="size-4 text-[var(--accent)]" aria-hidden /> Daily workflow
           </h3>
           <ul className="mt-3 space-y-3 text-sm">
-            <li className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold">Morning plan</p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {planSet
-                    ? daily.data?.focus
-                      ? `Focus: ${String(daily.data.focus)}`
-                      : `${todays.length} task(s) planned for today`
-                    : "Not planned yet"}
-                </p>
-              </div>
-              <Link href={paths.morningPlan} className="shrink-0 text-xs font-semibold text-[var(--accent)] hover:underline">
-                {planSet ? "Review" : "Plan day"}
-              </Link>
-            </li>
             <li className="flex items-start justify-between gap-3">
               <div>
                 <p className="flex items-center gap-1.5 font-semibold">
@@ -343,9 +337,14 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
             <h3 className="flex items-center gap-2 text-sm font-bold">
               <CalendarDays className="size-4 text-[var(--accent)]" aria-hidden /> Announcements &amp; events
             </h3>
-            <Link href={paths.events} className="text-xs font-semibold text-[var(--accent)] hover:underline">
-              All events
-            </Link>
+            <span className="flex items-center gap-3">
+              <Link href={paths.training} className="text-xs font-semibold text-[var(--accent)] hover:underline">
+                Training
+              </Link>
+              <Link href={paths.events} className="text-xs font-semibold text-[var(--accent)] hover:underline">
+                All events
+              </Link>
+            </span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
             {events.ok && events.events.length === 0 ? (

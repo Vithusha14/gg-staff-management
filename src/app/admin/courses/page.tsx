@@ -4,6 +4,8 @@ import { CreateCourseForm } from "@/components/admin/phase5-forms";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Courses | Global Guidance" };
 
 export default async function AdminCoursesPage() {

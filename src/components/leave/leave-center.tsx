@@ -40,13 +40,16 @@ export async function LeaveCenter({
   userId: string;
 }) {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("leave_requests")
     .select(
       "id, employee_id, leave_type, start_date, end_date, reason, status, hr_recommendation, hr_review_note, admin_decision_note, created_at",
     )
     .order("created_at", { ascending: false })
     .limit(100);
+  // "My Leave" is always personal, even for managers who also hold the HR role.
+  if (role === "staff") query = query.eq("employee_id", userId);
+  const { data, error } = await query;
   const requests = (data ?? []) as LeaveRequest[];
   let names = new Map<string, string>();
   let loadError = Boolean(error);

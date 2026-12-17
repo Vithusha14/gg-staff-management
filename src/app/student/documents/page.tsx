@@ -9,10 +9,13 @@ import {
   FileText,
   FolderOpen,
 } from "lucide-react";
+
 import { LeadAttachmentPanel } from "@/components/leads/lead-attachment-panel";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { getLinkedStudentLead } from "@/lib/student/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "My Documents | Global Guidance",

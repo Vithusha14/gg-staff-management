@@ -3,6 +3,8 @@ import { InterviewWorkspace } from "@/components/portal/admissions-workspaces";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Interview Prep | Global Guidance" };
 
 export default async function Page() {

@@ -6,6 +6,8 @@ import { requirePosition } from "@/lib/positions/access";
 import { listEngProjects } from "@/lib/positions/eng-projects";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Pull Requests | Global Guidance" };
 
 export default async function Page() {

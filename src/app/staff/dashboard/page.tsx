@@ -2,6 +2,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { isPositionCode } from "@/lib/positions/catalog";
+import { getHomePath, usesExistingStaffPortal } from "@/lib/positions/paths";
+import { getFocusAreasFor, positionUsesLeads } from "@/lib/staff-daily/types";
 import {
   Bell,
   CalendarDays,
@@ -14,7 +18,8 @@ import {
   Plus,
 } from "lucide-react";
 import { AttendanceCenter } from "@/components/attendance/attendance-center";
-import { requireRole } from "@/lib/auth/server";
+import { SectionHeading } from "@/components/dashboard/section-heading";
+import { requireEmployee } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { createClient } from "@/lib/supabase/server";
 import { DailyPlanner } from "./daily-planner";
@@ -27,6 +32,8 @@ import {
   type StudentOption,
   type TaskRow,
 } from "./daily-config";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Staff Dashboard | Global Guidance",
@@ -184,8 +191,18 @@ export default async function StaffDashboardPage({
 }) {
   const { tab } = await searchParams;
   const initialTab = TABS.find((t) => t === tab) ?? null;
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
+  // Staff with an official position use their position dashboard as home; the tabbed
+  // views (?tab=history, tasks, report) stay here. Unassigned staff, and Student
+  // Counsellors, keep this existing Staff Portal.
+  const inPortal = isPositionCode(profile.positionCode) && profile.positionCode !== "founder_ceo";
+  if (!initialTab && inPortal && !usesExistingStaffPortal(profile.positionCode)) {
+    redirect(getHomePath(profile));
+  }
   const supabase = await createClient();
+  // The position portal hides the overview widgets, so their queries are skipped there.
+  const SKIPPED_QUERY = { data: null, error: null, count: 0 } as const;
+  const SKIPPED_EVENTS = { ok: false, events: [] } as const;
   const now = new Date();
   const workDate = now.toLocaleDateString("en-CA", { timeZone: TIMEZONE });
   const hour = Number(
@@ -210,11 +227,13 @@ export default async function StaffDashboardPage({
   ] = await Promise.all([
     supabase.from("leads").select("*").eq("assigned_to", profile.id).limit(200),
     supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(250),
-    supabase
-      .from("leave_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("employee_id", profile.id)
-      .in("status", ["pending_hr", "pending_admin"]),
+    inPortal
+      ? Promise.resolve(SKIPPED_QUERY)
+      : supabase
+          .from("leave_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("employee_id", profile.id)
+          .in("status", ["pending_hr", "pending_admin"]),
     supabase
       .from("attendance")
       .select("id, check_in_at, check_out_at")
@@ -227,24 +246,32 @@ export default async function StaffDashboardPage({
       .eq("user_id", profile.id)
       .eq("work_date", workDate)
       .maybeSingle(),
-    supabase
-      .from("lead_followups")
-      .select("id, interaction_type, created_at, lead_id, notes")
-      .gte("created_at", `${workDate}T00:00:00+05:30`)
-      .lte("created_at", `${workDate}T23:59:59+05:30`)
-      .limit(100),
-    supabase
-      .from("lead_followups")
-      .select("id, interaction_type, created_at")
-      .gte("created_at", `${weekStartKey}T00:00:00+05:30`)
-      .limit(500),
-    supabase
-      .from("lead_followups")
-      .select("id", { count: "exact", head: true })
-      .not("next_followup_at", "is", null)
-      .gte("next_followup_at", `${workDate}T00:00:00+05:30`)
-      .lte("next_followup_at", `${workDate}T23:59:59+05:30`),
-    listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 8 }),
+    inPortal
+      ? Promise.resolve(SKIPPED_QUERY)
+      : supabase
+          .from("lead_followups")
+          .select("id, interaction_type, created_at, lead_id, notes")
+          .gte("created_at", `${workDate}T00:00:00+05:30`)
+          .lte("created_at", `${workDate}T23:59:59+05:30`)
+          .limit(100),
+    inPortal
+      ? Promise.resolve(SKIPPED_QUERY)
+      : supabase
+          .from("lead_followups")
+          .select("id, interaction_type, created_at")
+          .gte("created_at", `${weekStartKey}T00:00:00+05:30`)
+          .limit(500),
+    inPortal
+      ? Promise.resolve(SKIPPED_QUERY)
+      : supabase
+          .from("lead_followups")
+          .select("id", { count: "exact", head: true })
+          .not("next_followup_at", "is", null)
+          .gte("next_followup_at", `${workDate}T00:00:00+05:30`)
+          .lte("next_followup_at", `${workDate}T23:59:59+05:30`),
+    inPortal
+      ? Promise.resolve(SKIPPED_EVENTS)
+      : listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 8 }),
   ]);
 
   const students: StudentOption[] = (leads.data ?? []).map((l: Record<string, unknown>) => ({
@@ -428,6 +455,15 @@ export default async function StaffDashboardPage({
 
   return (
     <div className="space-y-4">
+      {inPortal ? (
+        <SectionHeading
+          eyebrow="My Work"
+          title="Attendance"
+          description="Check in, build your to-do list, work through your tasks and file your end-of-day report. Submitting a report never checks you out."
+        />
+      ) : null}
+      {!inPortal ? (
+        <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
@@ -608,6 +644,8 @@ export default async function StaffDashboardPage({
           </div>
         </section>
       </div>
+        </>
+      ) : null}
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-sm">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
@@ -633,6 +671,8 @@ export default async function StaffDashboardPage({
           attendance={attendance}
           staffName={profile.fullName}
           initialTab={initialTab}
+          focusAreas={getFocusAreasFor(profile.positionCode)}
+          showStudents={positionUsesLeads(profile.positionCode)}
           historySlot={
             <Suspense
               fallback={
@@ -641,7 +681,7 @@ export default async function StaffDashboardPage({
                 </p>
               }
             >
-              <AttendanceCenter role={profile.role} userId={profile.id} variant="history" />
+              <AttendanceCenter role="staff" userId={profile.id} variant="history" />
             </Suspense>
           }
         />

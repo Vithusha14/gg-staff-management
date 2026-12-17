@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { CommunicationCentre } from "@/components/comms/communication-centre";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 import { loadCommunicationsHubData } from "@/lib/comms/load-hub";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Communication Centre | Global Guidance" };
 
@@ -10,7 +12,7 @@ export default async function StaffCommunicationsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const params = await searchParams;
   const data = await loadCommunicationsHubData(profile.id, "staff");
   const tab = typeof params.tab === "string" ? params.tab : null;

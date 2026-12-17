@@ -3,6 +3,8 @@ import { CommunicationCentre } from "@/components/comms/communication-centre";
 import { requireRole } from "@/lib/auth/server";
 import { loadCommunicationsHubData } from "@/lib/comms/load-hub";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Communication Centre | Admin" };
 
 export default async function AdminCommunicationsPage({

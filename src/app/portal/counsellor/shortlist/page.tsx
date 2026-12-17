@@ -5,11 +5,13 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Shortlist | Global Guidance" };
 
 export default async function Page() {
   const profile = await requirePosition(["student_counsellor", "jr_counsellor_tiktok"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("programme_shortlist")

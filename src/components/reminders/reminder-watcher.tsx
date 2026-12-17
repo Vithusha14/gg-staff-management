@@ -77,7 +77,9 @@ export function ReminderWatcher() {
       }
     };
 
-    void run();
+    // First check shortly after the page settles so it never competes with the initial render
+    // or the user's first click (server actions run one at a time).
+    const firstRun = window.setTimeout(() => void run(), 8_000);
     const id = window.setInterval(() => void run(), 45_000);
     const onVis = () => {
       if (document.visibilityState === "visible") void run();
@@ -86,6 +88,7 @@ export function ReminderWatcher() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(firstRun);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
     };

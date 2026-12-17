@@ -5,6 +5,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Staff Follow-ups | Global Guidance" };
 
 type LeadRow = {

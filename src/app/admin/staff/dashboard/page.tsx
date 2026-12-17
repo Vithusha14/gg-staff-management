@@ -7,6 +7,8 @@ import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { clock, dayKey, loadStaffDay } from "@/lib/staff-activity";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Staff Dashboard | Global Guidance",
 };

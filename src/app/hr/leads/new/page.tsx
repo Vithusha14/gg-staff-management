@@ -7,6 +7,8 @@ import {
   isLeadWorkflowReady,
 } from "@/lib/leads/server";
 
+
+export const instant = false;
 export const metadata: Metadata = { title: "Create Lead | Global Guidance" };
 
 export default async function HrCreateLeadPage() {

@@ -4,6 +4,8 @@ import { requireRole } from "@/lib/auth/server";
 import { getStaffAssignees } from "@/lib/leads/server";
 import { loadNewPortalLeads } from "@/lib/leads/load-new-portal-leads";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "New Leads | Global Guidance" };
 
 export default async function AdminNewPortalLeadsPage() {

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 
 export default async function AdmissionsHrDashboardPage() {
   const profile = await requirePosition(["head_admissions_hr"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const today = colomboDate();
 
@@ -129,8 +129,8 @@ export default async function AdmissionsHrDashboardPage() {
           <ul className="mt-3 space-y-2 text-sm">
             {[
               ["Employees", paths.staff],
-              ["Attendance", paths.attendance],
-              ["Leave management", paths.leave],
+              ["Attendance oversight", paths.attendance],
+              ["Leave approvals", paths.leave],
               ["Training management", paths.training],
               ["SOP builder & review", "/portal/admissions-hr/sop"],
               ["Payment overview", "/portal/admissions-hr/payments"],

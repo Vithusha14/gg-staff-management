@@ -3,6 +3,8 @@ import Link from "next/link";
 import { AlertTriangle, Sheet, Wallet } from "lucide-react";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Salary Sheet | Global Guidance",
 };

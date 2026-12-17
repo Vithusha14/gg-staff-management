@@ -6,6 +6,8 @@ import { StaffRoleForm } from "@/components/staff/staff-role-form";
 import { requireRole } from "@/lib/auth/server";
 import { getStaffProfile } from "@/lib/staff/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Staff Profile | Global Guidance",
 };

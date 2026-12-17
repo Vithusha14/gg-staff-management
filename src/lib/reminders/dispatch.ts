@@ -35,6 +35,22 @@ export async function dispatchDueReminders(opts: {
   const to = new Date(now + 30_000).toISOString(); // slight future skew
   const dueForUser: DueAlert[] = [];
 
+  // Independent lookups start now and run alongside the event fan-out below.
+  const supabase = await createClient();
+  const audiences = roleAudiences(opts.role);
+  const upcomingTo = new Date(now + WINDOW_MS).toISOString();
+  const myLeadsPromise = supabase
+    .from("leads")
+    .select("id, student_name")
+    .eq("assigned_to", opts.userId);
+  const soonEventsPromise = admin
+    .from("company_events")
+    .select("id, title, description, location, starts_at, audience")
+    .eq("is_active", true)
+    .in("audience", audiences)
+    .gte("starts_at", from)
+    .lte("starts_at", upcomingTo);
+
   // --- Company events due now ---
   const { data: events, error: eventsError } = await admin
     .from("company_events")
@@ -106,11 +122,7 @@ export async function dispatchDueReminders(opts: {
   }
 
   // --- Lead follow-ups due now (for assigned staff) ---
-  const supabase = await createClient();
-  const { data: myLeads } = await supabase
-    .from("leads")
-    .select("id, student_name")
-    .eq("assigned_to", opts.userId);
+  const { data: myLeads } = await myLeadsPromise;
 
   if (myLeads?.length) {
     const leadMap = new Map(myLeads.map((l) => [l.id, l.student_name as string]));
@@ -165,15 +177,7 @@ export async function dispatchDueReminders(opts: {
 
   // Also surface events that are due for this user even if already marked
   // (e.g. page open exactly at time) - upcoming in next 2 min for UI ring.
-  const audiences = roleAudiences(opts.role);
-  const upcomingTo = new Date(now + WINDOW_MS).toISOString();
-  const { data: soonEvents } = await admin
-    .from("company_events")
-    .select("id, title, description, location, starts_at, audience")
-    .eq("is_active", true)
-    .in("audience", audiences)
-    .gte("starts_at", from)
-    .lte("starts_at", upcomingTo);
+  const { data: soonEvents } = await soonEventsPromise;
 
   for (const event of soonEvents ?? []) {
     if (dueForUser.some((d) => d.kind === "company_event" && d.sourceId === event.id)) continue;

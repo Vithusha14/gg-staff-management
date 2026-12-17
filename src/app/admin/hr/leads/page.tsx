@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { LeadDirectory } from "@/components/leads/lead-directory";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "HR Lead Monitoring | Global Guidance" };
 
 export default async function AdminHrLeadsPage({

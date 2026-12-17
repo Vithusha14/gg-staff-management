@@ -1,7 +1,9 @@
 import { WorkReportCenter } from "@/components/work-reports/work-report-center";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
+
+export const instant = false;
 
 export default async function StaffWorkReportsPage() {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   return <WorkReportCenter role="staff" userId={profile.id} />;
 }

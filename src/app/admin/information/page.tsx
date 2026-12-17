@@ -5,6 +5,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { getStaffLiveRepairSql } from "@/lib/db/staff-live-repair-sql";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Information | Global Guidance" };
 
 export default async function AdminInformationPage() {

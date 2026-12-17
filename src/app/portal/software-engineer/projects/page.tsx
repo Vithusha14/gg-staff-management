@@ -6,6 +6,7 @@ import {
   EngProjectForm,
   EngProjectUpdateForm,
 } from "@/components/portal/engineering-forms";
+
 import { ProgressBar, StatusPill } from "@/components/portal/status-pill";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
@@ -16,6 +17,8 @@ import {
   listEngProjects,
 } from "@/lib/positions/eng-projects";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Engineering Projects | Global Guidance" };
 

@@ -21,7 +21,7 @@ function field(formData: FormData, name: string) {
 
 function refreshFollowups() {
   revalidatePath("/hr/performance");
-  revalidatePath("/admin/staff/performance");
+  revalidatePath("/admin/staff/follow-up");
   revalidatePath("/staff/follow-ups");
   revalidatePath("/staff/notifications");
   revalidatePath("/staff", "layout");

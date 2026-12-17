@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { PositionPortalShell } from "@/components/portal/position-portal-shell";
 import { requirePosition } from "@/lib/positions/access";
 
+export const instant = false;
+
 export default async function AdmissionsHrPortalLayout({
   children,
 }: {

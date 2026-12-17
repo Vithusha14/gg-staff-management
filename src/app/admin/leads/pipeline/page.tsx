@@ -7,6 +7,8 @@ import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { LEAD_STATUSES, getLeadStatusLabel } from "@/lib/leads/types";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Lead Pipeline | Global Guidance" };
 
 export default async function LeadPipelinePage() {

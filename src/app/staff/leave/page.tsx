@@ -1,7 +1,9 @@
 import { LeaveCenter } from "@/components/leave/leave-center";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
+
+export const instant = false;
 
 export default async function StaffLeavePage() {
-  const profile = await requireRole("staff");
-  return <LeaveCenter role={profile.role} userId={profile.id} />;
+  const profile = await requireEmployee();
+  return <LeaveCenter role="staff" userId={profile.id} />;
 }

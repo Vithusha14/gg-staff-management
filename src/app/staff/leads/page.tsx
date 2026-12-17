@@ -8,6 +8,8 @@ import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { getFollowupFeed, isLeadWorkflowReady } from "@/lib/leads/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "My Leads · Follow-ups | Global Guidance" };
 
 export default async function StaffLeadsPage({

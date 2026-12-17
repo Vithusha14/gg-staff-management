@@ -52,7 +52,7 @@ export async function PositionPortalShell({
   positionCode: PositionCode;
   children: ReactNode;
 }) {
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const [presence, unread] = await Promise.all([
     loadPresence(profile.id),
     loadUnreadCount(profile.id),
@@ -84,7 +84,7 @@ export async function PositionPortalShell({
                 initialStatus={presence.status}
                 initialBranch={presence.branch}
                 attendancePath={paths.attendance}
-                canCheckout={profile.role === "staff"}
+                canCheckout={profile.role !== "admin"}
               />
 
               <details className="group relative hidden sm:block">

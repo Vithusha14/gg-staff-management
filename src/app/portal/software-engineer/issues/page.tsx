@@ -7,12 +7,15 @@ import {
   EngIssueForm,
   EngIssueUpdateForm,
 } from "@/components/portal/engineering-forms";
+
 import { StatusPill } from "@/components/portal/status-pill";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { ENG_ATTACHMENT_BUCKET } from "@/lib/positions/eng-constants";
 import { listEngProjects } from "@/lib/positions/eng-projects";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Bugs & Tasks | Global Guidance" };
 

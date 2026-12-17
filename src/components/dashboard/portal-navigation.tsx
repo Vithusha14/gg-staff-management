@@ -87,9 +87,8 @@ const adminGroups: NavigationGroup[] = [
     items: [
       { label: "All Staff", href: "/admin/staff", icon: Users },
       { label: "Create Staff", href: "/admin/staff/new", icon: UserPlus },
-      { label: "Staff Profiles", href: "/admin/staff/profiles", icon: ContactRound },
       { label: "Staff Activity", href: "/admin/staff/activity", icon: Activity },
-      { label: "Staff Performance", href: "/admin/staff/performance", icon: ChartNoAxesCombined },
+      { label: "Staff Follow-up", href: "/admin/staff/follow-up", icon: ChartNoAxesCombined },
       { label: "Positions & Permissions", href: "/admin/positions", icon: ShieldCheck },
     ],
   },
@@ -183,6 +182,7 @@ const staffGroups: NavigationGroup[] = [
     items: [
       { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
       { label: "Communication Centre", href: "/staff/communications", icon: MessageSquare },
+      { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Tasks", href: "/staff/task-board", icon: ListTodo },
       { label: "End of Day Report", href: "/staff/end-of-day-report", icon: FileClock },
       { label: "My Follow-up", href: "/staff/follow-ups", icon: CalendarClock },
@@ -193,7 +193,6 @@ const staffGroups: NavigationGroup[] = [
       { label: "Add Lead", href: "/staff/leads/new", icon: UserPlus },
       { label: "Documents & E-sign", href: "/staff/documents", icon: FileText },
       { label: "My Reminders", href: "/staff/reminders", icon: Bell },
-      { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Leave", href: "/staff/leave", icon: CalendarDays },
       { label: "Company Events", href: "/staff/events", icon: CalendarDays },
       { label: "Training", href: "/staff/training", icon: GraduationCap },

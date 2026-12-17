@@ -3,6 +3,8 @@ import Link from "next/link";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Marketing Oversight | Global Guidance" };
 
 export default async function CooMarketingPage() {

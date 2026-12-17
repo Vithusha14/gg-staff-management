@@ -6,6 +6,8 @@ import { AdmissionDirectory } from "@/components/admissions/admission-directory"
 import { requireRole } from "@/lib/auth/server";
 import { getAdmissionMetrics } from "@/lib/admissions/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Admissions | Global Guidance" };
 
 export default async function AdminAdmissionsPage({

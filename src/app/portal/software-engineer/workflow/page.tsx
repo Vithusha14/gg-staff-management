@@ -7,6 +7,8 @@ import { requirePosition } from "@/lib/positions/access";
 import { ENG_ISSUE_STAGES, ENG_PROJECT_STAGES, humanize } from "@/lib/positions/eng-constants";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Development Workflow | Global Guidance" };
 
 export default async function Page() {

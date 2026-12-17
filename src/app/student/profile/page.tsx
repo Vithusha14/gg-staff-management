@@ -3,10 +3,14 @@ import {
   ProfileSettingsForm,
   type ProfileInfo,
 } from "@/components/profile/editable-profile-settings";
+
 import { requireRole } from "@/lib/auth/server";
+import { profilePhotoUrl } from "@/lib/profile/photo";
 import { parseSettings } from "@/lib/profile/settings-config";
 import { getLinkedStudentLead, pipelineLabel } from "@/lib/student/server";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "My Profile | Global Guidance",
@@ -70,6 +74,7 @@ export default async function StudentProfilePage() {
     accessLevel: null,
     status: "active",
     lastSignIn: user?.last_sign_in_at ?? null,
+    photoUrl: profilePhotoUrl(avatarPath),
   };
 
   const cardName = settings.displayName || lead?.student_name || fallbackName;

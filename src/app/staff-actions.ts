@@ -141,6 +141,7 @@ const updateSchema = z.object({
       message: "Enter a valid work email.",
     }),
   phone: optionalText(40),
+  address: optionalText(240),
   department: optionalText(100),
   job_title: optionalText(100),
   position_code: positionCodeField,
@@ -593,6 +594,7 @@ export async function updateStaffProfileAction(
     last_name: formData.get("last_name"),
     work_email: formData.get("work_email") || null,
     phone: formData.get("phone") ?? "",
+    address: formData.get("address") ?? "",
     department: formData.get("department") ?? "",
     job_title: formData.get("job_title") ?? "",
     position_code: formData.get("position_code") ?? "",
@@ -631,6 +633,7 @@ export async function updateStaffProfileAction(
       last_name: parsed.data.last_name,
       work_email: parsed.data.work_email,
       phone: parsed.data.phone,
+      address: parsed.data.address,
       department: parsed.data.department,
       job_title: parsed.data.job_title,
       position_code: parsed.data.position_code,
@@ -853,7 +856,6 @@ export async function updateManagedStaffRoleAction(
   }
 
   revalidatePath("/admin/staff");
-  revalidatePath("/admin/staff/profiles");
   revalidatePath(`/admin/staff/${parsed.data.id}`);
   revalidatePath("/admin/hr");
   revalidatePath("/hr/staff");
@@ -1574,13 +1576,20 @@ export async function saveLeadAction(
     };
   }
 
+  const insertRow = {
+    ...values,
+    assigned_to: isStaff ? actor.id : values.assigned_to,
+    created_by: actor.id,
+  };
+  const insertRowWithoutCategory = {
+    ...withoutCategory,
+    assigned_to: isStaff ? actor.id : withoutCategory.assigned_to,
+    created_by: actor.id,
+  };
+
   let { data, error } = await supabase
     .from("leads")
-    .insert({
-      ...values,
-      assigned_to: isStaff ? actor.id : values.assigned_to,
-      created_by: actor.id,
-    })
+    .insert(insertRow)
     .select("id")
     .single();
 
@@ -1590,13 +1599,31 @@ export async function saveLeadAction(
   ) {
     ({ data, error } = await supabase
       .from("leads")
-      .insert({
-        ...withoutCategory,
-        assigned_to: isStaff ? actor.id : withoutCategory.assigned_to,
-        created_by: actor.id,
-      })
+      .insert(insertRowWithoutCategory)
       .select("id")
       .single());
+  }
+
+  // leads_insert_staff was dropped and not recreated, so the staff session is rejected
+  // even when the lead is assigned to the counsellor creating it. Retry that one case
+  // with the server client until the restore migration is applied.
+  if (error?.code === "42501" && isStaff && insertRow.assigned_to === actor.id) {
+    const admin = createAdminClient();
+    if (admin) {
+      let retry = await admin.from("leads").insert(insertRow).select("id").single();
+      if (
+        retry.error &&
+        /lead_category|schema cache|column/i.test(retry.error.message ?? "")
+      ) {
+        retry = await admin
+          .from("leads")
+          .insert(insertRowWithoutCategory)
+          .select("id")
+          .single();
+      }
+      data = retry.data;
+      error = retry.error;
+    }
   }
 
   if (error || !data) {

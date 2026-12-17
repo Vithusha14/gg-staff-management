@@ -4,6 +4,8 @@ import { requireRole } from "@/lib/auth/server";
 import { getLinkedStudentLead } from "@/lib/student/server";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Follow-ups | Global Guidance",
 };

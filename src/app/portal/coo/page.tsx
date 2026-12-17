@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 export default async function CooDashboardPage() {
   const profile = await requirePosition(["coo"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const today = colomboDate();
 
@@ -42,7 +42,8 @@ export default async function CooDashboardPage() {
     supabase
       .from("tasks")
       .select("id", { count: "exact", head: true })
-      .in("status", ["todo", "in_progress", "blocked"]),
+      .in("status", ["todo", "in_progress", "blocked"])
+      .or(`assigned_to.eq.${profile.id},created_by.eq.${profile.id}`),
     supabase
       .from("petty_cash")
       .select("id", { count: "exact", head: true })

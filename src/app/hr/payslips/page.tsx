@@ -11,6 +11,8 @@ import {
   Wallet,
 } from "lucide-react";
 
+export const instant = false;
+
 type Payslip = {
   id: string;
   month: string;

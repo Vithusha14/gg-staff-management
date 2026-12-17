@@ -4,6 +4,8 @@ import { ProgressBar } from "@/components/portal/status-pill";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Engineering Reports | Global Guidance" };
 
 function tally<T>(rows: T[], pick: (row: T) => string) {

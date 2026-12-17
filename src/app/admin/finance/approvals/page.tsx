@@ -4,6 +4,8 @@ import { CreateApprovalForm, ReviewApprovalForm } from "@/components/admin/phase
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "CEO Approvals | Global Guidance" };
 
 export default async function AdminCeoApprovalsPage() {

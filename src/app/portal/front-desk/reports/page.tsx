@@ -4,6 +4,8 @@ import { colomboDate } from "@/lib/attendance/today";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Front Desk Daily Report | Global Guidance" };
 
 export default async function Page() {

@@ -6,16 +6,19 @@ import {
   type DocLeadOption,
   type InterviewRow,
 } from "@/components/documents/documents-esign";
+
 import type { LeadAttachment } from "@/app/lead-attachment-actions";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Documents & E-sign | Global Guidance" };
 
 const BUCKET = "lead-attachments";
 
 export default async function StaffDocumentsPage() {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const supabase = await createClient();
 
   const [leadsRes, checklistsRes, itemsRes, agreementsRes, interviewsRes] = await Promise.all([

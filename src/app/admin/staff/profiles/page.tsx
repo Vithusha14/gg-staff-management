@@ -1,21 +1,8 @@
-import type { Metadata } from "next";
-import { StaffDirectory } from "@/components/staff/staff-directory";
-import { requireRole } from "@/lib/auth/server";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Staff Profiles | Global Guidance",
-};
+export const instant = false;
 
-export default async function AdminStaffProfilesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  await requireRole("admin");
-  return (
-    <StaffDirectory
-      basePath="/admin/staff"
-      searchParams={await searchParams}
-    />
-  );
+/** Duplicate of All Staff — individual profiles open from /admin/staff/[id]. */
+export default function AdminStaffProfilesRedirect() {
+  redirect("/admin/staff");
 }

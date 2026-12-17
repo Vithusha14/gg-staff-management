@@ -7,6 +7,8 @@ import { POSITION_CATALOG } from "@/lib/positions/catalog";
 import { listCompanyPositions } from "@/lib/positions/server";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Positions & Permissions | Global Guidance",
 };

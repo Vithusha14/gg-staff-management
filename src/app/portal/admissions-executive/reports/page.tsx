@@ -5,6 +5,8 @@ import { humanizeStatus } from "@/lib/admissions/application-status";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Admissions Daily Report | Global Guidance" };
 
 export default async function Page() {

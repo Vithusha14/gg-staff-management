@@ -4,6 +4,8 @@ import { BLOCKED_STATUSES } from "@/lib/admissions/application-status";
 import { AdmissionsStatusTable } from "@/lib/positions/admissions-list";
 import { requirePosition } from "@/lib/positions/access";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Pending / Blocked Applications | Global Guidance" };
 
 export default async function AdmissionsBlockedPage() {

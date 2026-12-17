@@ -10,12 +10,15 @@ import {
   UsersRound,
   Wallet,
 } from "lucide-react";
+
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { colomboDate } from "@/lib/attendance/today";
 import { requireRole } from "@/lib/auth/server";
 import { POSITION_CATALOG } from "@/lib/positions/catalog";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Admin Dashboard | Global Guidance",
@@ -422,7 +425,7 @@ export default async function AdminDashboardPage() {
                 ["Payroll overview", "/admin/finance/payroll"],
                 ["Student applications", "/admin/student-applications"],
                 ["Reports & analytics", "/admin/reports"],
-                ["Team performance", "/admin/staff/performance"],
+                ["Staff follow-up", "/admin/staff/follow-up"],
                 ["Staff day activity", "/admin/staff/dashboard"],
                 ["Audit activity", "/admin/hr/activity"],
                 ["Strategic planner", "/admin/planner"],

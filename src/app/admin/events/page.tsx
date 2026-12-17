@@ -4,6 +4,8 @@ import { AdminEventsManager } from "@/components/events/admin-events-manager";
 import { requireRole } from "@/lib/auth/server";
 import { listAllEventsForAdmin } from "@/lib/events/queries";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Company Events | Admin",
 };

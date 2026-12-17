@@ -5,6 +5,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { getAdmission, getAdmissionFormOptions, getAdmissionHistory } from "@/lib/admissions/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Admission Details | Global Guidance" };
 
 export default async function AdmissionDetailPage({

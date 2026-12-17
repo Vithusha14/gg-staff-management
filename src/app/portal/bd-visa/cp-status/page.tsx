@@ -5,6 +5,8 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 import { CreateCpStatusForm } from "@/components/portal/cp-status-form";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "CP Status | Global Guidance" };
 
 export default async function BdCpStatusPage() {

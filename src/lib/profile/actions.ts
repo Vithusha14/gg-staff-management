@@ -3,11 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/auth/server";
 import type { AppRole } from "@/lib/auth/types";
+import { logStaffAccountEvent } from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { validateSettings, type ProfileSettings } from "./settings-config";
 
-export type ActionResult = { ok: boolean; message: string };
+export type ActionResult = { ok: boolean; message: string; photoUrl?: string };
 
 const NAME_KEYS = ["full_name", "name", "display_name", "first_name"];
 const PHONE_KEYS = ["phone", "mobile", "mobile_number", "phone_number"];
@@ -94,7 +95,11 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
     if (phoneKey) patch[phoneKey] = settings.mobile.trim() || null;
 
     if ("avatar_path" in record) {
-      patch.avatar_path = `style:${settings.avatarStyle}`;
+      const current = typeof record.avatar_path === "string" ? record.avatar_path : "";
+      // A real uploaded photo stays. Gradient styles can still be changed.
+      if (!current || current.startsWith("style:")) {
+        patch.avatar_path = `style:${settings.avatarStyle}`;
+      }
     }
 
     if (Object.keys(patch).length > 0) {
@@ -158,6 +163,9 @@ export async function changePassword(input: {
   if (next.length < 8) {
     return { ok: false, message: "New password must be at least 8 characters." };
   }
+  if (next.length > 72) {
+    return { ok: false, message: "New password must be 72 characters or fewer." };
+  }
   if (next === current) {
     return { ok: false, message: "New password must be different from the current one." };
   }
@@ -179,7 +187,83 @@ export async function changePassword(input: {
   const { error } = await supabase.auth.updateUser({ password: next });
   if (error) return { ok: false, message: `Could not update password: ${error.message}` };
 
-  return { ok: true, message: "Password updated." };
+  // Audit metadata only: who, when and from where. Never the password itself.
+  await logStaffAccountEvent({
+    actorId: user.id,
+    subjectUserId: user.id,
+    eventType: "password_changed",
+    metadata: { source: "self_service" },
+  });
+
+  return { ok: true, message: "Password updated. Use it the next time you sign in." };
+}
+
+const PHOTO_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+/** Uploads a profile photo for the signed-in person, or for a staff member when the actor is Admin or HR. */
+export async function uploadProfilePhoto(formData: FormData): Promise<ActionResult> {
+  const actor = await requireProfileActor();
+  if (!actor.ok) return actor;
+
+  const requested = String(formData.get("userId") ?? "").trim();
+  const target = requested || actor.id;
+  if (target !== actor.id && actor.role !== "admin" && actor.role !== "hr_manager") {
+    return { ok: false, message: "You can only change your own profile photo." };
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { ok: false, message: "Choose a photo to upload." };
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    return { ok: false, message: "Photo must be 2 MB or smaller." };
+  }
+  const extension = PHOTO_TYPES[file.type];
+  if (!extension) return { ok: false, message: "Use a JPG, PNG or WebP image." };
+
+  const admin = createAdminClient();
+  const supabase = admin ?? (await createClient());
+  const path = `${target}/avatar.${extension}`;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const { error: uploadError } = await supabase.storage.from("profile-photos").upload(path, bytes, {
+    contentType: file.type,
+    upsert: true,
+    cacheControl: "60",
+  });
+  if (uploadError) {
+    console.error("Profile photo upload failed.", uploadError.message);
+    return {
+      ok: false,
+      message: "Photo could not be saved. Apply the profile photos database update, then try again.",
+    };
+  }
+
+  const { error } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", target);
+  if (error) {
+    console.error("Profile photo path update failed.", error.message);
+    return { ok: false, message: "The photo uploaded, but the profile could not be linked to it." };
+  }
+
+  revalidatePath("/admin/staff");
+  revalidatePath(`/admin/staff/${target}`);
+  revalidatePath("/hr/staff");
+  revalidatePath(`/hr/staff/${target}`);
+  revalidatePath("/staff/profile");
+  revalidatePath("/hr/profile");
+  revalidatePath("/admin/profile");
+  revalidatePath("/student/profile");
+
+  const { profilePhotoUrl } = await import("./photo");
+  const photoUrl = profilePhotoUrl(path);
+  return {
+    ok: true,
+    message: "Profile photo updated.",
+    photoUrl: photoUrl ? `${photoUrl}?v=${Date.now()}` : undefined,
+  };
 }
 
 export async function signOutOtherSessions(): Promise<ActionResult> {

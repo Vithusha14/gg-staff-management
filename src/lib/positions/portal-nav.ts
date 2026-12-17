@@ -4,7 +4,6 @@ import {
   BookOpenCheck,
   BriefcaseBusiness,
   FolderOpen,
-  Sunrise,
   UserRound,
   GraduationCap,
   Kanban,
@@ -44,6 +43,8 @@ export type PortalNavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** Other routes that belong to this item (highlights it and drives breadcrumbs). */
+  alsoMatches?: string[];
 };
 
 export type PortalNavGroup = {
@@ -55,9 +56,9 @@ function myWork(common: ReturnType<typeof commonModulePaths>): PortalNavGroup {
   return {
     label: "My Work",
     items: [
+      { label: "Attendance", href: common.attendance, icon: CalendarCheck },
       { label: "My Tasks", href: common.tasks, icon: ListTodo },
       { label: "EOD Report", href: common.eod, icon: FileClock },
-      { label: "Attendance", href: common.attendance, icon: CalendarCheck },
       { label: "Leave", href: common.leave, icon: CalendarClock },
       { label: "Follow-ups", href: common.followups, icon: CalendarClock },
       { label: "Communication", href: common.communications, icon: MessageSquare },
@@ -79,7 +80,7 @@ export function getPortalNavGroups(
   positionCode: PositionCode,
   role: AppRole,
 ): PortalNavGroup[] {
-  const common = commonModulePaths(role);
+  const common = commonModulePaths({ role, positionCode });
   const home = getPositionDefinition(positionCode)?.portalPath ?? "/";
 
   const overview: PortalNavGroup = {
@@ -89,9 +90,8 @@ export function getPortalNavGroups(
   const myWork: PortalNavGroup = {
     label: "My Work",
     items: [
-      { label: "My Tasks", href: common.tasks, icon: ListTodo },
       { label: "Attendance", href: common.attendance, icon: CalendarCheck },
-      { label: "Morning Plan", href: common.morningPlan, icon: Sunrise },
+      { label: "My Tasks", href: common.tasks, icon: ListTodo },
       { label: "EOD Reports", href: common.eod, icon: FileClock },
       { label: "My Follow-ups", href: common.followups, icon: CalendarClock },
     ],
@@ -100,7 +100,7 @@ export function getPortalNavGroups(
     label: "Employee Services",
     items: [
       { label: "Leave Management", href: common.leave, icon: CalendarClock },
-      { label: "Training", href: common.training, icon: GraduationCap },
+      { label: "Company Events", href: common.events, icon: CalendarDays },
       { label: "Communication Centre", href: common.communications, icon: MessageSquare },
       { label: "Notifications", href: common.notifications, icon: Bell },
       { label: "My Profile", href: common.profile, icon: UserRound },
@@ -149,7 +149,7 @@ function legacyPositionGroups(
           { label: "Operational Tasks", href: "/portal/coo/operations", icon: ListTodo },
           { label: "Employee Management", href: common.staff, icon: Users },
           { label: "Attendance Oversight", href: common.attendance, icon: CalendarCheck },
-          { label: "Staff Performance", href: common.performance, icon: ChartNoAxesCombined },
+          { label: "Staff Follow-up", href: common.performance, icon: ChartNoAxesCombined },
           { label: "Leave Approvals", href: common.leave, icon: CalendarClock },
           { label: "Petty Cash", href: "/portal/coo/petty-cash", icon: Wallet },
           { label: "Payroll Overview", href: "/portal/coo/payroll", icon: Receipt },
@@ -210,15 +210,15 @@ function legacyPositionGroups(
         label: "HR",
         items: [
           { label: "Employees", href: common.staff, icon: Users },
-          { label: "Attendance", href: common.attendance, icon: CalendarCheck },
-          { label: "Leave Management", href: common.leave, icon: CalendarClock },
+          { label: "Attendance Oversight", href: common.attendance, icon: CalendarCheck },
+          { label: "Leave Approvals", href: common.leave, icon: CalendarClock },
           { label: "Training Management", href: common.training, icon: BriefcaseBusiness },
           { label: "SOP Builder", href: "/portal/admissions-hr/sop", icon: PenLine },
           { label: "Payment Overview", href: "/portal/admissions-hr/payments", icon: Wallet },
           { label: "Documents / Policies", href: "/hr/policies", icon: FileText },
           { label: "Team Reports", href: common.reports, icon: ChartNoAxesCombined },
           { label: "Daily Work Reports", href: common.dailyReports, icon: FileClock },
-          { label: "Staff Performance", href: common.performance, icon: ChartNoAxesCombined },
+          { label: "Staff Follow-up", href: common.performance, icon: ChartNoAxesCombined },
         ],
       },
       myWork(common),
@@ -252,7 +252,7 @@ function legacyPositionGroups(
       {
         label: "Counsellor",
         items: [
-          { label: "Dashboard", href: "/portal/counsellor", icon: LayoutDashboard },
+          { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
           { label: "Assigned Leads", href: common.leads, icon: Users },
           { label: "Follow-ups", href: common.followups, icon: CalendarClock },
           { label: "Course Finder", href: common.courseFinder, icon: BookOpenCheck },
@@ -388,12 +388,8 @@ function legacyPositionGroups(
     ];
   }
 
-  return [
-    {
-      label: "Portal",
-      items: [{ label: "Home", href: "/", icon: LayoutDashboard }],
-    },
-  ];
+  // Positions added later without a bespoke workspace still get the full common sections.
+  return [];
 }
 
 /**
@@ -408,13 +404,15 @@ export function matchPortalNavItem(
   let best: { item: PortalNavItem; group: PortalNavGroup; score: number } | null = null;
   for (const group of groups) {
     for (const item of group.items) {
-      const [path, query] = item.href.split("?");
-      const itemTab = query ? new URLSearchParams(query).get("tab") : null;
-      const pathMatches = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`));
-      if (!pathMatches) continue;
-      if (itemTab && pathname === path && itemTab !== tab) continue;
-      const score = path.length * 10 + (itemTab && itemTab === tab ? 5 : 0) + (pathname === path ? 2 : 0);
-      if (!best || score > best.score) best = { item, group, score };
+      for (const candidate of [item.href, ...(item.alsoMatches ?? [])]) {
+        const [path, query] = candidate.split("?");
+        const itemTab = query ? new URLSearchParams(query).get("tab") : null;
+        const pathMatches = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`));
+        if (!pathMatches) continue;
+        // One sidebar item per route: every tab of the same page keeps its item highlighted.
+        const score = path.length * 10 + (itemTab && itemTab === tab ? 5 : 0) + (pathname === path ? 2 : 0);
+        if (!best || score > best.score) best = { item, group, score };
+      }
     }
   }
   return best ? { item: best.item, group: best.group } : null;

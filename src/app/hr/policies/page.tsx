@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { PoliciesView, type TeamAckRow } from "./policies-view";
 import { SIGNABLE } from "./policy-content";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "HR Policies | Global Guidance",
 };

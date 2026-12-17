@@ -9,6 +9,7 @@ import {
   Search,
   type LucideIcon,
 } from "lucide-react";
+
 import { requireRole } from "@/lib/auth/server";
 import { getLeads } from "@/lib/leads/server";
 import { getLeadStatusLabel, LEAD_STATUSES } from "@/lib/leads/types";
@@ -113,6 +114,8 @@ export default async function AdminLeadsDashboardPage({
             <div>
               <h2 className="text-sm font-bold text-slate-100">Recent leads</h2>
               <p className="mt-1 text-xs text-slate-400">Latest records from the lead database.</p>
+
+export const instant = false;
             </div>
             <Link href="/admin/leads/centre" className="lead-chip">View all</Link>
           </div>
