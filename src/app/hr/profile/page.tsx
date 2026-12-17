@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileSettingsForm, type ProfileInfo } from "./profile-settings";
+import { profilePhotoUrl } from "@/lib/profile/photo";
 import { parseSettings } from "./settings-config";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "My Profile | Global Guidance",
@@ -69,6 +72,7 @@ export default async function HrProfilePage() {
     accessLevel: accessLevel(row),
     status: status ? status.replace(/_/g, " ") : null,
     lastSignIn: user?.last_sign_in_at ?? null,
+    photoUrl: profilePhotoUrl(str(row, ["avatar_path"])),
   };
 
   return <ProfileSettingsForm initial={settings} info={info} />;

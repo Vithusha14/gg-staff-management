@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -12,6 +13,7 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 import { colomboDate } from "@/lib/attendance/today";
+import { BLOCKED_STATUSES } from "@/lib/admissions/application-status";
 
 export const metadata: Metadata = {
   title: "Head of Admissions / HR | Global Guidance",
@@ -19,16 +21,16 @@ export const metadata: Metadata = {
 
 export default async function AdmissionsHrDashboardPage() {
   const profile = await requirePosition(["head_admissions_hr"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const today = colomboDate();
 
   const [apps, blocked, staff, present, leavePending, flagged] = await Promise.all([
-    supabase.from("admissions").select("id", { count: "exact", head: true }),
+    supabase.from("student_applications").select("id", { count: "exact", head: true }),
     supabase
-      .from("admissions")
+      .from("student_applications")
       .select("id", { count: "exact", head: true })
-      .in("status", ["documents_pending", "under_review"]),
+      .in("application_status", BLOCKED_STATUSES),
     supabase
       .from("profiles")
       .select("id", { count: "exact", head: true })
@@ -51,6 +53,7 @@ export default async function AdmissionsHrDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Admissions / HR Portal"
         title="Head of Admissions / HR"
@@ -61,14 +64,14 @@ export default async function AdmissionsHrDashboardPage() {
         <MetricCard
           label="Applications"
           value={apps.error ? 0 : (apps.count ?? 0)}
-          supportingText="All admissions records"
+          supportingText="All student applications"
           icon={BookOpenCheck}
           tone="blue"
         />
         <MetricCard
           label="Pending / blocked"
           value={blocked.error ? 0 : (blocked.count ?? 0)}
-          supportingText="Docs pending or under review"
+          supportingText="Docs pending, entry issues or closed"
           icon={CircleAlert}
           tone="navy"
         />
@@ -126,9 +129,11 @@ export default async function AdmissionsHrDashboardPage() {
           <ul className="mt-3 space-y-2 text-sm">
             {[
               ["Employees", paths.staff],
-              ["Attendance", paths.attendance],
-              ["Leave management", paths.leave],
-              ["Training", "/portal/admissions-hr/training"],
+              ["Attendance oversight", paths.attendance],
+              ["Leave approvals", paths.leave],
+              ["Training management", paths.training],
+              ["SOP builder & review", "/portal/admissions-hr/sop"],
+              ["Payment overview", "/portal/admissions-hr/payments"],
               ["Policies / documents", "/hr/policies"],
               ["Team reports", paths.reports],
               ["Daily work reports", paths.dailyReports],

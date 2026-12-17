@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, Users } from "lucide-react";
@@ -10,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Front Desk | Global Guidance" };
 
 export default async function FrontDeskDashboard() {
-  await requirePosition(["front_desk"]);
+  const profile = await requirePosition(["front_desk"]);
   const supabase = await createClient();
   const today = colomboDate();
   const dayStart = `${today}T00:00:00+05:30`;
@@ -23,6 +24,7 @@ export default async function FrontDeskDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Front Desk"
         title="Reception Dashboard"

@@ -4,6 +4,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { getCounsellingFormOptions } from "@/lib/counselling/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "New Counselling Session | Global Guidance" };
 
 export default async function NewCounsellingSessionPage() {

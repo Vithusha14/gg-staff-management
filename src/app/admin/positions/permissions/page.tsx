@@ -6,6 +6,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { listPositionPermissions } from "@/lib/positions/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Position Permissions | Global Guidance",
 };

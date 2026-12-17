@@ -10,7 +10,10 @@ import {
   getLeadFollowups,
   isLeadWorkflowReady,
 } from "@/lib/leads/server";
+
 import { LeadProfileEditor, type EditableLead } from "./lead-profile-editor";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "My Lead | Global Guidance" };
 

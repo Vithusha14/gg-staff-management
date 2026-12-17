@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { CounsellingDirectory } from "@/components/counselling/counselling-directory";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Counselling | Global Guidance" };
 
 export default async function AdminCounsellingPage({

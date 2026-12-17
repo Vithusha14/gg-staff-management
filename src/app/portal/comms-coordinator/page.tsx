@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FileText, ListTodo, MessageSquare } from "lucide-react";
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: "Comms Coordinator | Global Guidance"
 
 export default async function CommsCoordinatorDashboard() {
   const profile = await requirePosition(["comms_coordinator"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const [tasks, docs, appointments] = await Promise.all([
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("assigned_to", profile.id).in("status", ["todo", "in_progress", "blocked"]),
@@ -20,6 +21,7 @@ export default async function CommsCoordinatorDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Communications & Executive Coordinator"
         title="Daily Operations"
@@ -32,7 +34,7 @@ export default async function CommsCoordinatorDashboard() {
       </div>
       <div className="flex flex-wrap gap-2">
         {[
-          ["My tasks", paths.tasks],
+          ["My tasks", paths.taskBoard],
           ["Communication Centre", paths.communications],
           ["Meetings", "/portal/comms-coordinator/meetings"],
           ["Document registry", "/portal/comms-coordinator/documents"],

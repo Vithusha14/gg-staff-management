@@ -1,14 +1,17 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Field Visits | Global Guidance" };
 
 export default async function Page() {
   const profile = await requirePosition(["bd_executive"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("bd_daily_logs")
@@ -31,7 +34,7 @@ export default async function Page() {
         }
       />
       {error ? (
-        <p className="text-sm text-amber-800">{error.message}</p>
+        <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
       ) : (data ?? []).length === 0 ? (
         <p className="text-sm text-[var(--text-muted)]">
           No field visits logged yet. Add visits via Daily BD Log.

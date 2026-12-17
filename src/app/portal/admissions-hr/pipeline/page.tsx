@@ -4,11 +4,13 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Admissions Pipeline | Global Guidance" };
 
 export default async function AdmissionsPipelinePage() {
   const profile = await requirePosition(["head_admissions_hr"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const { data, error } = await supabase.from("leads").select("pipeline_stage");
 

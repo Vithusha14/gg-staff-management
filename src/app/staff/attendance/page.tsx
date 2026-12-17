@@ -3,6 +3,8 @@
 // and the sidebar item "My Attendance" still work.
 import { redirect } from "next/navigation";
 
+export const instant = false;
+
 export default function StaffAttendancePage() {
   redirect("/staff/dashboard?tab=history");
 }

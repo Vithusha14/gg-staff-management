@@ -6,7 +6,10 @@ import {
   getLeadDistributionData,
   getDistributionPreview,
 } from "@/lib/leads/distribution";
+
 import { requireRole } from "@/lib/auth/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Lead Distribution | Global Guidance" };
 

@@ -1,18 +1,11 @@
 import type { Metadata } from "next";
+import { InterviewWorkspace } from "@/components/portal/admissions-workspaces";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 
-export const metadata: Metadata = { title: "Interview Prep | Global Guidance" };
+export const instant = false;
 
-const CHECKLIST = [
-  "Confirm interview date, time and platform",
-  "Review student academic background and course choice",
-  "Prepare common university interview questions",
-  "Check document readiness (passport, transcripts, English test)",
-  "Practice introduction and motivation answers",
-  "Confirm dress code / camera / quiet space for online interviews",
-  "Log outcome and next steps in Lead Centre after the interview",
-];
+export const metadata: Metadata = { title: "Interview Prep | Global Guidance" };
 
 export default async function Page() {
   await requirePosition(["student_counsellor", "jr_counsellor_tiktok"]);
@@ -21,13 +14,9 @@ export default async function Page() {
       <SectionHeading
         eyebrow="Counsellor"
         title="Interview Preparation"
-        description="Operational checklist for student interview readiness. Pair with Lead Centre notes."
+        description="Plan each student's interview, work through the checklist and log the outcome. Only you and admissions leadership can see your entries."
       />
-      <ol className="list-decimal space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-6 pl-10 text-sm leading-6">
-        {CHECKLIST.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ol>
+      <InterviewWorkspace />
     </div>
   );
 }

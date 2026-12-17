@@ -9,7 +9,10 @@ import {
   getLeadFollowups,
   isLeadWorkflowReady,
 } from "@/lib/leads/server";
+
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Lead Details | Global Guidance" };
 

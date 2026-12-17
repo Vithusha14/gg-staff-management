@@ -4,16 +4,20 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Operational Tasks | Global Guidance" };
 
 export default async function CooOperationsPage() {
   const profile = await requirePosition(["coo"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("tasks")
     .select("id, title, status, priority, due_at, assigned_to")
     .in("status", ["todo", "in_progress", "blocked"])
+    // Only tasks this COO owns or created - never other employees' personal task lists.
+    .or(`assigned_to.eq.${profile.id},created_by.eq.${profile.id}`)
     .order("updated_at", { ascending: false })
     .limit(40);
 
@@ -22,10 +26,10 @@ export default async function CooOperationsPage() {
       <SectionHeading
         eyebrow="COO Portal"
         title="Operational Tasks"
-        description="Open company tasks. Use your shared task board for full create/edit workflows."
+        description="Open tasks assigned to or created by you. Use your task board for full create/edit workflows."
         action={
           <Link
-            href={paths.tasks}
+            href={paths.taskBoard}
             className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-bold text-white hover:bg-sky-500"
           >
             Open my tasks

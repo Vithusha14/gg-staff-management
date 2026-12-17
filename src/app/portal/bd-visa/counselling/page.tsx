@@ -1,14 +1,17 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Counselling Sessions | Global Guidance" };
 
 export default async function BdCounsellingPage() {
   const profile = await requirePosition(["head_bd_visa"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("counselling_records")
@@ -33,7 +36,7 @@ export default async function BdCounsellingPage() {
       />
       {error ? (
         <p className="text-sm text-amber-800">
-          Counselling records could not be loaded ({error.message}). Admin counselling module may
+          Counselling records could not be loaded ({dbErrorMessage(error.message)}). Admin counselling module may
           still hold the source entries.
         </p>
       ) : (data ?? []).length === 0 ? (

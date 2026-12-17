@@ -1,7 +1,8 @@
-import { EmployeeFollowupsCenter } from "@/components/performance/employee-followups-center";
-import { requireRole } from "@/lib/auth/server";
+import { redirect } from "next/navigation";
 
-export default async function StaffPerformancePage() {
-  await requireRole("admin");
-  return <EmployeeFollowupsCenter role="admin" />;
+export const instant = false;
+
+/** Renamed to Staff Follow-up — kept so old bookmarks and links still work. */
+export default function StaffPerformanceRedirect() {
+  redirect("/admin/staff/follow-up");
 }

@@ -101,7 +101,8 @@ export async function logStaffAccountEvent(input: {
     | "account_activated"
     | "work_email_updated"
     | "username_assigned"
-    | "first_password_changed";
+    | "first_password_changed"
+    | "password_changed";
   metadata?: Record<string, unknown>;
 }) {
   const admin = createAdminClient();

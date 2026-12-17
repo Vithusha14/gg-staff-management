@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Users, Video } from "lucide-react";
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: "Jr Counsellor & TikTok | Global Guid
 
 export default async function JrCounsellorDashboard() {
   const profile = await requirePosition(["jr_counsellor_tiktok"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const [assigned, content] = await Promise.all([
     supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", profile.id),
@@ -19,6 +20,7 @@ export default async function JrCounsellorDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="Jr Counsellor & TikTok"
         title="Counselling + Content"

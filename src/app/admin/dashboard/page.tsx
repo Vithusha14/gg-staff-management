@@ -10,10 +10,15 @@ import {
   UsersRound,
   Wallet,
 } from "lucide-react";
+
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { colomboDate } from "@/lib/attendance/today";
 import { requireRole } from "@/lib/auth/server";
+import { POSITION_CATALOG } from "@/lib/positions/catalog";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Admin Dashboard | Global Guidance",
@@ -37,6 +42,8 @@ export default async function AdminDashboardPage() {
     revenueRows,
     ceoApprovals,
     uniCount,
+    positionRows,
+    eodMissing,
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -71,7 +78,30 @@ export default async function AdminDashboardPage() {
       .select("id", { count: "exact", head: true })
       .eq("status", "pending"),
     supabase.from("universities").select("id", { count: "exact", head: true }),
+    supabase
+      .from("profiles")
+      .select("id, role, position_code")
+      .in("role", ["admin", "hr_manager", "staff"])
+      .eq("employment_status", "active"),
+    supabase
+      .from("daily_work_reports")
+      .select("employee_id")
+      .eq("report_date", colomboDate()),
   ]);
+
+  const positionCounts = new Map<string, number>();
+  let unassignedPositions = 0;
+  for (const row of positionRows.data ?? []) {
+    const code = row.position_code ? String(row.position_code) : "";
+    if (!code) unassignedPositions += 1;
+    else positionCounts.set(code, (positionCounts.get(code) ?? 0) + 1);
+  }
+  const eodSubmittedToday = new Set((eodMissing.data ?? []).map((r) => String(r.employee_id)));
+  const eodOutstanding = eodMissing.error
+    ? null
+    : (positionRows.data ?? []).filter(
+        (r) => r.role !== "admin" && !eodSubmittedToday.has(String(r.id)),
+      ).length;
 
   const commissionExpected = (commissionRows.data ?? []).reduce(
     (sum, r) => sum + Number(r.expected_amount ?? 0),
@@ -315,6 +345,41 @@ export default async function AdminDashboardPage() {
           </Link>
         </div>
 
+        <section
+          aria-label="Team by position"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Team by position</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Active employees per official position
+                {unassignedPositions > 0 ? ` · ${unassignedPositions} without a position` : ""}
+                {eodOutstanding !== null ? ` · ${eodOutstanding} EOD reports outstanding today` : ""}
+              </p>
+            </div>
+            <Link href="/admin/positions" className="text-xs font-bold text-sky-700 hover:underline">
+              Manage positions
+            </Link>
+          </div>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {POSITION_CATALOG.map((p) => (
+              <li
+                key={p.code}
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">{p.name}</p>
+                  <p className="truncate text-xs text-slate-500">{p.department}</p>
+                </div>
+                <span className="text-xl font-bold tabular-nums text-slate-900">
+                  {positionRows.error ? "—" : (positionCounts.get(p.code) ?? 0)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center justify-between gap-3">
@@ -360,7 +425,7 @@ export default async function AdminDashboardPage() {
                 ["Payroll overview", "/admin/finance/payroll"],
                 ["Student applications", "/admin/student-applications"],
                 ["Reports & analytics", "/admin/reports"],
-                ["Team performance", "/admin/staff/performance"],
+                ["Staff follow-up", "/admin/staff/follow-up"],
                 ["Staff day activity", "/admin/staff/dashboard"],
                 ["Audit activity", "/admin/hr/activity"],
                 ["Strategic planner", "/admin/planner"],

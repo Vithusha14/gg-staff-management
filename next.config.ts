@@ -8,6 +8,21 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "11mb",
     },
   },
+  async redirects() {
+    return [
+      // Legacy Software Engineer portal URL -> official /portal/software-engineer.
+      {
+        source: "/portal/engineering",
+        destination: "/portal/software-engineer",
+        permanent: true,
+      },
+      {
+        source: "/portal/engineering/:path*",
+        destination: "/portal/software-engineer/:path*",
+        permanent: true,
+      },
+    ];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,

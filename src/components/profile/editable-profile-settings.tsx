@@ -21,6 +21,7 @@ import {
   UserCircle2,
   type LucideIcon,
 } from "lucide-react";
+import { ProfilePhotoUpload } from "@/components/profile/profile-photo-upload";
 import {
   changePassword,
   saveProfileSettings,
@@ -44,6 +45,7 @@ export type ProfileInfo = {
   accessLevel: string | null;
   status: string | null;
   lastSignIn: string | null;
+  photoUrl?: string | null;
 };
 
 /* ------------------------------------------------------------------ */
@@ -416,11 +418,7 @@ export function ProfileSettingsForm({
           <div className="mt-5 space-y-4">
             {/* Hero */}
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
-              <div
-                className={`grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xl font-bold text-white ${gradientOf(form.avatarStyle)}`}
-              >
-                {initials(form.displayName)}
-              </div>
+              <ProfilePhotoUpload name={form.displayName || "You"} initialUrl={info.photoUrl} large />
               <div className="min-w-0">
                 <p className="truncate text-xl font-semibold text-[var(--text-primary)]">
                   {form.displayName || "Your name"}

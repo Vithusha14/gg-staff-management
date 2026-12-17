@@ -1,8 +1,11 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { CreateVisaCaseForm, UpdateVisaStageForm } from "@/components/portal/bd-simple-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Visa Processing | Global Guidance" };
 
@@ -27,7 +30,7 @@ export default async function BdVisaCasesPage() {
         <div className="space-y-3">
           {error ? (
             <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-              {error.message}
+              {dbErrorMessage(error.message)}
             </p>
           ) : (data ?? []).length === 0 ? (
             <p className="rounded-2xl border border-[var(--border)] p-6 text-sm text-[var(--text-muted)]">

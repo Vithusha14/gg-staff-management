@@ -7,6 +7,8 @@ import {
   pipelineLabel,
 } from "@/lib/student/server";
 
+
+export const instant = false;
 export const metadata: Metadata = {
   title: "My Applications | Global Guidance",
 };

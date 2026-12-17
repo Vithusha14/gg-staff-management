@@ -4,9 +4,11 @@ import { FollowupFeed } from "@/components/leads/followup-feed";
 import { MyFollowupHub, type HistoryReport, type HistoryTaskDay } from "@/components/staff/my-followup-hub";
 import { StaffEmployeeFollowups } from "@/components/staff/staff-employee-followups";
 import { SectionHeading } from "@/components/dashboard/section-heading";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { TIMEZONE, isDoneStatus, isPendingStatus } from "@/app/staff/dashboard/daily-config";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "My Follow-Up | Global Guidance" };
 
@@ -15,7 +17,7 @@ export default async function StaffFollowupsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const params = await searchParams;
   const viewParam = typeof params.view === "string" ? params.view : "leads";
   const initialView =

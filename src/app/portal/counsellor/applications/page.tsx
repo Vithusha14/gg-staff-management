@@ -3,6 +3,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { AdmissionsStatusTable } from "@/lib/positions/admissions-list";
 import { requirePosition } from "@/lib/positions/access";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Application Tracking | Global Guidance" };
 
 export default async function Page() {

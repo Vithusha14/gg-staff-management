@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 
 export default async function CooDashboardPage() {
   const profile = await requirePosition(["coo"]);
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const supabase = await createClient();
   const today = colomboDate();
 
@@ -41,7 +42,8 @@ export default async function CooDashboardPage() {
     supabase
       .from("tasks")
       .select("id", { count: "exact", head: true })
-      .in("status", ["todo", "in_progress", "blocked"]),
+      .in("status", ["todo", "in_progress", "blocked"])
+      .or(`assigned_to.eq.${profile.id},created_by.eq.${profile.id}`),
     supabase
       .from("petty_cash")
       .select("id", { count: "exact", head: true })
@@ -50,10 +52,11 @@ export default async function CooDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="COO Portal"
         title="Daily Operations Dashboard"
-        description="Day-to-day operations, staff oversight and pending approvals. Shared modules open in your existing CRM workspace."
+        description="Day-to-day operations, staff oversight and pending approvals. Shared employee modules open inside this portal."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

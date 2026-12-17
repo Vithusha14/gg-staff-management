@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Notifications | Global Guidance",
 };

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { PlaceholderPage } from "@/components/dashboard/placeholder-page";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "University Follow-Ups | Global Guidance" };
 
 export default async function UniversityFollowupsPage() {

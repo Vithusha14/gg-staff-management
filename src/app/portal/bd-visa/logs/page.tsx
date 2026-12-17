@@ -1,8 +1,11 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { BdDailyLogForm } from "@/components/portal/bd-simple-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Daily BD Logs | Global Guidance" };
 
@@ -24,7 +27,7 @@ export default async function BdLogsPage() {
         <BdDailyLogForm />
         <div className="space-y-3">
           {error ? (
-            <p className="text-sm text-amber-800">{error.message}</p>
+            <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
           ) : (data ?? []).length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">No logs yet.</p>
           ) : (

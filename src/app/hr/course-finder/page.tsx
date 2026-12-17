@@ -4,6 +4,8 @@ import { listProgrammeShortlistAction } from "@/app/course-finder-actions";
 import { requireRole } from "@/lib/auth/server";
 import { loadProgrammes } from "@/lib/courses/load-programmes";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Course Finder | Global Guidance" };
 
 export default async function HrCourseFinderPage() {

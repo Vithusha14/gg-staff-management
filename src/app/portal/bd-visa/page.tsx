@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Handshake, Plane, FileClock, Wallet } from "lucide-react";
@@ -9,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "BD & Visa Portal | Global Guidance" };
 
 export default async function BdVisaDashboardPage() {
-  await requirePosition(["head_bd_visa"]);
+  const profile = await requirePosition(["head_bd_visa"]);
   const supabase = await createClient();
   const [partners, visas, logs, expenses] = await Promise.all([
     supabase.from("bd_partners").select("id", { count: "exact", head: true }).eq("status", "active"),
@@ -25,6 +26,7 @@ export default async function BdVisaDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="BD & Visa Operations"
         title="Head of BD & Visa"

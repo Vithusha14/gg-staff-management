@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth/server";
+import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type LeaveActionState = {
@@ -45,7 +45,7 @@ export async function createLeaveRequestAction(
   _previousState: LeaveActionState,
   formData: FormData,
 ): Promise<LeaveActionState> {
-  const profile = await requireRole("staff");
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const parsed = z
     .object({
       leave_type: leaveType,
@@ -69,13 +69,24 @@ export async function createLeaveRequestAction(
   }
 
   const supabase = await createClient();
+  // Managers (COO, Head of BD & Visa, Head of Admissions/HR) cannot review their own request:
+  // it goes straight to Admin, recorded as a self-submitted HR stage.
+  const isManager = profile.role === "hr_manager";
   const { error } = await supabase.from("leave_requests").insert({
     employee_id: profile.id,
     leave_type: parsed.data.leave_type,
     start_date: parsed.data.start_date,
     end_date: parsed.data.end_date,
     reason: parsed.data.reason,
-    status: "pending_hr",
+    ...(isManager
+      ? {
+          status: "pending_admin",
+          hr_recommendation: "approve",
+          hr_reviewed_by: profile.id,
+          hr_reviewed_at: new Date().toISOString(),
+          hr_review_note: "Submitted by a manager; routed directly to Admin.",
+        }
+      : { status: "pending_hr" }),
   });
 
   if (error) {
@@ -84,7 +95,12 @@ export async function createLeaveRequestAction(
   }
 
   revalidateLeave();
-  return { status: "success", message: "Leave request submitted for HR review." };
+  return {
+    status: "success",
+    message: isManager
+      ? "Leave request submitted for Admin review."
+      : "Leave request submitted for HR review.",
+  };
 }
 
 export async function cancelLeaveRequestAction(

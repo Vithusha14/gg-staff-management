@@ -1,9 +1,11 @@
 import "server-only";
 
+import { cache } from "react";
 import { connection } from "next/server";
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isPositionCode } from "@/lib/positions/catalog";
 import {
   APP_ROLES,
   EMPLOYMENT_STATUSES,
@@ -22,7 +24,7 @@ const profileSchema = z.object({
   position_code: z.string().nullable().optional(),
 });
 
-export async function getCurrentProfile(): Promise<CurrentProfileResult> {
+async function loadCurrentProfile(): Promise<CurrentProfileResult> {
   await connection();
   const supabase = await createClient();
   const {
@@ -172,4 +174,26 @@ export async function requireAnyRole(
   }
 
   return result.profile;
+}
+
+/**
+ * Resolved once per request: layouts, pages and shells all call this, and every call used to repeat
+ * the Supabase auth verification + profile lookup (several network round trips per navigation).
+ */
+export const getCurrentProfile = cache(loadCurrentProfile);
+
+/**
+ * Employee pages under `/staff/*`: staff-role employees, plus HR-role position holders
+ * (COO, Head of BD & Visa, Head of Admissions/HR) who use the same employee portal flow.
+ * An HR Manager without a position keeps the HR workspace.
+ */
+export async function requireEmployee(): Promise<AuthenticatedProfile> {
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
+  if (
+    profile.role === "hr_manager" &&
+    !(isPositionCode(profile.positionCode) && profile.positionCode !== "founder_ceo")
+  ) {
+    redirect(getDashboardPath("hr_manager"));
+  }
+  return profile;
 }

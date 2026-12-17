@@ -3,6 +3,8 @@ import { QuotationDocument } from "@/components/courses/quotation-document";
 import { getQuotationAction } from "@/app/course-finder-actions";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Programme Quotation | Global Guidance" };
 
 export default async function StaffQuotePage({

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { NotificationCenter } from "@/components/notifications/notification-center";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Notifications | Global Guidance",
@@ -11,7 +13,7 @@ export default async function StaffNotificationsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const params = await searchParams;
   const parsed = Number.parseInt(params.page ?? "", 10);
   return (

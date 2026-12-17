@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   TIMEZONE,
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function EndOfDayReportPage() {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const supabase = await createClient();
   const workDate = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
 

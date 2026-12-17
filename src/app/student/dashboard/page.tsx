@@ -8,7 +8,10 @@ import {
   getStudentAdmissions,
   pipelineLabel,
 } from "@/lib/student/server";
+
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Student Dashboard | Global Guidance",

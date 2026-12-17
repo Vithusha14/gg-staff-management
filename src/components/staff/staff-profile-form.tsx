@@ -5,7 +5,9 @@ import { useActionState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { updateStaffProfileAction } from "@/app/staff-actions";
 import { HistoryBackButton } from "@/components/navigation/history-back";
-import { POSITION_CATALOG } from "@/lib/positions/catalog";
+import { ProfilePhotoUpload } from "@/components/profile/profile-photo-upload";
+import { profilePhotoUrl } from "@/lib/profile/photo";
+import { POSITION_CATALOG, getPositionLabel } from "@/lib/positions/catalog";
 import type { StaffProfile, StaffFormState } from "@/lib/staff/types";
 import { getStaffFullName } from "@/lib/staff/types";
 
@@ -26,6 +28,7 @@ export function StaffProfileForm({
     { name: "first_name", label: "First name", value: profile.first_name ?? "", required: true },
     { name: "last_name", label: "Last name", value: profile.last_name ?? "", required: true },
     { name: "phone", label: "Phone", value: profile.phone ?? "", required: false },
+    { name: "address", label: "Address", value: profile.address ?? "", required: false },
     { name: "job_title", label: "Job title", value: profile.job_title ?? "", required: false },
     { name: "department", label: "Department", value: profile.department ?? "", required: false },
     { name: "hired_on", label: "Joining date", value: profile.hired_on ?? "", required: false },
@@ -49,18 +52,39 @@ export function StaffProfileForm({
             {getStaffFullName(profile)}
           </h2>
           <p className="mt-2 text-sm text-slate-600">
-            {profile.role === "hr_manager" ? "HR Manager" : "Staff"} ·{" "}
-            {profile.username ? (
-              <>
-                Username <span className="font-mono font-semibold">{profile.username}</span>
-              </>
-            ) : (
-              "No username"
-            )}
-            {" · "}
-            {profile.work_email || "Work email not provided"}
+            {profile.role === "hr_manager" ? "HR Manager" : "Staff"}
+            {profile.position_code ? ` · ${getPositionLabel(profile.position_code)}` : ""}
           </p>
         </div>
+
+        <div className="mb-6">
+          <ProfilePhotoUpload
+            name={getStaffFullName(profile)}
+            userId={profile.id}
+            initialUrl={profilePhotoUrl(profile.avatar_path)}
+            large
+          />
+        </div>
+
+        <dl className="mb-6 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
+          {[
+            ["Department", profile.department],
+            ["Position", profile.position_code ? getPositionLabel(profile.position_code) : null],
+            ["Work email", profile.work_email],
+            ["Phone", profile.phone],
+            ["Address", profile.address],
+            ["Username", profile.username],
+            ["Job title", profile.job_title],
+            ["Joined", profile.hired_on],
+          ].map(([label, value]) => (
+            <div key={String(label)}>
+              <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</dt>
+              <dd className="mt-0.5 font-medium text-slate-900">{value || "—"}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <h3 className="mb-4 text-sm font-bold text-slate-900">Edit details</h3>
 
         <form action={formAction} className="space-y-5" noValidate>
           <input type="hidden" name="id" value={profile.id} />

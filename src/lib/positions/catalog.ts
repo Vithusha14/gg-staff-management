@@ -78,8 +78,8 @@ export const POSITION_CATALOG: readonly PositionDefinition[] = [
     department: "Admissions",
     reportsTo: "head_admissions_hr",
     defaultSystemRole: "staff",
-    portalPath: "/portal/counsellor",
-    description: "Counselling, shortlisting and student follow-ups.",
+    portalPath: "/staff/dashboard",
+    description: "Existing Staff Portal: leads, flags, communication, tasks and follow-ups.",
   },
   {
     code: "jr_counsellor_tiktok",
@@ -132,7 +132,7 @@ export const POSITION_CATALOG: readonly PositionDefinition[] = [
     department: "Engineering / IT",
     reportsTo: "founder_ceo",
     defaultSystemRole: "staff",
-    portalPath: "/portal/engineering",
+    portalPath: "/portal/software-engineer",
     description: "CRM development and system monitoring.",
   },
 ] as const;
@@ -147,6 +147,7 @@ export const PERMISSION_MODULE_KEYS = [
   "common.notifications",
   "common.profile",
   "common.followups",
+  "common.training",
   "leads.centre",
   "leads.course_finder",
   "admin.dashboard",

@@ -51,12 +51,15 @@ export async function AttendanceCenter({
 }) {
   await connection();
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("attendance")
     .select("id, employee_id, work_date, check_in_at, check_out_at")
     .order("work_date", { ascending: false })
     .order("check_in_at", { ascending: false })
     .limit(100);
+  // Staff view is always personal, even for managers who also hold the HR role.
+  if (role === "staff") query = query.eq("employee_id", userId);
+  const { data, error } = await query;
 
   const rows = (data ?? []) as AttendanceRecord[];
   let names = new Map<string, string>();

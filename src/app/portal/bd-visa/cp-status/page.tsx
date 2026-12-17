@@ -1,8 +1,11 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 import { CreateCpStatusForm } from "@/components/portal/cp-status-form";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "CP Status | Global Guidance" };
 
@@ -38,7 +41,7 @@ export default async function BdCpStatusPage() {
         />
         <div className="space-y-3">
           {statusRes.error ? (
-            <p className="text-sm text-amber-800">{statusRes.error.message}</p>
+            <p className="text-sm text-amber-800">{dbErrorMessage(statusRes.error.message)}</p>
           ) : (statusRes.data ?? []).length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">No CP status rows yet.</p>
           ) : (

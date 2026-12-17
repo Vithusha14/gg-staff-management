@@ -175,6 +175,25 @@ async function taskShape(supabase: Supabase, userId: string): Promise<TaskShape>
   };
 }
 
+/**
+ * Insert task rows, dropping any column the live table does not have yet
+ * (e.g. `attendance_id` before its migration is applied) and retrying.
+ */
+async function insertTaskRows(supabase: Supabase, rows: Record<string, unknown>[]) {
+  let current = rows;
+  let result = await supabase.from("tasks").insert(current);
+  for (let attempt = 0; attempt < 8 && result.error; attempt += 1) {
+    const missing = /Could not find the '([a-z_]+)' column/i.exec(result.error.message)?.[1];
+    if (!missing || !current.some((row) => missing in row)) break;
+    current = current.map((row) => {
+      const { [missing]: _dropped, ...rest } = row;
+      return rest;
+    });
+    result = await supabase.from("tasks").insert(current);
+  }
+  return result;
+}
+
 function buildTaskRow(
   shape: TaskShape,
   userId: string,
@@ -464,7 +483,7 @@ export async function buildTodoListAction(input: BuildTodoInput): Promise<Action
   );
   const missingRows = rows.filter((row) => !existingToday.has(String(row.title).toLocaleLowerCase()));
   if (missingRows.length) {
-    const tasks = await supabase.from("tasks").insert(missingRows.slice(0, 80));
+    const tasks = await insertTaskRows(supabase, missingRows.slice(0, 80));
     if (tasks.error) {
       return { ok: false, message: failMessage("Tasks could not be generated", tasks.error) };
     }
@@ -496,7 +515,7 @@ export async function quickAddTaskAction(
     .eq("work_date", date)
     .maybeSingle();
 
-  const { error } = await supabase.from("tasks").insert(
+  const { error } = await insertTaskRows(supabase, [
     buildTaskRow(shape, profile.id, {
       title: clean,
       priority: opts?.priority && TASK_PRIORITIES.some((p) => p.value === opts.priority) ? opts.priority : "normal",
@@ -506,7 +525,7 @@ export async function quickAddTaskAction(
       category: opts?.category ?? "custom",
       attendanceId: att.data ? String(att.data.id) : null,
     }),
-  );
+  ]);
   if (error) return { ok: false, message: failMessage("Task could not be added", error) };
   refresh();
   return { ok: true, message: "Task added." };

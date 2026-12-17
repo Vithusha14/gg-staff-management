@@ -264,25 +264,25 @@ export function EndOfDayReportForm({
       {locked ? (
         <p
           role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200"
         >
           Report status: <strong className="capitalize">{eodStatus.replaceAll("_", " ")}</strong>. Check out from
           the Dashboard when you leave.
         </p>
       ) : (
-        <p className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-950">
+        <p className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-medium text-amber-950 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-100">
           File this report before you leave. Task/lead totals are calculated automatically. Submitting does not check
           you out.
         </p>
       )}
 
       {notice ? (
-        <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+        <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
           {notice}
         </p>
       ) : null}
       {error ? (
-        <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+        <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
           {error}
         </p>
       ) : null}
@@ -535,7 +535,7 @@ export function EndOfDayReportForm({
               </div>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <div>
-                  <p className="text-[11px] font-semibold text-emerald-800">Completed</p>
+                  <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">Completed</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
                     {(completedTitles.length ? completedTitles : ["None"]).map((t) => (
                       <li key={t}>{t}</li>
@@ -626,7 +626,7 @@ export function EndOfDayReportForm({
                     onClick={() => setSelectedContactId(c.id)}
                     className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
                       selectedContact?.id === c.id
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-900"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200"
                         : "border-[var(--border)] text-[var(--text-primary)]"
                     }`}
                   >

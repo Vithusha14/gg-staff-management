@@ -36,7 +36,10 @@ export function StaffPasswordResetForm({
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <h3 className="text-sm font-bold text-slate-900">Reset temporary password</h3>
+      <h3 className="text-sm font-bold text-slate-900">Set a new password</h3>
+      <p className="mt-1 text-sm text-slate-600">
+        The password they use now is stored encrypted, so it cannot be shown. Set a new one and share it with them.
+      </p>
       <p className="mt-1 text-sm text-slate-600">
         Existing passwords are never shown. Setting a temporary password forces a change at next
         login.

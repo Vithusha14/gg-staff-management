@@ -1,3 +1,4 @@
+import { EmployeeOverview } from "@/components/portal/employee-overview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FileClock, Handshake, Wallet } from "lucide-react";
@@ -19,6 +20,7 @@ export default async function BdExecutiveDashboard() {
 
   return (
     <div className="space-y-6">
+      <EmployeeOverview profile={profile} />
       <SectionHeading
         eyebrow="BD Executive"
         title="Field BD Workspace"

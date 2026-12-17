@@ -1,7 +1,10 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Content Performance | Global Guidance" };
 
@@ -23,7 +26,7 @@ export default async function Page() {
     <div className="space-y-6">
       <SectionHeading eyebrow="Jr Counsellor" title="Content Performance Tracking" description="TikTok content status rollup." />
       {error ? (
-        <p className="text-sm text-amber-800">{error.message}</p>
+        <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
       ) : (
         <ul className="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--bg-card)]">
           {[...counts.entries()].map(([status, count]) => (

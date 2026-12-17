@@ -7,6 +7,8 @@ import { requireRole } from "@/lib/auth/server";
 import { getStaffAssignees, isLeadWorkflowReady } from "@/lib/leads/server";
 import { loadLeadCentreData } from "@/lib/leads/load-lead-centre";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Lead Centre | Global Guidance" };
 
 export default async function AdminLeadCentrePage({

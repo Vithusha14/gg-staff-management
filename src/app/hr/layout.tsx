@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { RoleDashboardShell } from "@/components/dashboard/role-dashboard-shell";
+import { EmployeeShell } from "@/components/portal/employee-shell";
 import { requireRole } from "@/lib/auth/server";
 
 export const instant = false;
@@ -12,7 +12,7 @@ async function AuthorizedHrLayout({
   const profile = await requireRole("hr_manager");
 
   return (
-    <RoleDashboardShell profile={profile}>{children}</RoleDashboardShell>
+    <EmployeeShell profile={profile}>{children}</EmployeeShell>
   );
 }
 

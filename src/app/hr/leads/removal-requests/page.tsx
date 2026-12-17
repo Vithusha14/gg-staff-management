@@ -5,6 +5,8 @@ import { LeadWorkflowUnavailable } from "@/components/leads/lead-workflow-unavai
 import { requireRole } from "@/lib/auth/server";
 import { isLeadWorkflowReady } from "@/lib/leads/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Lead Removal Requests | Global Guidance",
 };

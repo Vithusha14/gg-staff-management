@@ -1,7 +1,10 @@
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { Metadata } from "next";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Content Calendar | Global Guidance" };
 
@@ -19,7 +22,7 @@ export default async function Page() {
     <div className="space-y-6">
       <SectionHeading eyebrow="Marketing" title="Content Calendar" description="Scheduled and in-flight content items." />
       {error ? (
-        <p className="text-sm text-amber-800">{error.message}</p>
+        <p className="text-sm text-amber-800">{dbErrorMessage(error.message)}</p>
       ) : (
         <ul className="space-y-2">
           {(data ?? []).map((row) => (

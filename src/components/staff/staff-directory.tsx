@@ -15,10 +15,13 @@ import {
 } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { StaffAvatar } from "@/components/staff/staff-avatar";
 import { getPositionLabel } from "@/lib/positions/catalog";
+import { DAY_STATUS_STYLES, type DaySnapshot } from "@/lib/staff/day-status";
 import {
   getStaffDepartments,
   getStaffList,
+  getTodaySnapshots,
   type StaffListFilters,
 } from "@/lib/staff/server";
 import { getStaffFullName } from "@/lib/staff/types";
@@ -64,27 +67,14 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
-function initials(name: string) {
+function DayBadge({ snapshot }: { snapshot: DaySnapshot }) {
   return (
-    name
-      .split(/[\s\-_]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "?"
-  );
-}
-
-function Avatar({ name, large = false }: { name: string; large?: boolean }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-100 to-indigo-100 font-bold text-sky-900 ring-1 ring-slate-200 ${
-        large ? "size-14 text-lg" : "size-10 text-sm"
-      }`}
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${DAY_STATUS_STYLES[snapshot.kind]}`}
     >
-      {initials(name)}
-    </div>
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {snapshot.label}
+    </span>
   );
 }
 
@@ -154,6 +144,7 @@ export async function StaffDirectory({
     getStaffList(filters),
     getStaffDepartments(),
   ]);
+  const snapshots = result.ok ? await getTodaySnapshots(result.rows) : {};
   const params = {
     search: filters.search,
     role: filters.role,
@@ -370,7 +361,7 @@ export async function StaffDirectory({
                   }`}
                 >
                   <Table2 aria-hidden="true" className="size-3.5" />
-                  Table
+                  List
                 </Link>
               </div>
             </div>
@@ -383,6 +374,7 @@ export async function StaffDirectory({
                 const positionLabel = person.position_code
                   ? getPositionLabel(person.position_code)
                   : null;
+                const today = snapshots[person.id];
                 return (
                   <Link
                     key={person.id}
@@ -390,8 +382,8 @@ export async function StaffDirectory({
                     className="group flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <Avatar name={name} large />
-                      <StatusPill status={person.employment_status} />
+                      <StaffAvatar name={name} avatarPath={person.avatar_path} large />
+                      {today ? <DayBadge snapshot={today} /> : <StatusPill status={person.employment_status} />}
                     </div>
 
                     <div className="mt-4 min-w-0">
@@ -399,11 +391,12 @@ export async function StaffDirectory({
                         {name}
                       </h3>
                       <p className="truncate text-sm text-[var(--text-secondary)]">
-                        {person.job_title || <Muted>No title set</Muted>}
+                        {positionLabel || person.job_title || <Muted>No title set</Muted>}
                       </p>
-                      {positionLabel ? (
-                        <p className="mt-1 truncate text-xs font-semibold text-sky-700 dark:text-sky-300">
-                          {positionLabel}
+                      {today ? (
+                        <p className="mt-1 truncate text-xs text-[var(--text-muted)]">
+                          {today.time ?? "—"}
+                          {today.place ? ` · ${today.place}` : ""}
                         </p>
                       ) : null}
                     </div>
@@ -445,7 +438,7 @@ export async function StaffDirectory({
                     </ul>
 
                     <p className="mt-4 text-xs font-bold text-sky-700 group-hover:text-sky-500 dark:text-sky-300">
-                      Open profile →
+                      View profile →
                     </p>
                   </Link>
                 );
@@ -490,7 +483,8 @@ export async function StaffDirectory({
                         Department
                       </SortLink>
                     </th>
-                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Today</th>
+                    <th className="px-5 py-3">Employment</th>
                     <th className="px-5 py-3">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -499,19 +493,21 @@ export async function StaffDirectory({
                 <tbody className="divide-y divide-slate-100">
                   {result.rows.map((person) => {
                     const name = getStaffFullName(person);
+                    const today = snapshots[person.id];
+                    const positionLabel = person.position_code
+                      ? getPositionLabel(person.position_code)
+                      : null;
                     return (
                       <tr key={person.id} className="hover:bg-slate-50/70">
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
-                            <Avatar name={name} />
+                            <StaffAvatar name={name} avatarPath={person.avatar_path} />
                             <div className="min-w-0">
                               <p className="truncate font-semibold text-slate-900">
                                 {name}
                               </p>
                               <p className="truncate text-xs text-slate-500">
-                                {person.username
-                                  ? `@${person.username}`
-                                  : person.job_title || "No title set"}
+                                {positionLabel || person.job_title || "No title set"}
                               </p>
                             </div>
                           </div>
@@ -538,6 +534,15 @@ export async function StaffDirectory({
                         </td>
                         <td className="px-5 py-3 text-slate-600">
                           {person.department || <Muted>-</Muted>}
+                        </td>
+                        <td className="px-5 py-3">
+                          <div className="space-y-1">
+                            {today ? <DayBadge snapshot={today} /> : <StatusPill status={person.employment_status} />}
+                            <p className="text-xs text-slate-500">
+                              {today?.time ?? "—"}
+                              {today?.place ? ` · ${today.place}` : ""}
+                            </p>
+                          </div>
                         </td>
                         <td className="px-5 py-3">
                           <StatusPill status={person.employment_status} />

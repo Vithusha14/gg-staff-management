@@ -4,6 +4,8 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "HR Activity | Global Guidance" };
 
 export default async function AdminHrActivityPage() {

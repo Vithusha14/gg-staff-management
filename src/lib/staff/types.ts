@@ -17,6 +17,8 @@ export const staffProfileSchema = z.object({
   username: z.string().nullable().optional(),
   work_email: z.string().nullable(),
   phone: z.string().nullable(),
+  address: z.string().nullable().optional(),
+  avatar_path: z.string().nullable().optional(),
   department: z.string().nullable(),
   job_title: z.string().nullable(),
   // Unknown / legacy codes soften to null so one bad row cannot blank the directory
@@ -50,6 +52,7 @@ export type StaffFormState = {
       | "temporary_password"
       | "work_email"
       | "phone"
+      | "address"
       | "department"
       | "job_title"
       | "position_code"

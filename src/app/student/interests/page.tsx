@@ -3,6 +3,8 @@ import { MyInterestsPanel } from "@/components/student/my-interests-panel";
 import { listProgrammeShortlistAction } from "@/app/course-finder-actions";
 import { requireRole } from "@/lib/auth/server";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "My Interests | Global Guidance",
 };

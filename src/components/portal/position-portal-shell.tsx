@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
+import { PortalBreadcrumbs } from "@/components/portal/portal-breadcrumbs";
 import { Bell, CalendarDays, ChevronDown, UserRound } from "lucide-react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
@@ -51,7 +52,7 @@ export async function PositionPortalShell({
   positionCode: PositionCode;
   children: ReactNode;
 }) {
-  const paths = commonModulePaths(profile.role);
+  const paths = commonModulePaths(profile);
   const [presence, unread] = await Promise.all([
     loadPresence(profile.id),
     loadUnreadCount(profile.id),
@@ -83,7 +84,7 @@ export async function PositionPortalShell({
                 initialStatus={presence.status}
                 initialBranch={presence.branch}
                 attendancePath={paths.attendance}
-                canCheckout={profile.role === "staff"}
+                canCheckout={profile.role !== "admin"}
               />
 
               <details className="group relative hidden sm:block">
@@ -139,6 +140,9 @@ export async function PositionPortalShell({
         </header>
 
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
+          <Suspense fallback={null}>
+            <PortalBreadcrumbs positionCode={positionCode} role={profile.role} />
+          </Suspense>
           {children}
         </main>
         <ReminderWatcher />

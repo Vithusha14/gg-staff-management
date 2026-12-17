@@ -5,8 +5,11 @@ import {
   CreateStudentApplicationForm,
   UpdateApplicationStatusForm,
 } from "@/components/admin/phase5-forms";
+
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export const metadata: Metadata = { title: "Student Applications | Global Guidance" };
 

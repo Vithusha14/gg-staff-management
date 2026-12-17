@@ -3,6 +3,8 @@ import { EventsList } from "@/components/events/events-list";
 import { requireRole } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Company Events | HR",
 };

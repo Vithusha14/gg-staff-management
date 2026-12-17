@@ -24,6 +24,8 @@ import {
   type Row,
 } from "./leave-logic";
 
+
+export const instant = false;
 export const metadata: Metadata = { title: "HR Leave | Global Guidance" };
 
 const card = "rounded-xl border border-[var(--border)] bg-[var(--bg-card)]";

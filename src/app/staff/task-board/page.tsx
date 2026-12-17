@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireRole } from "@/lib/auth/server";
+import { requireEmployee } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { TIMEZONE, isDoneStatus, leadStage } from "../dashboard/daily-config";
 import { TaskBoard, type BoardTask, type Rank } from "./task-board";
@@ -30,7 +30,7 @@ function rankOf(priority: unknown): Rank {
 }
 
 export default async function TaskBoardPage() {
-  const profile = await requireRole("staff");
+  const profile = await requireEmployee();
   const supabase = await createClient();
   const now = new Date();
   const today = dayKey(now);

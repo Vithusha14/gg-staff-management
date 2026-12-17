@@ -6,6 +6,8 @@ import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { UsersRound, Wallet } from "lucide-react";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Payroll Overview | Global Guidance" };
 
 export default async function AdminPayrollPage() {
