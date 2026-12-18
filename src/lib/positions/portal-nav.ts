@@ -104,7 +104,7 @@ export function getPortalNavGroups(
       { label: "Communication Centre", href: common.communications, icon: MessageSquare },
       { label: "Notifications", href: common.notifications, icon: Bell },
       { label: "My Profile", href: common.profile, icon: UserRound },
-      { label: "My Documents", href: common.documents, icon: FolderOpen },
+      { label: "Documents", href: "/staff/personal-documents", icon: FolderOpen },
       { label: "Work Reports", href: common.dailyReports, icon: ChartNoAxesCombined },
     ],
   };
@@ -124,7 +124,28 @@ export function getPortalNavGroups(
     });
   }
 
+  if (showsMyDocuments(positionCode) && !taken.has(common.documents)) {
+    const item: PortalNavItem = { label: "My Documents", href: common.documents, icon: FileText };
+    if (workspace.length === 0) {
+      workspace.push({ label: "Position Workspace", items: [item] });
+    } else {
+      workspace[0].items.push(item);
+    }
+  }
+
   return [overview, myWork, services, ...workspace];
+}
+
+/** Lead documents and e-sign. These positions do not use that page. */
+const MY_DOCUMENTS_HIDDEN = new Set<PositionCode>([
+  "software_engineer",
+  "comms_coordinator",
+  "marketing_social_lead",
+  "front_desk",
+]);
+
+export function showsMyDocuments(positionCode: string | null | undefined) {
+  return !positionCode || !MY_DOCUMENTS_HIDDEN.has(positionCode as PositionCode);
 }
 
 function positionWorkspaceGroups(
@@ -300,7 +321,6 @@ function legacyPositionGroups(
         label: "BD Executive",
         items: [
           { label: "Dashboard", href: "/portal/bd-executive", icon: LayoutDashboard },
-          { label: "Lead Capture", href: "/staff/leads/new", icon: ClipboardList },
           { label: "Partners", href: "/portal/bd-executive/partners", icon: Handshake },
           { label: "Partner Comms", href: "/portal/bd-executive/partner-comms", icon: Building2 },
           { label: "Field Visits", href: "/portal/bd-executive/field-visits", icon: MapPin },
@@ -356,7 +376,6 @@ function legacyPositionGroups(
           { label: "Dashboard", href: "/portal/front-desk", icon: LayoutDashboard },
           { label: "Visitor Log", href: "/portal/front-desk/visitors", icon: Users },
           { label: "Appointments", href: "/portal/front-desk/appointments", icon: CalendarDays },
-          { label: "Walk-in Lead", href: "/staff/leads/new", icon: ClipboardList },
           { label: "Visitor History", href: "/portal/front-desk/history", icon: FileClock },
           { label: "Petty Cash", href: "/staff/petty-cash", icon: Wallet },
           { label: "Daily Report", href: "/portal/front-desk/reports", icon: ChartNoAxesCombined },

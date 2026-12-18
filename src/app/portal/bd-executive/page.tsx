@@ -38,7 +38,6 @@ export default async function BdExecutiveDashboard() {
       </div>
       <div className="flex flex-wrap gap-2">
         {[
-          ["Capture lead", "/staff/leads/new"],
           ["Partners", "/portal/bd-executive/partners"],
           ["Partner comms", "/portal/bd-executive/partner-comms"],
           ["Field visits", "/portal/bd-executive/field-visits"],

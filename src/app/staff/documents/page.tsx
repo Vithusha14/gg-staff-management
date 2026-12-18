@@ -9,7 +9,10 @@ import {
 
 import type { LeadAttachment } from "@/app/lead-attachment-actions";
 import { requireEmployee } from "@/lib/auth/server";
+import { getHomePath } from "@/lib/positions/paths";
+import { showsMyDocuments } from "@/lib/positions/portal-nav";
 import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
@@ -19,6 +22,7 @@ const BUCKET = "lead-attachments";
 
 export default async function StaffDocumentsPage() {
   const profile = await requireEmployee();
+  if (!showsMyDocuments(profile.positionCode)) redirect(getHomePath(profile));
   const supabase = await createClient();
 
   const [leadsRes, checklistsRes, itemsRes, agreementsRes, interviewsRes] = await Promise.all([

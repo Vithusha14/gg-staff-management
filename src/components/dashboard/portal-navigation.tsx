@@ -191,6 +191,7 @@ const staffGroups: NavigationGroup[] = [
       { label: "Course Finder", href: "/staff/course-finder", icon: Search },
       { label: "Red Flags", href: "/staff/leads/red-flags", icon: CircleAlert },
       { label: "Add Lead", href: "/staff/leads/new", icon: UserPlus },
+      { label: "Documents", href: "/staff/personal-documents", icon: FileText },
       { label: "Documents & E-sign", href: "/staff/documents", icon: FileText },
       { label: "My Reminders", href: "/staff/reminders", icon: Bell },
       { label: "My Leave", href: "/staff/leave", icon: CalendarDays },
@@ -254,15 +255,27 @@ function useSidebarCollapsed() {
   return { collapsed, toggle, ready };
 }
 
+function navigationGroups(role: AppRole, positionCode?: string | null): NavigationGroup[] {
+  const groups = groupByRole[role];
+  if (role !== "staff" || positionCode === "student_counsellor") return groups;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.href !== "/staff/leads/new"),
+  }));
+}
+
 function NavigationLinks({
   role,
+  positionCode,
   collapsed = false,
 }: {
   role: AppRole;
+  positionCode?: string | null;
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
-  const matchingItem = groupByRole[role]
+  const groups = navigationGroups(role, positionCode);
+  const matchingItem = groups
     .flatMap((group) => group.items)
     .filter(
       (item) =>
@@ -272,7 +285,7 @@ function NavigationLinks({
 
   return (
     <nav aria-label="Primary navigation" className="space-y-6">
-      {groupByRole[role].map((group) => (
+      {groups.map((group) => (
         <section key={group.label}>
           {!collapsed ? (
             <h2 className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
@@ -359,7 +372,13 @@ function SidebarToggleButton({
   );
 }
 
-export function PortalNavigation({ role }: { role: AppRole }) {
+export function PortalNavigation({
+  role,
+  positionCode,
+}: {
+  role: AppRole;
+  positionCode?: string | null;
+}) {
   const { collapsed, toggle, ready } = useSidebarCollapsed();
   const isCollapsed = ready && collapsed;
 
@@ -397,7 +416,7 @@ export function PortalNavigation({ role }: { role: AppRole }) {
           <SidebarToggleButton collapsed={isCollapsed} onToggle={toggle} />
         </div>
 
-        <NavigationLinks role={role} collapsed={isCollapsed} />
+          <NavigationLinks role={role} positionCode={positionCode} collapsed={isCollapsed} />
 
         {isCollapsed ? (
           <button
@@ -428,7 +447,7 @@ export function PortalNavigation({ role }: { role: AppRole }) {
           <span className="hidden text-xs text-[var(--text-muted)] group-open:inline">Close</span>
         </summary>
         <div className="max-h-[65vh] overflow-y-auto px-4 pb-5">
-          <NavigationLinks role={role} collapsed={false} />
+          <NavigationLinks role={role} positionCode={positionCode} collapsed={false} />
         </div>
       </details>
     </>

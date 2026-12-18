@@ -28,7 +28,7 @@ export default async function FrontDeskDashboard() {
       <SectionHeading
         eyebrow="Front Desk"
         title="Reception Dashboard"
-        description="Visitors, appointments, walk-in leads and authorized petty cash entries."
+        description="Visitors, appointments, and authorized petty cash entries."
       />
       {visitorsToday.error ? (
         <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
@@ -44,7 +44,6 @@ export default async function FrontDeskDashboard() {
         {[
           ["Visitor log", "/portal/front-desk/visitors"],
           ["Appointments", "/portal/front-desk/appointments"],
-          ["Walk-in lead", "/staff/leads/new"],
           ["Visitor history", "/portal/front-desk/history"],
           ["Petty cash", "/staff/petty-cash"],
           ["Daily report", "/portal/front-desk/reports"],

@@ -1576,6 +1576,13 @@ export async function saveLeadAction(
     };
   }
 
+  if (isStaff && actor.positionCode !== "student_counsellor") {
+    return {
+      status: "error",
+      message: "Only a Student Counsellor can create a lead.",
+    };
+  }
+
   const insertRow = {
     ...values,
     assigned_to: isStaff ? actor.id : values.assigned_to,

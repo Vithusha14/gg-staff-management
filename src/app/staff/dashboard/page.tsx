@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { isPositionCode } from "@/lib/positions/catalog";
-import { getHomePath, usesExistingStaffPortal } from "@/lib/positions/paths";
+import { canCreateLead, getHomePath, usesExistingStaffPortal } from "@/lib/positions/paths";
 import { getFocusAreasFor, positionUsesLeads } from "@/lib/staff-daily/types";
 import {
   Bell,
@@ -549,7 +549,9 @@ export default async function StaffDashboardPage({
               { label: "Log a Call", href: "/staff/leads/centre?tab=phone_calls", primary: true, icon: Phone },
               { label: "Send WhatsApp", href: "/staff/communications", icon: MessageSquare },
               { label: "Add Task", href: "/staff/task-board", icon: ListTodo },
-              { label: "Add Lead", href: "/staff/leads/new", icon: Plus },
+              ...(canCreateLead(profile)
+                ? [{ label: "Add Lead", href: "/staff/leads/new", icon: Plus }]
+                : []),
               { label: "New Reminder", href: "/staff/reminders", icon: Bell },
             ].map((a) => (
               <Link

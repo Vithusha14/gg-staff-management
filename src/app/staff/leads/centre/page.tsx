@@ -5,6 +5,7 @@ import { LeadWorkflowUnavailable } from "@/components/leads/lead-workflow-unavai
 import { requireRole } from "@/lib/auth/server";
 import { isLeadWorkflowReady } from "@/lib/leads/server";
 import { loadLeadCentreData } from "@/lib/leads/load-lead-centre";
+import { canCreateLead } from "@/lib/positions/paths";
 
 export const instant = false;
 
@@ -45,7 +46,7 @@ export default async function StaffLeadCentrePage({
         basePath="/staff/leads/centre"
         backHref="/staff/leads"
         backLabel="My follow-ups only →"
-        createLeadHref="/staff/leads/new"
+        createLeadHref={canCreateLead(profile) ? "/staff/leads/new" : undefined}
         allowRemovalRequest
       />
     </Suspense>

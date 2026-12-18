@@ -87,7 +87,7 @@ export async function RoleDashboardShell({
     (profile.role === "staff" ? "Staff" : roleLabel);
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
-      <PortalNavigation role={profile.role} />
+      <PortalNavigation role={profile.role} positionCode={profile.positionCode} />
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur">
           <div className="flex min-h-[64px] items-center gap-3 px-4 sm:px-6 lg:px-8">
@@ -167,7 +167,7 @@ export async function RoleDashboardShell({
             <GlobalSearch role={profile.role} />
           </div>
           <div className="lg:hidden">
-            <PortalNavigation role={profile.role} />
+            <PortalNavigation role={profile.role} positionCode={profile.positionCode} />
           </div>
         </header>
 

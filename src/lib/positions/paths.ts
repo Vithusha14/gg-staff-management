@@ -32,6 +32,12 @@ export function usesExistingStaffPortal(positionCode: string | null | undefined)
   return positionCode === "student_counsellor";
 }
 
+/** Create Lead is limited to Admin/CEO, HR, and Student Counsellor. */
+export function canCreateLead(subject: { role: AppRole; positionCode?: string | null }): boolean {
+  if (subject.role === "admin" || subject.role === "hr_manager") return true;
+  return subject.positionCode === "student_counsellor";
+}
+
 /** Positioned employees (every position except Founder & CEO) share one employee portal flow. */
 function usesEmployeePortal(subject: ModulePathSubject): boolean {
   if (typeof subject === "string") return false;
