@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "fs/promises";
 import path from "path";
 import type { Programme, StudyLevel } from "@/lib/courses/types";
+import { attachStoredUniversityLogos } from "@/lib/courses/university-logos";
 import { createClient } from "@/lib/supabase/server";
 
 function parseCsv(text: string): string[][] {
@@ -203,7 +204,7 @@ export async function loadProgrammes(): Promise<Programme[]> {
     loadProgrammesFromCsv(),
   ]);
 
-  if (dbRows.length === 0) return csvRows;
+  if (dbRows.length === 0) return attachStoredUniversityLogos(csvRows);
 
   const seen = new Set(dbRows.map((p) => p.id.toLowerCase()));
   const seenNames = new Set(
@@ -217,5 +218,5 @@ export async function loadProgrammes(): Promise<Programme[]> {
     if (seen.has(key) || seenNames.has(nameKey)) continue;
     merged.push(row);
   }
-  return merged;
+  return attachStoredUniversityLogos(merged);
 }

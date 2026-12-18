@@ -16,6 +16,7 @@ import {
   recordFavouriteActivity,
   type ShortlistInterest,
 } from "@/lib/student/interests";
+import { ensureUniversityLogos } from "@/lib/courses/university-logos";
 import { universityInterestId } from "@/lib/student/interest-ids";
 
 export type QuoteActionResult =
@@ -872,6 +873,23 @@ export async function trackProgrammeDetailViewAction(input: {
   });
 
   return { ok: true };
+}
+
+const logoSeedSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  country: z.string().trim().max(80).optional().default(""),
+  city: z.string().trim().max(80).optional().default(""),
+  website: z.string().trim().max(300).optional().default(""),
+});
+
+export async function ensureUniversityLogosAction(input: unknown): Promise<
+  { ok: true; logos: Record<string, string>; covers: Record<string, string> } | { ok: false }
+> {
+  await requireAnyRole(["staff", "hr_manager", "admin", "student"]);
+  const parsed = z.array(logoSeedSchema).max(4).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const images = await ensureUniversityLogos(parsed.data);
+  return { ok: true, logos: images.logos, covers: images.covers };
 }
 
 function revalidateInterestPaths() {

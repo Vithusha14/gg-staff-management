@@ -19,6 +19,10 @@ export type Programme = {
   field: string;
   application_route: string;
   staff_notes: string;
+  /** Official logo stored on universities.logo_url. Null shows initials. */
+  logo_url?: string | null;
+  /** Campus photo stored on universities.cover_url. Null leaves the photo area plain. */
+  cover_url?: string | null;
 };
 
 export type ProgrammeQuotationItem = {

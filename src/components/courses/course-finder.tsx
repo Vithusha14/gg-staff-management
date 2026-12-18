@@ -15,6 +15,7 @@ import {
   Building2,
   CalendarDays,
   Check,
+  ChevronRight,
   ExternalLink,
   FileText,
   Handshake,
@@ -27,6 +28,7 @@ import {
 import {
   assignProgrammesToLeadAction,
   expressProgrammeInterestAction,
+  ensureUniversityLogosAction,
   listProgrammeShortlistAction,
   saveProgrammeQuotationAction,
   searchLeadsForAssignAction,
@@ -86,6 +88,87 @@ function avatarTone(name: string) {
   return UNI_AVATAR[hash];
 }
 
+function LogoPlate({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+  const [broken, setBroken] = useState(false);
+  const showLogo = Boolean(logoUrl) && !broken;
+  return (
+    <span className="relative z-10 flex h-[4.75rem] w-36 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+      {showLogo ? (
+        <img
+          src={logoUrl ?? ""}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="h-full max-h-full min-h-0 w-full max-w-full min-w-0 object-contain"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <span className="text-sm font-black tracking-tight text-slate-800">{universityInitials(name)}</span>
+      )}
+    </span>
+  );
+}
+
+function CampusPhoto({ src }: { src: string | null }) {
+  const [broken, setBroken] = useState(false);
+  if (!src || broken) {
+    return <div className="h-full w-full bg-gradient-to-br from-slate-300 via-slate-400 to-slate-600" />;
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className="h-full w-full object-cover"
+      onError={() => setBroken(true)}
+    />
+  );
+}
+
+function partnerPlace(city: string, country: string) {
+  const short = country === "United Kingdom" ? "UK" : country === "United States" ? "USA" : country;
+  return [city, short].filter(Boolean).join(", ");
+}
+
+function UniversityMark({
+  name,
+  logoUrl,
+  box = "h-9 w-16",
+}: {
+  name: string;
+  logoUrl?: string | null;
+  box?: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  if (!logoUrl || broken) {
+    return (
+      <span
+        className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-black tracking-tight text-white ${avatarTone(name)}`}
+      >
+        {universityInitials(name)}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`inline-flex ${box} shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white p-1`}
+    >
+      <img
+        src={logoUrl}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="max-h-full max-w-full object-contain"
+        onError={() => setBroken(true)}
+      />
+    </span>
+  );
+}
+
 type Props = {
   programmes: Programme[];
   basePath: string;
@@ -127,6 +210,9 @@ export function CourseFinder({
   const [shortlist, setShortlist] = useState<Set<string>>(
     () => new Set(initialShortlistIds),
   );
+  const [resolvedLogos, setResolvedLogos] = useState<Record<string, string>>({});
+  const [resolvedCovers, setResolvedCovers] = useState<Record<string, string>>({});
+  const logoLookupStopped = useRef(false);
   const [expressed, setExpressed] = useState<Set<string>>(() => new Set());
   const [detail, setDetail] = useState<Programme | null>(() => {
     const id = searchParams.get("detail");
@@ -253,6 +339,10 @@ export function CourseFinder({
         count: number;
         intakes: Set<string>;
         website: string;
+        logoUrl: string | null;
+        logoKnown: boolean;
+        coverUrl: string | null;
+        coverKnown: boolean;
       }
     >();
     for (const p of programmes) {
@@ -266,11 +356,19 @@ export function CourseFinder({
           count: 1,
           intakes: new Set(p.intake ? [p.intake] : []),
           website: p.website,
+          logoUrl: p.logo_url?.startsWith("https://") ? p.logo_url : null,
+          logoKnown: p.logo_url != null,
+          coverUrl: p.cover_url?.startsWith("https://") ? p.cover_url : null,
+          coverKnown: p.cover_url != null,
         });
       } else {
         existing.count += 1;
         if (p.intake) existing.intakes.add(p.intake);
         if (!existing.website && p.website) existing.website = p.website;
+        if (!existing.logoUrl && p.logo_url?.startsWith("https://")) existing.logoUrl = p.logo_url;
+        if (p.logo_url != null) existing.logoKnown = true;
+        if (!existing.coverUrl && p.cover_url?.startsWith("https://")) existing.coverUrl = p.cover_url;
+        if (p.cover_url != null) existing.coverKnown = true;
       }
     }
     return [...byUni.values()].map((u) => ({
@@ -278,6 +376,60 @@ export function CourseFinder({
       intakeLabel: summarizeIntakes(u.intakes),
     }));
   }, [programmes]);
+
+  function logoFor(name: string, stored: string | null) {
+    const resolved = resolvedLogos[name.trim().toLowerCase()];
+    if (resolved !== undefined) return resolved || null;
+    return stored;
+  }
+
+  function coverFor(name: string, stored: string | null) {
+    const resolved = resolvedCovers[name.trim().toLowerCase()];
+    if (resolved !== undefined) return resolved || null;
+    return stored;
+  }
+
+  useEffect(() => {
+    if (logoLookupStopped.current) return;
+    const pendingLogos = universityDirectory
+      .filter((uni) => {
+        const key = uni.name.trim().toLowerCase();
+        const logoPending = !uni.logoKnown && !(key in resolvedLogos);
+        const coverPending = !uni.coverKnown && !(key in resolvedCovers);
+        const campusRetry =
+          uni.logoKnown &&
+          !uni.logoUrl &&
+          Boolean(uni.city) &&
+          uni.name.toLowerCase().endsWith(uni.city.toLowerCase()) &&
+          !(key in resolvedLogos);
+        return logoPending || coverPending || campusRetry;
+      })
+      .sort((a, b) => b.count - a.count);
+    if (!pendingLogos.length) return;
+    let cancelled = false;
+    const batch = pendingLogos.slice(0, 4).map((uni) => ({
+      name: uni.name,
+      country: uni.country,
+      city: uni.city,
+      website: uni.website,
+    }));
+    ensureUniversityLogosAction(batch).then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        logoLookupStopped.current = true;
+        return;
+      }
+      if (!Object.keys(result.logos).length && !Object.keys(result.covers).length) {
+        logoLookupStopped.current = true;
+        return;
+      }
+      setResolvedLogos((current) => ({ ...current, ...result.logos }));
+      setResolvedCovers((current) => ({ ...current, ...result.covers }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [universityDirectory, resolvedLogos, resolvedCovers]);
 
   const facets = useMemo(() => {
     const countryMap = new Map<string, number>();
@@ -777,36 +929,57 @@ export function CourseFinder({
               View all partner universities →
             </button>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-1">
-            {facets.partners.map((u) => (
-              <button
-                key={u.name}
-                type="button"
-                onClick={() => openUniversityPrograms(u.name)}
-                className="flex w-[15.5rem] shrink-0 flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 text-left shadow-sm transition hover:border-sky-500/50 hover:bg-[var(--bg-card)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                    Direct Partner
-                  </span>
-                  <span
-                    className={`inline-flex size-9 items-center justify-center rounded-xl text-[11px] font-black text-white ${avatarTone(u.name)}`}
-                  >
-                    {universityInitials(u.name)}
-                  </span>
-                </div>
-                <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--text-primary)]">
-                  {u.name}
-                </p>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">{u.city || u.country}</p>
-                <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                  <span className="text-xs font-semibold text-sky-700 dark:text-sky-300">
-                    {u.count} Programmes
-                  </span>
-                  <span className="truncate text-[11px] text-[var(--text-muted)]">{u.intakeLabel}</span>
-                </div>
-              </button>
-            ))}
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {facets.partners.map((u) => {
+              const place = partnerPlace(u.city, u.country);
+              const intakes = u.intakeLabel === "—" ? "—" : u.intakeLabel.split(" - ").join(" · ");
+              return (
+                <button
+                  key={u.name}
+                  type="button"
+                  onClick={() => openUniversityPrograms(u.name)}
+                  className="flex w-72 shrink-0 flex-col rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div className="relative h-36 overflow-hidden rounded-t-2xl">
+                    <CampusPhoto src={coverFor(u.name, u.coverUrl)} />
+                    <span className="absolute left-3 top-3 z-10 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
+                      Direct Partner
+                    </span>
+                  </div>
+                  <div className="flex flex-1 flex-col px-4 pb-4">
+                    <div className="relative z-10 -mt-10">
+                      <LogoPlate name={u.name} logoUrl={logoFor(u.name, u.logoUrl)} />
+                    </div>
+                    <p className="mt-3 line-clamp-2 min-h-12 text-base font-bold leading-6 text-slate-950">
+                      {u.name}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-sm text-slate-500">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <img
+                          src={`https://flagcdn.com/24x18/${countryCode(u.country).toLowerCase()}.png`}
+                          alt=""
+                          width={20}
+                          height={14}
+                          className="h-3.5 w-5 shrink-0 rounded-sm object-cover"
+                        />
+                        <span className="truncate">{place}</span>
+                      </span>
+                      <ChevronRight className="size-4 shrink-0" aria-hidden />
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                      <div>
+                        <p className="text-sm font-bold text-slate-950">{u.count}</p>
+                        <p className="text-xs text-slate-500">Programmes</p>
+                      </div>
+                      <div>
+                        <p className="truncate text-sm font-bold text-slate-950">{intakes}</p>
+                        <p className="text-xs text-slate-500">Intakes</p>
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       ) : null}
@@ -961,11 +1134,7 @@ export function CourseFinder({
                             onClick={() => openUniversityPrograms(u.name)}
                             className="flex flex-1 items-start gap-3 text-left"
                           >
-                            <span
-                              className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-[11px] font-black tracking-tight text-white ${avatarTone(u.name)}`}
-                            >
-                              {universityInitials(u.name)}
-                            </span>
+                            <UniversityMark name={u.name} logoUrl={logoFor(u.name, u.logoUrl)} box="h-11 w-20" />
                             <div className="min-w-0 flex-1">
                               <p className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--text-primary)]">
                                 {u.name}
@@ -1139,9 +1308,12 @@ export function CourseFinder({
                   className="flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm"
                 >
                   <div className={`relative min-h-36 bg-gradient-to-br ${tone} p-3`}>
-                    <span className="inline-flex max-w-[85%] rounded-full bg-slate-950/85 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm ring-1 ring-white/20">
-                      <span className="truncate">{p.university}</span>
-                    </span>
+                    <div className="flex items-center gap-2 pr-10">
+                      <UniversityMark name={p.university} logoUrl={logoFor(p.university, p.logo_url?.startsWith("https://") ? p.logo_url : null)} />
+                      <span className="inline-flex min-w-0 rounded-full bg-slate-950/85 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm ring-1 ring-white/20">
+                        <span className="truncate">{p.university}</span>
+                      </span>
+                    </div>
                     <button
                       type="button"
                       aria-label={fav ? "Remove from shortlist" : "Add to shortlist"}
@@ -1152,7 +1324,7 @@ export function CourseFinder({
                     >
                       <Heart className={`size-4 ${fav ? "fill-rose-400 text-rose-400" : ""}`} />
                     </button>
-                    <h3 className="mt-8 line-clamp-2 min-h-14 text-lg font-bold leading-snug text-white">
+                    <h3 className="mt-3 line-clamp-2 min-h-14 text-lg font-bold leading-snug text-white">
                       {p.program}
                     </h3>
                   </div>
@@ -1484,9 +1656,14 @@ export function CourseFinder({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
-              <span className="inline-flex size-10 items-center justify-center rounded-xl bg-violet-600 text-sm font-bold text-white">
-                {universityInitials(detail.university)}
-              </span>
+              <UniversityMark
+                name={detail.university}
+                logoUrl={logoFor(
+                  detail.university,
+                  detail.logo_url?.startsWith("https://") ? detail.logo_url : null,
+                )}
+                box="h-10 w-16"
+              />
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-[var(--text-primary)]">{detail.program}</h2>
                 <p className="text-sm text-[var(--text-muted)]">
