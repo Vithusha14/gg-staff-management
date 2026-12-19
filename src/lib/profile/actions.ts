@@ -6,6 +6,7 @@ import type { AppRole } from "@/lib/auth/types";
 import { logStaffAccountEvent } from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { hasDelegationContext, readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import { validateSettings, type ProfileSettings } from "./settings-config";
 
 export type ActionResult = { ok: boolean; message: string; photoUrl?: string };
@@ -49,29 +50,35 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
   const checked = validateSettings(input);
   if (!checked.ok) return { ok: false, message: checked.message };
   const settings = checked.value;
+  const delegation = await readDelegationStatusForRequest();
+  if (!delegation.active && await hasDelegationContext()) {
+    return { ok: false, message: "The impersonation session has expired. Exit impersonation before continuing." };
+  }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user || user.id !== actor.id) {
+  const { data: { user } } = delegation.active
+    ? { data: { user: null } }
+    : await supabase.auth.getUser();
+  if (!delegation.active && (!user || user.id !== actor.id)) {
     return { ok: false, message: "Your session has expired. Please sign in again." };
   }
 
-  const { error: authError } = await supabase.auth.updateUser({
-    data: {
-      full_name: settings.displayName,
-      settings,
-    },
-  });
-  if (authError) {
-    return { ok: false, message: `Could not save your settings: ${authError.message}` };
+  // Never send an Auth mutation through the preserved Admin session. Delegated
+  // profile edits update only the employee row under the employee JWT/RLS.
+  if (!delegation.active) {
+    const { error: authError } = await supabase.auth.updateUser({
+      data: { full_name: settings.displayName, settings },
+    });
+    if (authError) {
+      return { ok: false, message: `Could not save your settings: ${authError.message}` };
+    }
   }
 
+  const subjectId = actor.id;
   const { data: row } = await supabase
     .from("profiles")
     .select("*")
-    .eq("id", user.id)
+    .eq("id", subjectId)
     .maybeSingle();
 
   let profileWriteError: string | null = null;
@@ -106,7 +113,7 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
       const { error: profileError } = await supabase
         .from("profiles")
         .update(patch)
-        .eq("id", user.id);
+        .eq("id", subjectId);
       if (profileError) {
         profileWriteError = profileError.message;
         console.error("Profile row update failed.", profileError.message);
@@ -125,7 +132,7 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
     const { error: leadError } = await leadClient
       .from("leads")
       .update(leadPatch)
-      .eq("student_user_id", user.id);
+      .eq("student_user_id", subjectId);
     if (leadError) {
       console.error("Linked lead profile sync failed.", leadError.message);
       // Auth/profile already saved — don't fail the whole save for lead sync.
@@ -155,6 +162,12 @@ export async function changePassword(input: {
 }): Promise<ActionResult> {
   const actor = await requireProfileActor();
   if (!actor.ok) return actor;
+  if (actor.role === "staff" || actor.role === "hr_manager") {
+    return { ok: false, message: "Ask Admin to change your password. Employees cannot change passwords themselves." };
+  }
+  if (await hasDelegationContext()) {
+    return { ok: false, message: "Password changes are unavailable during impersonation." };
+  }
 
   const current = typeof input?.current === "string" ? input.current : "";
   const next = typeof input?.next === "string" ? input.next : "";
@@ -225,7 +238,11 @@ export async function uploadProfilePhoto(formData: FormData): Promise<ActionResu
   const extension = PHOTO_TYPES[file.type];
   if (!extension) return { ok: false, message: "Use a JPG, PNG or WebP image." };
 
-  const admin = createAdminClient();
+  const delegated = await hasDelegationContext();
+  if (delegated && !(await readDelegationStatusForRequest()).active) {
+    return { ok: false, message: "The impersonation session has expired. Exit impersonation before continuing." };
+  }
+  const admin = delegated ? null : createAdminClient();
   const supabase = admin ?? (await createClient());
   const path = `${target}/avatar.${extension}`;
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -269,6 +286,9 @@ export async function uploadProfilePhoto(formData: FormData): Promise<ActionResu
 export async function signOutOtherSessions(): Promise<ActionResult> {
   const actor = await requireProfileActor();
   if (!actor.ok) return actor;
+  if (await hasDelegationContext()) {
+    return { ok: false, message: "Session management is unavailable during impersonation." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signOut({ scope: "others" });

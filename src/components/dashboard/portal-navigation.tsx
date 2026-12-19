@@ -28,6 +28,7 @@ import {
   ListTodo,
   MessageSquare,
   MessageSquareText,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
@@ -87,6 +88,7 @@ const adminGroups: NavigationGroup[] = [
     items: [
       { label: "All Staff", href: "/admin/staff", icon: Users },
       { label: "Create Staff", href: "/admin/staff/new", icon: UserPlus },
+      { label: "Password Requests", href: "/admin/staff/password-requests", icon: ShieldCheck },
       { label: "Staff Activity", href: "/admin/staff/activity", icon: Activity },
       { label: "Staff Follow-up", href: "/admin/staff/follow-up", icon: ChartNoAxesCombined },
       { label: "Positions & Permissions", href: "/admin/positions", icon: ShieldCheck },
@@ -122,6 +124,7 @@ const adminGroups: NavigationGroup[] = [
     label: "Collaboration",
     items: [
       { label: "Communication Centre", href: "/admin/communications", icon: MessageSquare },
+      { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
     ],
   },
   {
@@ -149,6 +152,7 @@ const hrGroups: NavigationGroup[] = [
       // Same personal-work ratio as Staff: overview → comms → tasks → EOD, then team tools
       { label: "HR Overview", href: "/hr/dashboard", icon: LayoutDashboard },
       { label: "Communication Centre", href: "/hr/communications", icon: MessageSquare },
+      { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
       { label: "My Tasks", href: "/hr/my-tasks", icon: ListTodo },
       { label: "End of Day Report", href: "/hr/end-of-day-report", icon: FileClock },
       { label: "Task Monitoring", href: "/hr/tasks", icon: ListTodo },
@@ -182,6 +186,7 @@ const staffGroups: NavigationGroup[] = [
     items: [
       { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
       { label: "Communication Centre", href: "/staff/communications", icon: MessageSquare },
+      { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
       { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Tasks", href: "/staff/task-board", icon: ListTodo },
       { label: "End of Day Report", href: "/staff/end-of-day-report", icon: FileClock },

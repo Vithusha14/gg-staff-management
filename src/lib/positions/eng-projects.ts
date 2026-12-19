@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type EngProject = {
@@ -57,12 +56,11 @@ export async function listEngProjects() {
 
 /** Active employees that can be added to a project (server-side lookup; names only). */
 export async function listEngMemberCandidates() {
-  const admin = createAdminClient();
-  if (!admin) return [] as { id: string; name: string }[];
-  const { data } = await admin
+  const supabase = await createClient();
+  const { data } = await supabase
     .from("profiles")
     .select("id, first_name, last_name, position_code")
-    .in("role", ["staff", "hr_manager", "admin"])
+    .eq("role", "staff")
     .eq("employment_status", "active")
     .order("first_name", { ascending: true })
     .limit(200);
@@ -83,18 +81,12 @@ export async function listEngMembers(projectIds: string[]) {
   if (rows.length === 0) return [] as EngMember[];
 
   const names = new Map<string, string>();
-  const admin = createAdminClient();
-  if (admin) {
-    const { data: people } = await admin
-      .from("profiles")
-      .select("id, first_name, last_name")
-      .in("id", [...new Set(rows.map((r) => String(r.profile_id)))]);
-    for (const p of people ?? []) {
-      names.set(
-        String(p.id),
-        [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || "Unnamed",
-      );
-    }
+  const { data: people } = await supabase
+    .from("profiles")
+    .select("id, first_name, last_name")
+    .in("id", [...new Set(rows.map((r) => String(r.profile_id)))]);
+  for (const p of people ?? []) {
+    names.set(String(p.id), [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || "Unnamed");
   }
   return rows.map((r) => ({
     project_id: String(r.project_id),

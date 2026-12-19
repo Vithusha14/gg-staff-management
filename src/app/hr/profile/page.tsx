@@ -4,6 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { ProfileSettingsForm, type ProfileInfo } from "./profile-settings";
 import { profilePhotoUrl } from "@/lib/profile/photo";
 import { parseSettings } from "./settings-config";
+import { readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
+import { loadLatestPasswordRequest } from "@/lib/password-requests/server";
+import { PasswordChangeRequestPanel } from "@/components/profile/password-change-request-panel";
 
 export const instant = false;
 
@@ -37,9 +40,8 @@ export default async function HrProfilePage() {
   const profile = await requireRole("hr_manager");
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  const user = (await readDelegationStatusForRequest()).active ? null : authUser;
 
   const { data } = await supabase
     .from("profiles")
@@ -48,7 +50,7 @@ export default async function HrProfilePage() {
     .maybeSingle();
   const row = (data ?? {}) as Row;
 
-  const email = user?.email ?? str(row, ["email"]) ?? "";
+  const email = profile.email ?? str(row, ["work_email", "email"]) ?? "";
   const metaName =
     typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
 
@@ -75,5 +77,12 @@ export default async function HrProfilePage() {
     photoUrl: profilePhotoUrl(str(row, ["avatar_path"])),
   };
 
-  return <ProfileSettingsForm initial={settings} info={info} />;
+  const passwordRequest = await loadLatestPasswordRequest(profile.id);
+
+  return (
+    <div className="space-y-5">
+      <ProfileSettingsForm initial={settings} info={info} allowPasswordChange={false} />
+      <PasswordChangeRequestPanel latestStatus={passwordRequest.status} requestedAt={passwordRequest.requestedAt} />
+    </div>
+  );
 }

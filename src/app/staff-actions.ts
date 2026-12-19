@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import {
@@ -11,8 +10,8 @@ import {
   normalizeUsername,
 } from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAppBaseUrl } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { hasDelegationContext, readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import {
   FOLLOWUP_TYPES,
   LEAD_STATUSES,
@@ -87,10 +86,10 @@ const positionCodeField = z.preprocess(
   ]).nullable(),
 );
 
-const tempPasswordSchema = z
+const employeePasswordSchema = z
   .string()
-  .min(12, "Temporary password must be at least 12 characters.")
-  .max(72, "Temporary password must be at most 72 characters.")
+  .min(12, "Password must be at least 12 characters.")
+  .max(72, "Password must be at most 72 characters.")
   .regex(/[A-Z]/, "Include at least one uppercase letter.")
   .regex(/[a-z]/, "Include at least one lowercase letter.")
   .regex(/[0-9]/, "Include at least one number.");
@@ -107,7 +106,7 @@ const employeeAccountSchema = z.object({
       /^[a-zA-Z][a-zA-Z0-9._-]*$/,
       "Username must start with a letter and use only letters, numbers, . _ -",
     ),
-  temporary_password: tempPasswordSchema,
+  password: employeePasswordSchema,
   work_email: z
     .string()
     .trim()
@@ -162,7 +161,7 @@ function getFieldErrors(error: z.ZodError): StaffFormState["fieldErrors"] {
         "first_name",
         "last_name",
         "username",
-        "temporary_password",
+        "password",
         "work_email",
         "phone",
         "department",
@@ -210,13 +209,14 @@ export async function createStaffAccountAction(
   _previousState: StaffFormState,
   formData: FormData,
 ): Promise<StaffFormState> {
-  const actor = await requireAnyRole(["admin", "hr_manager"]);
+  if (await hasDelegationContext()) return { status: "error", message: "Account provisioning is unavailable during impersonation." };
+  const actor = await requireRole("admin");
 
   const parsed = employeeAccountSchema.safeParse({
     first_name: formData.get("first_name"),
     last_name: formData.get("last_name"),
     username: formData.get("username"),
-    temporary_password: formData.get("temporary_password"),
+    password: formData.get("password"),
     work_email: formData.get("work_email") || null,
     phone: formData.get("phone") ?? "",
     department: formData.get("department") ?? "",
@@ -253,7 +253,7 @@ export async function createStaffAccountAction(
   const workEmail = parsed.data.work_email
     ? parsed.data.work_email.toLowerCase()
     : null;
-  const temporaryPassword = parsed.data.temporary_password;
+  const password = parsed.data.password;
 
   const { data: existingUsername } = await adminClient
     .from("profiles")
@@ -301,10 +301,10 @@ export async function createStaffAccountAction(
   const { data: created, error: createError } =
     await adminClient.auth.admin.createUser({
       email: authEmail,
-      password: temporaryPassword,
+      password,
       email_confirm: true,
       app_metadata: {
-        require_password_change: true,
+        require_password_change: false,
         login_username: username,
       },
       user_metadata: {
@@ -406,8 +406,8 @@ export async function createStaffAccountAction(
   return {
     status: "success",
     message:
-      "Staff account created. Share the username and temporary password securely — they are shown once.",
-    temporaryPassword,
+      "Staff account created. Share the username and password privately. The employee can sign in with these credentials.",
+    temporaryPassword: password,
     createdUsername: username,
   };
 }
@@ -415,6 +415,16 @@ export async function createStaffAccountAction(
 const hrInviteSchema = z.object({
   first_name: z.string().trim().min(1, "Enter a first name.").max(80),
   last_name: z.string().trim().min(1, "Enter a last name.").max(80),
+  username: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters.")
+    .max(32, "Username must be at most 32 characters.")
+    .regex(
+      /^[a-zA-Z][a-zA-Z0-9._-]*$/,
+      "Username must start with a letter and use only letters, numbers, . _ -",
+    ),
+  password: employeePasswordSchema,
   work_email: z.string().trim().email("Enter a valid work email.").max(254),
   phone: optionalText(40),
   department: optionalText(100),
@@ -427,11 +437,14 @@ export async function inviteHrManagerAction(
   _previousState: StaffFormState,
   formData: FormData,
 ): Promise<StaffFormState> {
-  await requireRole("admin");
+  if (await hasDelegationContext()) return { status: "error", message: "Account provisioning is unavailable during impersonation." };
+  const actor = await requireRole("admin");
 
   const parsed = hrInviteSchema.safeParse({
     first_name: formData.get("first_name"),
     last_name: formData.get("last_name"),
+    username: formData.get("username"),
+    password: formData.get("password"),
     work_email: formData.get("work_email"),
     phone: formData.get("phone") ?? "",
     department: formData.get("department") ?? "",
@@ -462,17 +475,24 @@ export async function inviteHrManagerAction(
     };
   }
 
-  const appBaseUrl = getAppBaseUrl();
+  const email = parsed.data.work_email.toLowerCase();
+  const username = normalizeUsername(parsed.data.username);
+  const authEmail = buildStaffAuthEmail(username);
 
-  if (!appBaseUrl) {
+  const { data: existingUsername } = await adminClient
+    .from("profiles")
+    .select("id")
+    .ilike("username", username)
+    .limit(1)
+    .maybeSingle();
+
+  if (existingUsername) {
     return {
       status: "error",
-      message:
-        "Invitations are unavailable because NEXT_PUBLIC_SITE_URL is not configured correctly.",
+      fieldErrors: { username: "This username is already taken." },
+      message: "Review the highlighted field.",
     };
   }
-
-  const email = parsed.data.work_email.toLowerCase();
 
   const {
     data: existingProfile,
@@ -509,30 +529,32 @@ export async function inviteHrManagerAction(
     };
   }
 
-  const redirectTo = new URL(
-    "/auth/callback?next=/reset-password",
-    appBaseUrl,
-  );
-
-  const { data: invited, error: inviteError } =
-    await adminClient.auth.admin.inviteUserByEmail(email, {
-      data: {
+  const { data: created, error: createError } =
+    await adminClient.auth.admin.createUser({
+      email: authEmail,
+      password: parsed.data.password,
+      email_confirm: true,
+      app_metadata: {
+        require_password_change: false,
+        login_username: username,
+      },
+      user_metadata: {
         first_name: parsed.data.first_name,
         last_name: parsed.data.last_name,
+        username,
       },
-      redirectTo: redirectTo.toString(),
     });
 
-  if (inviteError || !invited.user) {
-    console.error("Supabase HR Manager invitation failed.", {
-      code: inviteError?.code,
-      message: inviteError?.message,
+  if (createError || !created.user) {
+    console.error("Supabase HR Manager account creation failed.", {
+      code: createError?.code,
+      message: createError?.message,
     });
 
     return {
       status: "error",
       message:
-        "The HR Manager invitation could not be sent. Check the email address and try again.",
+        "The HR Manager account could not be created. Check the username and try again.",
     };
   }
 
@@ -540,6 +562,7 @@ export async function inviteHrManagerAction(
     .from("profiles")
     .update({
       role: "hr_manager",
+      username,
       work_email: email,
       first_name: parsed.data.first_name,
       last_name: parsed.data.last_name,
@@ -549,27 +572,50 @@ export async function inviteHrManagerAction(
       position_code: parsed.data.position_code,
       hired_on: parsed.data.hired_on,
     })
-    .eq("id", invited.user.id)
+    .eq("id", created.user.id)
     .eq("role", "staff")
     .select("id")
     .maybeSingle();
 
   if (profileError || !profile) {
-    console.error("Invited HR Manager profile update failed.", {
+    console.error("HR Manager profile update failed.", {
       code: profileError?.code,
       message: profileError?.message,
       details: profileError?.details,
       hint: profileError?.hint,
     });
 
-    await rollbackNewAuthUser(invited.user.id);
+    await rollbackNewAuthUser(created.user.id);
 
     return {
       status: "error",
       message:
-        "The invitation was sent, but the HR Manager role could not be set. Cleanup was attempted; contact an administrator before retrying.",
+        "The Auth account was created but the HR Manager profile could not be completed. Cleanup was attempted; contact an administrator before retrying.",
     };
   }
+
+  const { error: identityError } = await adminClient
+    .from("staff_auth_identities")
+    .insert({
+      user_id: created.user.id,
+      auth_email: authEmail,
+    });
+
+  if (identityError) {
+    console.error("HR Manager auth identity insert failed.", identityError.code ?? "unknown");
+    await rollbackNewAuthUser(created.user.id);
+    return {
+      status: "error",
+      message: "Account identity mapping failed. Contact an administrator before retrying.",
+    };
+  }
+
+  await logStaffAccountEvent({
+    actorId: actor.id,
+    subjectUserId: created.user.id,
+    eventType: "account_created",
+    metadata: { username, role: "hr_manager" },
+  });
 
   revalidatePath("/admin/hr");
   revalidatePath("/admin/staff");
@@ -578,7 +624,9 @@ export async function inviteHrManagerAction(
   return {
     status: "success",
     message:
-      "HR Manager invitation sent. The role was assigned securely by the Admin.",
+      "HR Manager account created. Share the username and password privately. They can sign in with these credentials.",
+    temporaryPassword: parsed.data.password,
+    createdUsername: username,
   };
 }
 
@@ -661,8 +709,9 @@ export async function updateStaffProfileAction(
   }
 
   if (before?.position_code !== parsed.data.position_code) {
+    const delegation = await readDelegationStatusForRequest();
     await logStaffAccountEvent({
-      actorId: actor.id,
+      actorId: delegation.active ? delegation.actorId ?? actor.id : actor.id,
       subjectUserId: parsed.data.id,
       eventType: "position_changed",
       metadata: {
@@ -677,8 +726,9 @@ export async function updateStaffProfileAction(
     (parsed.data.employment_status === "inactive" ||
       parsed.data.employment_status === "terminated")
   ) {
+    const delegation = await readDelegationStatusForRequest();
     await logStaffAccountEvent({
-      actorId: actor.id,
+      actorId: delegation.active ? delegation.actorId ?? actor.id : actor.id,
       subjectUserId: parsed.data.id,
       eventType: "account_deactivated",
       metadata: { status: parsed.data.employment_status },
@@ -687,8 +737,9 @@ export async function updateStaffProfileAction(
     before?.employment_status !== parsed.data.employment_status &&
     parsed.data.employment_status === "active"
   ) {
+    const delegation = await readDelegationStatusForRequest();
     await logStaffAccountEvent({
-      actorId: actor.id,
+      actorId: delegation.active ? delegation.actorId ?? actor.id : actor.id,
       subjectUserId: parsed.data.id,
       eventType: "account_activated",
       metadata: { status: parsed.data.employment_status },
@@ -696,8 +747,9 @@ export async function updateStaffProfileAction(
   }
 
   if ((before?.work_email ?? null) !== (parsed.data.work_email ?? null)) {
+    const delegation = await readDelegationStatusForRequest();
     await logStaffAccountEvent({
-      actorId: actor.id,
+      actorId: delegation.active ? delegation.actorId ?? actor.id : actor.id,
       subjectUserId: parsed.data.id,
       eventType: "work_email_updated",
       metadata: {},
@@ -721,26 +773,25 @@ export async function resetStaffTemporaryPasswordAction(
   _previousState: StaffFormState,
   formData: FormData,
 ): Promise<StaffFormState> {
-  const actor = await requireAnyRole(["admin", "hr_manager"]);
+  if (await hasDelegationContext()) return { status: "error", message: "Password administration is unavailable during impersonation." };
+  const actor = await requireRole("admin");
   const id = String(formData.get("id") ?? "").trim();
-  const provided = String(formData.get("temporary_password") ?? "").trim();
+  const provided = String(formData.get("password") ?? "").trim();
 
   if (!z.string().uuid().safeParse(id).success) {
     return { status: "error", message: "Invalid staff profile." };
   }
   if (id === actor.id) {
-    return { status: "error", message: "You cannot reset your own temporary password here." };
+    return { status: "error", message: "You cannot reset your own password here." };
   }
 
-  const passwordParse = provided
-    ? tempPasswordSchema.safeParse(provided)
-    : { success: true as const, data: randomBytes(18).toString("base64url") + "Aa1" };
+  const passwordParse = employeePasswordSchema.safeParse(provided);
 
   if (!passwordParse.success) {
     return {
       status: "error",
-      message: "Review the temporary password.",
-      fieldErrors: getFieldErrors(passwordParse.error),
+      message: "Enter a password with at least 12 characters, including uppercase, lowercase, and a number.",
+      fieldErrors: { password: passwordParse.error.issues[0]?.message },
     };
   }
 
@@ -775,29 +826,39 @@ export async function resetStaffTemporaryPasswordAction(
     password: temporaryPassword,
     app_metadata: {
       ...userData.user.app_metadata,
-      require_password_change: true,
+      require_password_change: false,
     },
   });
 
   if (error) {
     console.error("Admin password reset failed.", error.code ?? "unknown");
-    return { status: "error", message: "Temporary password could not be set." };
+    return { status: "error", message: "The password could not be updated." };
   }
 
   await logStaffAccountEvent({
     actorId: actor.id,
     subjectUserId: id,
     eventType: "password_reset",
-    metadata: { forced_change: true },
+    metadata: { forced_change: false },
+  });
+
+  const { completePendingPasswordRequests } = await import("@/app/password-request-actions");
+  await completePendingPasswordRequests({
+    employeeId: id,
+    adminId: actor.id,
   });
 
   revalidatePath(`/admin/staff/${id}`);
+  revalidatePath("/admin/staff/password-requests");
+  revalidatePath("/admin/notifications");
+  revalidatePath("/staff/notifications");
+  revalidatePath("/hr/notifications");
   revalidatePath(`/hr/staff/${id}`);
 
   return {
     status: "success",
     message:
-      "Temporary password set. Staff must change it at next login. Shown once below.",
+      "Password updated. Share the new password privately. It is shown once below.",
     temporaryPassword,
   };
 }
@@ -1611,28 +1672,6 @@ export async function saveLeadAction(
       .single());
   }
 
-  // leads_insert_staff was dropped and not recreated, so the staff session is rejected
-  // even when the lead is assigned to the counsellor creating it. Retry that one case
-  // with the server client until the restore migration is applied.
-  if (error?.code === "42501" && isStaff && insertRow.assigned_to === actor.id) {
-    const admin = createAdminClient();
-    if (admin) {
-      let retry = await admin.from("leads").insert(insertRow).select("id").single();
-      if (
-        retry.error &&
-        /lead_category|schema cache|column/i.test(retry.error.message ?? "")
-      ) {
-        retry = await admin
-          .from("leads")
-          .insert(insertRowWithoutCategory)
-          .select("id")
-          .single();
-      }
-      data = retry.data;
-      error = retry.error;
-    }
-  }
-
   if (error || !data) {
     console.error("Lead creation failed.", {
       code: error?.code,
@@ -1798,26 +1837,12 @@ export async function requestLeadRemovalAction(
     .eq("id", parsed.data)
     .maybeSingle();
 
-  let { error } = await supabase.from("lead_removal_requests").insert({
+  const { error } = await supabase.from("lead_removal_requests").insert({
     lead_id: parsed.data,
     requested_by: actor.id,
     reason: trimmedReason,
     status: "pending",
   });
-
-  // Fallback when RLS/policy blocks the staff insert but the lead is assigned.
-  if (error) {
-    const admin = createAdminClient();
-    if (admin) {
-      const retry = await admin.from("lead_removal_requests").insert({
-        lead_id: parsed.data,
-        requested_by: actor.id,
-        reason: trimmedReason,
-        status: "pending",
-      });
-      error = retry.error;
-    }
-  }
 
   if (error) {
     console.error("Lead removal request failed.", {
@@ -1838,32 +1863,27 @@ export async function requestLeadRemovalAction(
   const requesterName = actor.fullName || "Staff";
 
   try {
-    const adminClient = createAdminClient();
-    if (adminClient) {
-      const { data: reviewers } = await adminClient
-        .from("profiles")
-        .select("id, role")
-        .in("role", ["admin", "hr_manager"])
-        .eq("employment_status", "active");
+    const { data: reviewers } = await supabase
+      .from("profiles")
+      .select("id, role")
+      .in("role", ["admin", "hr_manager"])
+      .eq("employment_status", "active");
 
-      const title = `Lead removal request: ${studentName}`;
-      const body = [
-        `${requesterName} asked to remove “${studentName}” from their Lead Centre.`,
-        trimmedReason ? `Reason: ${trimmedReason}` : null,
-        "Open Lead Removal Requests to approve or reject.",
-      ]
-        .filter(Boolean)
-        .join("\n");
+    const title = `Lead removal request: ${studentName}`;
+    const body = [
+      `${requesterName} asked to remove “${studentName}” from their Lead Centre.`,
+      trimmedReason ? `Reason: ${trimmedReason}` : null,
+      "Open Lead Removal Requests to approve or reject.",
+    ].filter(Boolean).join("\n");
 
-      for (const reviewer of reviewers ?? []) {
-        await adminClient.from("notifications").insert({
-          user_id: reviewer.id,
-          created_by: actor.id,
-          notification_type: "lead_removal_request",
-          title,
-          body,
-        });
-      }
+    for (const reviewer of reviewers ?? []) {
+      await supabase.from("notifications").insert({
+        user_id: reviewer.id,
+        created_by: actor.id,
+        notification_type: "lead_removal_request",
+        title,
+        body,
+      });
     }
   } catch (notifyError) {
     console.error("Removal notification failed.", notifyError);
@@ -1910,7 +1930,6 @@ export async function reviewLeadRemovalAction(
 
   const actor = await requireAnyRole(["admin", "hr_manager"]);
   const supabase = await createClient();
-  const adminClient = createAdminClient();
 
   // Load request (user client first, then service role if grants allow)
   let requestRow: {
@@ -1932,20 +1951,6 @@ export async function reviewLeadRemovalAction(
         lead_id: String(loaded.data.lead_id),
         requested_by: String(loaded.data.requested_by),
       };
-    } else if (adminClient) {
-      const adminLoaded = await adminClient
-        .from("lead_removal_requests")
-        .select("id, lead_id, status, requested_by")
-        .eq("id", parsed.data.id)
-        .eq("status", "pending")
-        .maybeSingle();
-      if (!adminLoaded.error && adminLoaded.data) {
-        requestRow = {
-          id: String(adminLoaded.data.id),
-          lead_id: String(adminLoaded.data.lead_id),
-          requested_by: String(adminLoaded.data.requested_by),
-        };
-      }
     }
   }
 
@@ -1964,8 +1969,7 @@ export async function reviewLeadRemovalAction(
 
   let leadId = requestRow.lead_id;
   if (rpc.error) {
-    const writer = adminClient ?? supabase;
-    const { data: updated, error: updateError } = await writer
+    const { data: updated, error: updateError } = await supabase
       .from("lead_removal_requests")
       .update({
         status: parsed.data.decision,
@@ -1997,7 +2001,7 @@ export async function reviewLeadRemovalAction(
     leadId = String(updated.lead_id);
 
     if (parsed.data.decision === "approved") {
-      const { data: released, error: releaseError } = await writer
+      const { data: released, error: releaseError } = await supabase
         .from("leads")
         .update({ assigned_to: null })
         .eq("id", leadId)
@@ -2023,16 +2027,13 @@ export async function reviewLeadRemovalAction(
   const reviewerLabel = actor.role === "hr_manager" ? "HR" : "Admin";
 
   try {
-    if (adminClient) {
-      const { data: leadMeta } = await adminClient
+      const { data: leadMeta } = await supabase
         .from("leads")
         .select("student_name")
         .eq("id", leadId)
         .maybeSingle();
-      const studentName =
-        (leadMeta as { student_name?: string } | null)?.student_name?.trim() ||
-        "your lead";
-      await adminClient.from("notifications").insert({
+      const studentName = (leadMeta as { student_name?: string } | null)?.student_name?.trim() || "your lead";
+      await supabase.from("notifications").insert({
         user_id: requestRow.requested_by,
         created_by: actor.id,
         notification_type: "lead_removal_decision",
@@ -2045,7 +2046,6 @@ export async function reviewLeadRemovalAction(
             ? `${reviewerLabel} approved your request. “${studentName}” is no longer assigned to you.`
             : `${reviewerLabel} rejected your request. “${studentName}” stays on your list.`,
       });
-    }
   } catch (notifyError) {
     console.error("Staff removal decision notification failed.", notifyError);
   }
@@ -2142,16 +2142,13 @@ export async function unassignLeadAction(
     (lead as { student_name?: string }).student_name?.trim() || "a lead";
 
   try {
-    const adminClient = createAdminClient();
-    if (adminClient) {
-      await adminClient.from("notifications").insert({
+    await supabase.from("notifications").insert({
         user_id: previousAssignee,
         created_by: actor.id,
         notification_type: "lead_removal_decision",
         title: `Lead removed: ${studentName}`,
         body: `${actor.role === "hr_manager" ? "HR" : "Admin"} removed “${studentName}” from your Lead Centre.`,
       });
-    }
   } catch (notifyError) {
     console.error("Unassign notification failed.", notifyError);
   }

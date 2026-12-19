@@ -4,7 +4,9 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { NotificationReadButton } from "@/components/notifications/notification-read-button";
 import type { AppRole } from "@/lib/auth/types";
+import { getNotificationHref } from "@/lib/notifications/links";
 import { getNotifications } from "@/lib/notifications/server";
+import { loadLatestPasswordRequestIds } from "@/lib/password-requests/server";
 import { getNotificationReminders } from "@/lib/reminders/upcoming";
 
 function formatColombo(iso: string) {
@@ -29,6 +31,14 @@ export async function NotificationCenter({
   ]);
   const count = result.ok ? result.count : 0;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
+  const passwordEmployeeIds = result.ok
+    ? result.notifications
+        .filter((notification) => notification.notification_type === "password_change_request")
+        .map((notification) => notification.created_by)
+        .filter((id): id is string => Boolean(id))
+    : [];
+  const requestIdsByEmployee =
+    role === "admin" ? await loadLatestPasswordRequestIds(passwordEmployeeIds) : new Map<string, string>();
   const eventsPath =
     role === "admin" ? "/admin/events" : role === "hr_manager" ? "/hr/events" : "/staff/events";
   const followupsPath =
@@ -135,7 +145,9 @@ export async function NotificationCenter({
             <h2 className="text-sm font-bold text-[var(--text-primary)]">Alert inbox</h2>
           </div>
           <div className="divide-y divide-[var(--border)]">
-            {result.notifications.map((notification) => (
+            {result.notifications.map((notification) => {
+              const action = getNotificationHref(notification, role, requestIdsByEmployee);
+              return (
               <article
                 key={notification.id}
                 className={`flex flex-col gap-4 bg-transparent p-5 sm:flex-row sm:items-start sm:justify-between ${
@@ -155,7 +167,13 @@ export async function NotificationCenter({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                        {notification.title}
+                        {action ? (
+                          <Link href={action.href} className="hover:underline">
+                            {notification.title}
+                          </Link>
+                        ) : (
+                          notification.title
+                        )}
                       </h2>
                       {!notification.read_at ? (
                         <span className="rounded-full border border-sky-500 bg-transparent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-600">
@@ -170,13 +188,22 @@ export async function NotificationCenter({
                       {notification.notification_type.replace(/_/g, " ")} ·{" "}
                       {formatColombo(notification.created_at)}
                     </p>
+                    {action ? (
+                      <Link
+                        href={action.href}
+                        className="mt-3 inline-flex h-9 items-center rounded-lg bg-sky-800 px-3 text-xs font-bold text-white hover:bg-sky-900"
+                      >
+                        {action.label}
+                      </Link>
+                    ) : null}
                   </div>
                 </div>
                 {!notification.read_at ? (
                   <NotificationReadButton id={notification.id} />
                 ) : null}
               </article>
-            ))}
+              );
+            })}
           </div>
           <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3">
             <p className="text-xs text-[var(--text-secondary)]">

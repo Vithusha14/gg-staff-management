@@ -10,6 +10,7 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Admissions Executive | Global Guidance" };
+export const instant = false;
 
 export default async function AdmissionsExecutiveDashboard() {
   const profile = await requirePosition(["admissions_executive"]);

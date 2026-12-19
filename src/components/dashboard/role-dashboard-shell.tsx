@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Bell, CalendarDays, ChevronDown, UserRound } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
@@ -10,6 +10,7 @@ import {
   CurrentPageTitle,
   PortalNavigation,
 } from "@/components/dashboard/portal-navigation";
+import { ConnectCallAlert } from "@/components/connect/connect-call-alert";
 import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
@@ -46,7 +47,7 @@ async function loadUnreadCount(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-export async function RoleDashboardShell({
+export function RoleDashboardShell({
   profile,
   children,
 }: RoleDashboardShellProps) {
@@ -74,6 +75,42 @@ export async function RoleDashboardShell({
         ? "/hr/events"
         : "/staff/events";
 
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
+      <PortalNavigation role={profile.role} positionCode={profile.positionCode} />
+      <div className="min-w-0 flex-1">
+        <Suspense fallback={<div className="sticky top-0 z-20 h-16 border-b border-[var(--border)] bg-[var(--bg-surface)]" />}>
+          <RoleHeader
+            profile={profile}
+            isStudent={isStudent}
+            notificationsPath={notificationsPath}
+            attendancePath={attendancePath}
+            eventsPath={eventsPath}
+          />
+        </Suspense>
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
+          {children}
+        </main>
+        {!isStudent ? <ReminderWatcher /> : null}
+        {!isStudent ? <ConnectCallAlert userId={profile.id} /> : null}
+      </div>
+    </div>
+  );
+}
+
+async function RoleHeader({
+  profile,
+  isStudent,
+  notificationsPath,
+  attendancePath,
+  eventsPath,
+}: {
+  profile: AuthenticatedProfile;
+  isStudent: boolean;
+  notificationsPath: string;
+  attendancePath: string;
+  eventsPath: string;
+}) {
   const [presence, unread] = await Promise.all([
     isStudent
       ? Promise.resolve({ status: "available" as WorkStatus, branch: "Student Portal" })
@@ -85,10 +122,8 @@ export async function RoleDashboardShell({
     profile.fullName.split(/\s+/)[0] ||
     profile.fullName ||
     (profile.role === "staff" ? "Staff" : roleLabel);
+
   return (
-    <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
-      <PortalNavigation role={profile.role} positionCode={profile.positionCode} />
-      <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur">
           <div className="flex min-h-[64px] items-center gap-3 px-4 sm:px-6 lg:px-8">
             <CurrentPageTitle role={profile.role} />
@@ -170,12 +205,5 @@ export async function RoleDashboardShell({
             <PortalNavigation role={profile.role} positionCode={profile.positionCode} />
           </div>
         </header>
-
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
-          {children}
-        </main>
-        {!isStudent ? <ReminderWatcher /> : null}
-      </div>
-    </div>
   );
 }

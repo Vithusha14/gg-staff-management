@@ -8,6 +8,7 @@ import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Comms Coordinator | Global Guidance" };
+export const instant = false;
 
 export default async function CommsCoordinatorDashboard() {
   const profile = await requirePosition(["comms_coordinator"]);

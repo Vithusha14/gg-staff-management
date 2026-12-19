@@ -17,6 +17,7 @@ import { colomboDate } from "@/lib/attendance/today";
 export const metadata: Metadata = {
   title: "COO Portal | Global Guidance",
 };
+export const instant = false;
 
 export default async function CooDashboardPage() {
   const profile = await requirePosition(["coo"]);

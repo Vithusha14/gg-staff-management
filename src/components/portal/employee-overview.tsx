@@ -18,7 +18,6 @@ import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { getPositionDefinition, getPositionLabel } from "@/lib/positions/catalog";
 import { commonModulePaths } from "@/lib/positions/paths";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /** Server-render clock helper (kept outside the component body). */
@@ -27,8 +26,6 @@ function nowMs() {
 }
 
 const card = "rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm";
-const DONE = new Set(["completed", "cancelled"]);
-
 function hoursBetween(from: string, to: string | null) {
   const end = to ? new Date(to).getTime() : Date.now();
   const hours = Math.max(0, (end - new Date(from).getTime()) / 3_600_000);
@@ -51,10 +48,8 @@ function shortDate(iso: string) {
 async function loadManagerName(managerId: string | null): Promise<string | null> {
   if (!managerId) return null;
   try {
-    // Names only, one row, server-side. Employees cannot read other profiles directly.
-    const admin = createAdminClient();
-    if (!admin) return null;
-    const { data } = await admin
+    const supabase = await createClient();
+    const { data } = await supabase
       .from("profiles")
       .select("first_name, last_name")
       .eq("id", managerId)
@@ -79,7 +74,14 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
   const dayEnd = new Date(new Date(dayStart).getTime() + 86_400_000).toISOString();
   const definition = getPositionDefinition(profile.positionCode);
 
-  const [own, attendance, daily, tasks, notifications, events, weekAttendance] = await Promise.all([
+  const openTaskCount = () =>
+    supabase
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .eq("assigned_to", profile.id)
+      .not("status", "in", '("completed","cancelled")');
+
+  const [own, attendance, daily, openTasks, recentTasks, openCount, todayCount, overdueCount, doneCount, notifications, events, weekAttendance] = await Promise.all([
     supabase.from("profiles").select("department, manager_id").eq("id", profile.id).maybeSingle(),
     getTodayAttendance(supabase, profile.id),
     supabase
@@ -92,15 +94,31 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
       .from("tasks")
       .select("id, title, status, priority, due_at, updated_at")
       .eq("assigned_to", profile.id)
+      .not("status", "in", '("completed","cancelled")')
+      .order("due_at", { ascending: true, nullsFirst: false })
+      .limit(8),
+    supabase
+      .from("tasks")
+      .select("id, title, status, updated_at")
+      .eq("assigned_to", profile.id)
       .order("updated_at", { ascending: false })
-      .limit(120),
+      .limit(3),
+    openTaskCount(),
+    openTaskCount().gte("due_at", dayStart).lt("due_at", dayEnd),
+    openTaskCount().lt("due_at", dayStart),
+    supabase
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .eq("assigned_to", profile.id)
+      .eq("status", "completed")
+      .gte("updated_at", dayStart),
     supabase
       .from("notifications")
       .select("id, title, body, read_at, created_at")
       .eq("user_id", profile.id)
       .order("created_at", { ascending: false })
       .limit(5),
-    listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 3 }),
+    listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 3, withImages: false }),
     supabase
       .from("attendance")
       .select("work_date, check_in_at, check_out_at")
@@ -115,17 +133,18 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
     (definition?.reportsTo ? getPositionLabel(definition.reportsTo) : "Founder & CEO");
   const department = own.data?.department ? String(own.data.department) : (definition?.department ?? "—");
 
-  const taskRows = tasks.data ?? [];
-  const open = taskRows.filter((t) => !DONE.has(String(t.status)));
-  const todays = open.filter(
+  const openRows = openTasks.data ?? [];
+  const todays = openRows.filter(
     (t) => t.due_at && String(t.due_at) >= dayStart && String(t.due_at) < dayEnd,
   );
-  const overdue = open.filter((t) => t.due_at && String(t.due_at) < dayStart);
-  const pending = open.length - todays.length;
-  const completedToday = taskRows.filter(
-    (t) => t.status === "completed" && String(t.updated_at) >= dayStart,
-  ).length;
-  const focusList = [...overdue, ...todays, ...open.filter((t) => !todays.includes(t) && !overdue.includes(t))].slice(0, 5);
+  const overdue = openRows.filter((t) => t.due_at && String(t.due_at) < dayStart);
+  const todayTotal = todayCount.error ? todays.length : (todayCount.count ?? 0);
+  const openTotal = openCount.error ? openRows.length : (openCount.count ?? 0);
+  const overdueTotal = overdueCount.error ? overdue.length : (overdueCount.count ?? 0);
+  const pending = Math.max(0, openTotal - todayTotal);
+  const completedToday = doneCount.error ? 0 : (doneCount.count ?? 0);
+  const focusList = [...overdue, ...todays, ...openRows.filter((t) => !todays.includes(t) && !overdue.includes(t))].slice(0, 5);
+  const recentRows = recentTasks.data ?? [];
 
   const eodStatus = daily.data?.eod_status ? String(daily.data.eod_status) : null;
   const eodSubmitted = eodStatus && ["submitted", "under_review", "reviewed"].includes(eodStatus);
@@ -234,9 +253,9 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
           </div>
           <dl className="mt-3 grid grid-cols-4 gap-2 text-center">
             {[
-              ["Today", todays.length],
+              ["Today", todayTotal],
               ["Pending", pending],
-              ["Overdue", overdue.length],
+              ["Overdue", overdueTotal],
               ["Done today", completedToday],
             ].map(([label, value]) => (
               <div key={String(label)} className="rounded-xl bg-[var(--bg-elevated)] px-1 py-2">
@@ -246,8 +265,8 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
             ))}
           </dl>
           <ul className="mt-3 space-y-1.5 text-sm">
-            {tasks.error ? <li className="text-amber-800 dark:text-amber-200">Tasks could not be loaded.</li> : null}
-            {focusList.length === 0 && !tasks.error ? (
+            {openTasks.error ? <li className="text-amber-800 dark:text-amber-200">Tasks could not be loaded.</li> : null}
+            {focusList.length === 0 && !openTasks.error ? (
               <li className="text-[var(--text-muted)]">No open tasks assigned to you.</li>
             ) : null}
             {focusList.map((t) => (
@@ -365,7 +384,7 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
           </ul>
           <h4 className="mt-4 text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Recent activity</h4>
           <ul className="mt-2 space-y-1 text-xs text-[var(--text-secondary)]">
-            {taskRows.slice(0, 3).map((t) => (
+            {recentRows.map((t) => (
               <li key={String(t.id)} className="flex justify-between gap-2">
                 <span className="truncate">
                   Task “{String(t.title)}” · {String(t.status).replace("_", " ")}
@@ -373,7 +392,7 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
                 <time className="shrink-0 text-[var(--text-muted)]">{shortDate(String(t.updated_at))}</time>
               </li>
             ))}
-            {taskRows.length === 0 ? <li className="text-[var(--text-muted)]">No recent activity.</li> : null}
+            {recentRows.length === 0 ? <li className="text-[var(--text-muted)]">No recent activity.</li> : null}
           </ul>
         </article>
       </div>

@@ -170,13 +170,15 @@ export async function StaffDirectory({
         title="Staff management"
         description="Review team profiles, employment details, and account status."
         action={
-          <Link
-            href={`${basePath}/new`}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-sky-800 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-sky-900"
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Add staff
-          </Link>
+          basePath.startsWith("/hr/") ? undefined : (
+            <Link
+              href={`${basePath}/new`}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-sky-800 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-sky-900"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Add staff
+            </Link>
+          )
         }
       />
 

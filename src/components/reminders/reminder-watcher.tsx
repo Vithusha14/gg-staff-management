@@ -62,8 +62,13 @@ export function ReminderWatcher() {
   useEffect(() => {
     let cancelled = false;
 
+    let lastStarted = 0;
+
     const run = async () => {
       if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastStarted < 25_000) return;
+      lastStarted = now;
       const res = await tickRemindersAction();
       if (cancelled || !res.ok) return;
 
@@ -79,7 +84,7 @@ export function ReminderWatcher() {
 
     // First check shortly after the page settles so it never competes with the initial render
     // or the user's first click (server actions run one at a time).
-    const firstRun = window.setTimeout(() => void run(), 8_000);
+    const firstRun = window.setTimeout(() => void run(), 20_000);
     const id = window.setInterval(() => void run(), 45_000);
     const onVis = () => {
       if (document.visibilityState === "visible") void run();

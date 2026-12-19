@@ -18,6 +18,7 @@ import { BLOCKED_STATUSES } from "@/lib/admissions/application-status";
 export const metadata: Metadata = {
   title: "Head of Admissions / HR | Global Guidance",
 };
+export const instant = false;
 
 export default async function AdmissionsHrDashboardPage() {
   const profile = await requirePosition(["head_admissions_hr"]);

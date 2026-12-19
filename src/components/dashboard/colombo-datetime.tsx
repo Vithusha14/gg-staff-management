@@ -15,9 +15,9 @@ function formatColomboNow() {
   }).format(new Date());
 }
 
-/** Live Asia/Colombo date + time for shell header. */
+/** Live Asia/Colombo date + time. Filled in after mount so server and client HTML match. */
 export function ColomboDateTime({ className }: { className?: string }) {
-  const [label, setLabel] = useState(() => formatColomboNow());
+  const [label, setLabel] = useState<string | null>(null);
 
   useEffect(() => {
     const tick = () => setLabel(formatColomboNow());
@@ -27,8 +27,8 @@ export function ColomboDateTime({ className }: { className?: string }) {
   }, []);
 
   return (
-    <time dateTime={new Date().toISOString()} className={className}>
-      {label}
+    <time className={className} suppressHydrationWarning>
+      {label ?? "\u00a0"}
     </time>
   );
 }

@@ -202,41 +202,12 @@ export async function getPendingLeadRemovalRequests(): Promise<PendingLeadRemova
     };
   }
 
-  // 3) Service role fallback (needs GRANT ALL TO service_role / secret key grants)
-  let adminPermissionDenied = false;
-  try {
-    const { createAdminClient } = await import("@/lib/supabase/admin");
-    const admin = createAdminClient();
-    if (admin) {
-      const adminRows = await admin
-        .from("lead_removal_requests")
-        .select("id, lead_id, requested_by, reason, created_at")
-        .eq("status", "pending")
-        .order("created_at", { ascending: true })
-        .limit(50);
-
-      if (!adminRows.error) {
-        return {
-          requests: await hydratePendingRows(admin, adminRows.data ?? []),
-          error: null,
-        };
-      }
-
-      adminPermissionDenied = /permission denied|42501/i.test(
-        adminRows.error.message ?? "",
-      );
-      console.error("Admin pending removal load failed.", adminRows.error.message);
-    }
-  } catch (adminError) {
-    console.error("Admin pending removal load crashed.", adminError);
-  }
-
   // Empty user select can mean true empty OR silent RLS hide.
   // If RPC is missing / admin grant missing, surface the migration action.
   const rpcMissing = /function|schema cache|does not exist/i.test(
     rpc.error?.message ?? "",
   );
-  if (adminPermissionDenied || rpcMissing) {
+  if (rpcMissing) {
     // Confirm notifications exist so we don't scare on a truly empty table.
     const notif = await supabase
       .from("notifications")
@@ -246,9 +217,7 @@ export async function getPendingLeadRemovalRequests(): Promise<PendingLeadRemova
     if (!notif.error && (notif.data?.length ?? 0) > 0) {
       return { requests: [], error: migrationHint };
     }
-    if (adminPermissionDenied || rpcMissing) {
-      return { requests: [], error: migrationHint };
-    }
+    if (rpcMissing) return { requests: [], error: migrationHint };
   }
 
   if (direct.error) {

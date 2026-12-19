@@ -184,6 +184,7 @@ export default async function AdminDashboardPage() {
         <div className="mt-4 flex flex-wrap gap-3">
           {[
             ["Manage staff", "/admin/staff"],
+            ["Password requests", "/admin/staff/password-requests"],
             ["Lead centre", "/admin/leads"],
             ["Lead distribution", "/admin/leads/distribution"],
             ["Review leave", "/admin/leave"],

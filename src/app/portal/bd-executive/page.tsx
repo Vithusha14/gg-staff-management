@@ -8,6 +8,7 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "BD Executive | Global Guidance" };
+export const instant = false;
 
 export default async function BdExecutiveDashboard() {
   const profile = await requirePosition(["bd_executive"]);

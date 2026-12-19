@@ -49,6 +49,7 @@ export type StaffFormState = {
       | "first_name"
       | "last_name"
       | "username"
+      | "password"
       | "temporary_password"
       | "work_email"
       | "phone"

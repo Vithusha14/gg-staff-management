@@ -18,7 +18,7 @@ export function ForgotPasswordForm() {
   return (
     <AuthPageShell
       title="Forgot password?"
-      description="Enter your work email to request a secure recovery link."
+      description="Student accounts can request a recovery link. Employee passwords are managed by Admin."
       footer={
         <Link
           href="/login"

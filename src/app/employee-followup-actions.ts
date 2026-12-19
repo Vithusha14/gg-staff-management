@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAnyRole } from "@/lib/auth/server";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type EmployeeFollowupActionState = {
@@ -72,14 +71,8 @@ async function notifyStaffFollowup(opts: {
     body,
   };
 
-  const adminClient = createAdminClient();
-  if (adminClient) {
-    const { error } = await adminClient.from("notifications").insert(payload);
-    if (!error) return true;
-    console.error("Employee follow-up notification (admin client) failed.", error.message);
-  }
-
-  // Fallback: HR/Admin insert via RLS policy notifications_insert_hr_manager
+  // This write uses the request identity so RLS and delegated actor/subject
+  // auditing apply. Never retry an RLS denial with service-role credentials.
   const supabase = await createClient();
   const { error } = await supabase.from("notifications").insert(payload);
   if (error) {

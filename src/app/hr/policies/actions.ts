@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { SIGNABLE } from "./policy-content";
+import { getCurrentProfile } from "@/lib/auth/server";
 
 export type AckResult = { ok: boolean; message: string; codes?: string[] };
 
@@ -21,15 +22,16 @@ export async function acknowledgePolicies(codes: string[]): Promise<AckResult> {
     return { ok: false, message: "These policies are not available to acknowledge yet." };
   }
 
+  const current = await getCurrentProfile();
+  if (current.status !== "authenticated" || current.profile.role !== "hr_manager") {
+    return { ok: false, message: "Your session has expired. Please sign in again." };
+  }
+
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, message: "Your session has expired. Please sign in again." };
 
   const { error } = await supabase.from("hr_policy_acknowledgements").upsert(
     valid.map((p) => ({
-      user_id: user.id,
+      user_id: current.profile.id,
       policy_code: p.code,
       policy_version: p.version,
     })),
