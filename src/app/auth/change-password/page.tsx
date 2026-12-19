@@ -16,7 +16,7 @@ export default async function AuthChangePasswordPage() {
   if (result.status === "unauthenticated") redirect("/login");
   if (result.status === "error") redirect("/login?reason=verification");
   if (result.status === "unavailable") redirect("/login?reason=account");
-  if (!result.profile.mustChangePassword) {
+  if (!result.profile.mustChangePassword || result.profile.role === "staff" || result.profile.role === "hr_manager") {
     redirect(getHomePath(result.profile));
   }
 

@@ -23,7 +23,7 @@ export function StaffPasswordResetForm({
   async function copyTemp() {
     if (!state.temporaryPassword) return;
     const text = username
-      ? `Username: ${username}\nTemporary password: ${state.temporaryPassword}`
+      ? `Username: ${username}\nPassword: ${state.temporaryPassword}`
       : state.temporaryPassword;
     try {
       await navigator.clipboard.writeText(text);
@@ -38,21 +38,18 @@ export function StaffPasswordResetForm({
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <h3 className="text-sm font-bold text-slate-900">Set a new password</h3>
       <p className="mt-1 text-sm text-slate-600">
-        The password they use now is stored encrypted, so it cannot be shown. Set a new one and share it with them.
-      </p>
-      <p className="mt-1 text-sm text-slate-600">
-        Existing passwords are never shown. Setting a temporary password forces a change at next
-        login.
+        The current password cannot be shown. Create a new password and share it privately. The employee keeps using that password.
       </p>
       <form action={action} className="mt-4 space-y-3">
         <input type="hidden" name="id" value={staffId} />
         <label className="block">
           <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            New temporary password (optional — leave blank to auto-generate)
+            New password
           </span>
           <input
-            name="temporary_password"
+            name="password"
             type="text"
+            required
             minLength={12}
             maxLength={72}
             autoComplete="off"
@@ -66,7 +63,7 @@ export function StaffPasswordResetForm({
           className="inline-flex h-10 items-center gap-2 rounded-xl bg-sky-800 px-4 text-sm font-bold text-white hover:bg-sky-900 disabled:opacity-60"
         >
           <KeyRound className="size-4" aria-hidden />
-          {pending ? "Resetting…" : "Reset password"}
+          {pending ? "Updating…" : "Set password"}
         </button>
         {state.message ? (
           <p

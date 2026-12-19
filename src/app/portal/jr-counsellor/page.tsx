@@ -8,6 +8,7 @@ import { commonModulePaths, requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Jr Counsellor & TikTok | Global Guidance" };
+export const instant = false;
 
 export default async function JrCounsellorDashboard() {
   const profile = await requirePosition(["jr_counsellor_tiktok"]);

@@ -2,7 +2,6 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Programme } from "@/lib/courses/types";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const USER_AGENT =
@@ -421,9 +420,8 @@ export async function ensureUniversityLogos(seeds: UniSeed[]): Promise<{
   }
 
   const supabase = await createClient();
+  // Logo caching is best-effort and uses only the caller's RLS permissions.
   const clients: SupabaseClient[] = [supabase];
-  const admin = createAdminClient();
-  if (admin) clients.push(admin);
 
   const selected = await supabase.from("universities").select("id, name, logo_url, cover_url").limit(1000);
   const data = selected.error && /cover_url/i.test(selected.error.message)

@@ -10,6 +10,7 @@ import {
   PositionMobileNav,
   PositionPortalNavigation,
 } from "@/components/portal/position-navigation";
+import { ConnectCallAlert } from "@/components/connect/connect-call-alert";
 import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
@@ -43,7 +44,7 @@ async function loadUnreadCount(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-export async function PositionPortalShell({
+export function PositionPortalShell({
   profile,
   positionCode,
   children,
@@ -51,6 +52,37 @@ export async function PositionPortalShell({
   profile: AuthenticatedProfile;
   positionCode: PositionCode;
   children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
+      <PositionPortalNavigation
+        positionCode={positionCode}
+        role={profile.role}
+        fullName={profile.fullName}
+      />
+      <div className="min-w-0 flex-1">
+        <Suspense fallback={<div className="sticky top-0 z-20 h-16 border-b border-[var(--border)] bg-[var(--bg-surface)]" />}>
+          <PositionHeader profile={profile} positionCode={positionCode} />
+        </Suspense>
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
+          <Suspense fallback={null}>
+            <PortalBreadcrumbs positionCode={positionCode} role={profile.role} />
+          </Suspense>
+          {children}
+        </main>
+        <ReminderWatcher />
+        <ConnectCallAlert userId={profile.id} />
+      </div>
+    </div>
+  );
+}
+
+async function PositionHeader({
+  profile,
+  positionCode,
+}: {
+  profile: AuthenticatedProfile;
+  positionCode: PositionCode;
 }) {
   const paths = commonModulePaths(profile);
   const [presence, unread] = await Promise.all([
@@ -61,13 +93,6 @@ export async function PositionPortalShell({
   const shortName = profile.fullName.split(/\s+/)[0] || profile.fullName;
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
-      <PositionPortalNavigation
-        positionCode={positionCode}
-        role={profile.role}
-        fullName={profile.fullName}
-      />
-      <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur">
           <div className="flex min-h-[64px] items-center gap-3 px-4 sm:px-6 lg:px-8">
             <div className="min-w-0">
@@ -138,15 +163,5 @@ export async function PositionPortalShell({
           </div>
           <PositionMobileNav positionCode={positionCode} role={profile.role} />
         </header>
-
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
-          <Suspense fallback={null}>
-            <PortalBreadcrumbs positionCode={positionCode} role={profile.role} />
-          </Suspense>
-          {children}
-        </main>
-        <ReminderWatcher />
-      </div>
-    </div>
   );
 }

@@ -9,6 +9,7 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Front Desk | Global Guidance" };
+export const instant = false;
 
 export default async function FrontDeskDashboard() {
   const profile = await requirePosition(["front_desk"]);

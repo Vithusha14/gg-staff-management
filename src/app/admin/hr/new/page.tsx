@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth/server";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Invite HR Manager | Global Guidance",
+  title: "Create HR Manager | Global Guidance",
 };
 
 export default async function AdminInviteHrManagerPage() {

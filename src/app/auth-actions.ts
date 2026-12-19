@@ -13,7 +13,8 @@ import { getRoleLabel } from "@/lib/auth/roles.config";
 import { getHomePath } from "@/lib/positions/paths";
 import { resolveAuthEmailForLogin } from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createActorClient, createClient } from "@/lib/supabase/server";
+import { hasDelegationContext } from "@/lib/supabase/impersonation";
 
 const credentialsSchema = z.object({
   email: z.string().trim().min(1, "Enter your username or email.").max(254),
@@ -26,6 +27,9 @@ export async function loginAction(
   _previousState: LoginActionState,
   formData: FormData,
 ): Promise<LoginActionState> {
+  if (await hasDelegationContext()) {
+    return { message: "Exit impersonation before changing the Admin login session." };
+  }
   const credentials = credentialsSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -131,6 +135,9 @@ export async function loginAction(
 }
 
 export async function logoutAction(): Promise<LogoutActionState> {
+  if (await hasDelegationContext()) {
+    return { message: "Exit impersonation before signing out of the Admin session." };
+  }
   const supabase = await createClient();
   const { error } = await supabase.auth.signOut({ scope: "local" });
 
@@ -263,10 +270,14 @@ export async function studentSignupAction(
     return { status: "error", message: "Review the highlighted fields.", fieldErrors };
   }
 
+  if (await hasDelegationContext()) {
+    return { status: "error", message: "Exit impersonation before creating another account." };
+  }
+
   const data = parsed.data;
   const email = data.email.toLowerCase();
   const fullName = `${data.first_name} ${data.last_name}`.trim();
-  const supabase = await createClient();
+  const supabase = await createActorClient();
 
   const { data: signedUp, error: signUpError } = await supabase.auth.signUp({
     email,

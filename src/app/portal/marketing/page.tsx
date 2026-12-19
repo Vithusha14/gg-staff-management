@@ -8,6 +8,7 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Marketing Portal | Global Guidance" };
+export const instant = false;
 
 export default async function MarketingDashboard() {
   const profile = await requirePosition(["marketing_social_lead", "jr_counsellor_tiktok"]);

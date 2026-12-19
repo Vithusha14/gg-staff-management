@@ -55,6 +55,8 @@ export async function listUpcomingEvents(opts: {
   limit?: number;
   /** Allow in-progress events that started up to N hours ago (still filtered by ends_at). */
   includePastHours?: number;
+  /** Dashboard lists only need the text. Skip storage signing. */
+  withImages?: boolean;
 }): Promise<{ ok: true; events: CompanyEvent[] } | { ok: false; message: string; missingTable?: boolean }> {
   const supabase = await createClient();
   const nowMs = Date.now();
@@ -91,7 +93,9 @@ export async function listUpcomingEvents(opts: {
         const rows = ((fallback.data ?? []) as Array<Omit<CompanyEvent, "image_url" | "image_path">>).map(
           (r) => ({ ...r, image_path: null }),
         );
-        const events = (await withImageUrls(supabase, rows))
+        const events = (opts.withImages === false
+          ? rows.map((row) => ({ ...row, image_url: null }))
+          : await withImageUrls(supabase, rows))
           .filter((e) => isNotFinished(e, nowMs))
           .slice(0, opts.limit ?? 50);
         return { ok: true, events };
@@ -104,7 +108,10 @@ export async function listUpcomingEvents(opts: {
       missingTable: isMissingTable(error.message),
     };
   }
-  const events = (await withImageUrls(supabase, (data ?? []) as Array<Omit<CompanyEvent, "image_url">>))
+  const rows = (data ?? []) as Array<Omit<CompanyEvent, "image_url">>;
+  const events = (opts.withImages === false
+    ? rows.map((row) => ({ ...row, image_url: null }))
+    : await withImageUrls(supabase, rows))
     .filter((e) => isNotFinished(e, nowMs))
     .slice(0, opts.limit ?? 50);
   return { ok: true, events };

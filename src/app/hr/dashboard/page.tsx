@@ -20,6 +20,7 @@ import { CheckInControl, CheckOutControl } from "@/components/attendance/attenda
 import { requireRole } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { createClient } from "@/lib/supabase/server";
+import { readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import { colomboDate as attendanceToday } from "@/lib/attendance/today";
 import { HrDateFilter } from "./date-filter";
 
@@ -376,9 +377,10 @@ export default async function HrDashboardPage({
   const selected = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? (sp.date as string) : today;
   const yearStart = `${selected.slice(0, 4)}-01-01`;
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  const delegated = (await readDelegationStatusForRequest()).active;
+  const user = delegated ? null : authUser;
+  const effectiveUserId = profile.id;
 
   const [profilesRes, attendanceRes, dailyReportsRes, leaveRes, announcementsRes, companyEvents] =
     await Promise.all([
@@ -394,7 +396,7 @@ export default async function HrDashboardPage({
     ]);
 
   const myAttendanceToday = ((attendanceRes.data ?? []) as Row[]).find(
-    (r) => str(r, PERSON_KEYS) === user?.id && selected === attendanceToday(),
+    (r) => str(r, PERSON_KEYS) === effectiveUserId && selected === attendanceToday(),
   );
 
   /* ---- people ---- */
@@ -409,7 +411,7 @@ export default async function HrDashboardPage({
   const people = activeRows.map(toPerson);
   const total = people.length;
 
-  const meRow = profileRows.find((r) => String(r.id) === user?.id) ?? null;
+  const meRow = profileRows.find((r) => String(r.id) === effectiveUserId) ?? null;
   const me = meRow ? toPerson(meRow) : null;
   const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
   const myName =
@@ -460,7 +462,7 @@ export default async function HrDashboardPage({
   const noJoinDate = joinTracked ? people.filter((p) => !p.joinDate).length : 0;
 
   /* ---- my leave ---- */
-  const myLeaves = leaves.filter((l) => l.personId === user?.id);
+  const myLeaves = leaves.filter((l) => l.personId === effectiveUserId);
   const myTaken = myLeaves
     .filter((l) => l.status === "approved" && l.start >= yearStart)
     .reduce((s, l) => s + daysBetween(l.start, l.end), 0);

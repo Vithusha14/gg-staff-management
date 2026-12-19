@@ -24,6 +24,7 @@ const loginRoles: AppRole[] = ["staff", "hr_manager", "admin", "student"];
 export function LoginForm({ initialMessage }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
   const [showPassword, setShowPassword] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<AppRole>("staff");
 
   return (
     <AuthPageShell
@@ -44,6 +45,7 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
                   name="role"
                   value={role}
                   defaultChecked={role === "staff"}
+                  onChange={() => setSelectedRole(role)}
                   aria-invalid={Boolean(state.fieldErrors?.role)}
                   className="peer sr-only"
                 />
@@ -86,7 +88,7 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
             />
           </div>
           <p id="email-hint" className="mt-1.5 text-xs text-slate-500">
-            Staff: use the username from Admin. Students: use your email.
+            Staff and HR: use the username from Admin. Students: use your email.
           </p>
           {state.fieldErrors?.email ? (
             <p id="email-error" className="mt-2 text-sm text-red-600">
@@ -103,12 +105,16 @@ export function LoginForm({ initialMessage }: LoginFormProps) {
             >
               Password
             </label>
-            <Link
-              href="/forgot-password"
-              className="text-xs font-semibold text-sky-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-            >
-              Forgot password?
-            </Link>
+            {selectedRole === "student" ? (
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-sky-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+              >
+                Forgot password?
+              </Link>
+            ) : (
+              <span className="text-xs font-medium text-slate-500">Password managed by Admin</span>
+            )}
           </div>
           <div className="relative">
             <LockKeyhole

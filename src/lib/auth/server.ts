@@ -4,7 +4,8 @@ import { cache } from "react";
 import { connection } from "next/server";
 import { z } from "zod";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createActorClient, createClient } from "@/lib/supabase/server";
+import { hasDelegationCookie, readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import { isPositionCode } from "@/lib/positions/catalog";
 import {
   APP_ROLES,
@@ -26,25 +27,12 @@ const profileSchema = z.object({
 
 async function loadCurrentProfile(): Promise<CurrentProfileResult> {
   await connection();
+  const actorClient = await createActorClient();
   const supabase = await createClient();
-  const {
-    data: { session },
-    error: sessionError,
-  } = await supabase.auth.getSession();
-
-  if (sessionError) {
-    console.error("Supabase session lookup failed.", sessionError.code ?? "unknown");
-    return { status: "error", reason: "auth" };
-  }
-
-  if (!session) {
-    return { status: "unauthenticated" };
-  }
-
   const {
     data: { user },
     error: userError,
-  } = await supabase.auth.getUser();
+  } = await actorClient.auth.getUser();
 
   if (userError) {
     console.error("Supabase user verification failed.", userError.code ?? "unknown");
@@ -55,10 +43,15 @@ async function loadCurrentProfile(): Promise<CurrentProfileResult> {
     return { status: "unauthenticated" };
   }
 
+  const delegation = await readDelegationStatusForRequest();
+  if (!delegation.active && await hasDelegationCookie()) {
+    return { status: "error", reason: "auth" };
+  }
+  const effectiveUserId = delegation.active && delegation.subjectId ? delegation.subjectId : user.id;
   let { data, error: profileError } = await supabase
     .from("profiles")
     .select("role, employment_status, first_name, last_name, job_title, position_code")
-    .eq("id", user.id)
+    .eq("id", effectiveUserId)
     .maybeSingle();
 
   // Pre-migration fallback if position_code column is not applied yet.
@@ -66,7 +59,7 @@ async function loadCurrentProfile(): Promise<CurrentProfileResult> {
     const fallback = await supabase
       .from("profiles")
       .select("role, employment_status, first_name, last_name, job_title")
-      .eq("id", user.id)
+      .eq("id", effectiveUserId)
       .maybeSingle();
     data = fallback.data
       ? { ...fallback.data, position_code: null }
@@ -105,18 +98,21 @@ async function loadCurrentProfile(): Promise<CurrentProfileResult> {
     [profile.first_name, profile.last_name]
       .filter((name): name is string => Boolean(name?.trim()))
       .join(" ") ||
-    user.email ||
+    (delegation.active ? null : user.email) ||
     (isStudent ? "Student" : "Team member");
 
   const authenticatedProfile: AuthenticatedProfile = {
-    id: user.id,
-    email: user.email ?? null,
+    id: effectiveUserId,
+    email: delegation.active ? null : user.email ?? null,
     fullName,
     jobTitle: profile.job_title,
     positionCode: profile.position_code ?? null,
     role: profile.role,
     employmentStatus: profile.employment_status,
-    mustChangePassword: user.app_metadata.require_password_change === true,
+    mustChangePassword:
+      delegation.active || profile.role === "staff" || profile.role === "hr_manager"
+        ? false
+        : user.app_metadata.require_password_change === true,
   };
 
   return { status: "authenticated", profile: authenticatedProfile };
@@ -176,6 +172,10 @@ export async function requireAnyRole(
   return result.profile;
 }
 
+/**
+ * Resolved once per request: layouts, pages and shells all call this, and every call used to repeat
+ * the Supabase auth verification + profile lookup (several network round trips per navigation).
+ */
 /**
  * Resolved once per request: layouts, pages and shells all call this, and every call used to repeat
  * the Supabase auth verification + profile lookup (several network round trips per navigation).

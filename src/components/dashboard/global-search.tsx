@@ -24,6 +24,7 @@ function itemsForRole(role: AppRole): SearchItem[] {
     return [
       { label: "Dashboard", href: "/staff/dashboard", keywords: "home overview" },
       { label: "Communications Hub", href: "/staff/communications", keywords: "chat teams whatsapp" },
+      { label: "GG Connect", href: "/workspace/team-chat", keywords: "team chat messages calls" },
       { label: "My Tasks", href: "/staff/task-board", keywords: "todo kanban" },
       { label: "End of Day Report", href: "/staff/end-of-day-report", keywords: "eod report" },
       { label: "My Follow-up", href: "/staff/follow-ups", keywords: "history" },
@@ -43,6 +44,7 @@ function itemsForRole(role: AppRole): SearchItem[] {
     return [
       { label: "HR Dashboard", href: "/hr/dashboard" },
       { label: "Communications", href: "/hr/communications" },
+      { label: "GG Connect", href: "/workspace/team-chat", keywords: "team chat messages calls" },
       { label: "Staff", href: "/hr/staff" },
       { label: "Lead Centre", href: "/hr/leads/centre" },
       { label: "New Leads", href: "/hr/leads/new-portal", keywords: "student signup enrol portal" },
@@ -56,7 +58,9 @@ function itemsForRole(role: AppRole): SearchItem[] {
   return [
     { label: "Admin Dashboard", href: "/admin/dashboard" },
     { label: "Communications", href: "/admin/communications" },
+    { label: "GG Connect", href: "/workspace/team-chat", keywords: "team chat messages calls" },
     { label: "Staff Dashboard", href: "/admin/staff/dashboard" },
+    { label: "Password Requests", href: "/admin/staff/password-requests", keywords: "password reset employee login" },
     { label: "Lead Centre", href: "/admin/leads/centre" },
     { label: "New Leads", href: "/admin/leads/new-portal", keywords: "student signup enrol portal" },
     { label: "Universities", href: "/admin/universities", keywords: "masters courses" },

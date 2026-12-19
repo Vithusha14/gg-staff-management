@@ -10,6 +10,7 @@ const notificationSchema = z.object({
   body: z.string(),
   read_at: z.string().nullable(),
   created_at: z.string(),
+  created_by: z.string().uuid().nullable(),
 });
 
 export type NotificationItem = z.infer<typeof notificationSchema>;
@@ -27,7 +28,7 @@ export async function getNotifications(
   const [list, unread] = await Promise.all([
     supabase
       .from("notifications")
-      .select("id, notification_type, title, body, read_at, created_at", {
+      .select("id, notification_type, title, body, read_at, created_at, created_by", {
         count: "exact",
       })
       .eq("user_id", userId)

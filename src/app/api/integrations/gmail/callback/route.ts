@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { exchangeGmailCode } from "@/lib/email/gmail";
 import { GMAIL_OAUTH_SCOPES } from "@/lib/email/config";
 import { encryptToken } from "@/lib/email/token-crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAppBaseUrl } from "@/lib/supabase/env";
+import { hasDelegationContext, readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 
 function portalPath(role: string) {
   if (role === "admin") return "/admin/communications";
@@ -18,6 +20,16 @@ export async function GET(request: Request) {
   const stateRaw = url.searchParams.get("state");
   const oauthError = url.searchParams.get("error");
   const base = getAppBaseUrl() || url.origin;
+
+  if (await hasDelegationContext()) {
+    if ((await readDelegationStatusForRequest()).active) {
+      const supabase = await createClient();
+      await supabase.rpc("record_delegated_external_action", {
+        _integration: "google_oauth", _action: "callback_blocked", _metadata: {},
+      });
+    }
+    return NextResponse.redirect(`${base}/staff/communications?gmail=impersonation_blocked`);
+  }
 
   const supabase = await createClient();
   const {
@@ -46,9 +58,13 @@ export async function GET(request: Request) {
   try {
     const state = JSON.parse(Buffer.from(stateRaw, "base64url").toString("utf8")) as {
       uid?: string;
+      nonce?: string;
       ts?: number;
     };
-    if (state.uid !== user.id) {
+    const cookieStore = await cookies();
+    const expectedNonce = cookieStore.get("gg_gmail_oauth_state")?.value;
+    cookieStore.delete("gg_gmail_oauth_state");
+    if (state.uid !== user.id || !state.nonce || !expectedNonce || state.nonce !== expectedNonce) {
       return NextResponse.redirect(`${dest}&gmail=state`);
     }
     if (state.ts && Date.now() - state.ts > 15 * 60 * 1000) {

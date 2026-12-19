@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createActorClient } from "@/lib/supabase/server";
 import { getAppBaseUrl } from "@/lib/supabase/env";
+import { hasDelegationContext } from "@/lib/supabase/impersonation";
 
 export async function GET(request: NextRequest) {
   const appBaseUrl = getAppBaseUrl();
@@ -21,7 +22,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(destination);
   }
 
-  const supabase = await createClient();
+  if (await hasDelegationContext()) {
+    destination.searchParams.set("error", "impersonation");
+    return NextResponse.redirect(destination);
+  }
+
+  const supabase = await createActorClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {

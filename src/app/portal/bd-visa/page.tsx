@@ -8,6 +8,7 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "BD & Visa Portal | Global Guidance" };
+export const instant = false;
 
 export default async function BdVisaDashboardPage() {
   const profile = await requirePosition(["head_bd_visa"]);

@@ -10,6 +10,7 @@ import { requirePosition } from "@/lib/positions/access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Software Engineer Workspace | Global Guidance" };
+export const instant = false;
 
 const OPEN = ["open", "in_progress", "in_review", "blocked"];
 

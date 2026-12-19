@@ -25,6 +25,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { StaffActivityCenter } from "@/components/activity/staff-activity-center";
+import { ScreenshotImpersonationPanel } from "@/components/activity/screenshot-impersonation-panel";
 import { AutoSubmitForm } from "@/components/activity/auto-submit-form";
 import {
   MODE_LABELS,
@@ -232,6 +233,7 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
   const date = isValidDate(rawDate) ? rawDate : today;
   const rawTab = pick(searchParams.tab);
   const tab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "live";
+  const impersonationNotice = pick(searchParams.impersonation);
   const q = (pick(searchParams.q) ?? "").trim().slice(0, 80);
   const rawStatus = pick(searchParams.status);
   const status = STATUS_FILTERS.some((f) => f.value === rawStatus) ? (rawStatus as string) : "all";
@@ -855,7 +857,19 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
       ) : null}
 
       {tab === "reports" ? <StaffActivityCenter searchParams={{ date, staff: pick(searchParams.staff), view: pick(searchParams.view) }} /> : null}
-      {tab === "screenshots" ? <Unavailable title="Screenshots" what="screen captures from staff devices" /> : null}
+      {tab === "screenshots" ? <>
+        <Unavailable title="Screenshots" what="screen captures from staff devices" />
+        {impersonationNotice ? (
+          <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            {impersonationNotice === "not-configured"
+              ? "Delegated access is not configured on this server. Ask an administrator to complete the approved Supabase signing-key setup."
+              : impersonationNotice === "invalid"
+                ? "Select a valid employee account."
+                : "Impersonation could not be started. Confirm the database migration and employee eligibility, then try again."}
+          </p>
+        ) : null}
+        <ScreenshotImpersonationPanel />
+      </> : null}
       {tab === "device" ? <Unavailable title="Device information" what="device, battery, network or browser details" /> : null}
       {tab === "apps" ? <Unavailable title="App usage" what="which applications staff use" /> : null}
     </div>

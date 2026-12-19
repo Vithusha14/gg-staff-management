@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAppBaseUrl } from "@/lib/supabase/env";
 import type { PasswordActionState } from "@/lib/auth/types";
+import { hasDelegationContext } from "@/lib/supabase/impersonation";
 
 const emailSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -47,6 +48,9 @@ export async function requestPasswordRecoveryAction(
   _previousState: PasswordActionState,
   formData: FormData,
 ): Promise<PasswordActionState> {
+  if (await hasDelegationContext()) {
+    return { status: "error", message: "Password recovery is unavailable during impersonation." };
+  }
   const parsedEmail = emailSchema.safeParse({
     email: formData.get("email"),
   });
@@ -68,6 +72,44 @@ export async function requestPasswordRecoveryAction(
       status: "error",
       message: "Password recovery is temporarily unavailable. Please contact your administrator.",
     };
+  }
+
+  const recoveryEmail = parsedEmail.data.email.toLowerCase();
+  const adminClient = createAdminClient();
+  if (adminClient) {
+    const [{ data: profile }, { data: identity }] = await Promise.all([
+      adminClient
+        .from("profiles")
+        .select("id, role")
+        .ilike("work_email", recoveryEmail)
+        .maybeSingle(),
+      adminClient
+        .from("staff_auth_identities")
+        .select("user_id")
+        .eq("auth_email", recoveryEmail)
+        .maybeSingle(),
+    ]);
+    const identityRole = identity?.user_id
+      ? (
+          await adminClient
+            .from("profiles")
+            .select("role")
+            .eq("id", identity.user_id)
+            .maybeSingle()
+        ).data?.role
+      : null;
+    const employeeManaged =
+      recoveryEmail.endsWith("@auth.gg.internal") ||
+      profile?.role === "staff" ||
+      profile?.role === "hr_manager" ||
+      identityRole === "staff" ||
+      identityRole === "hr_manager";
+    if (employeeManaged) {
+      return {
+        status: "error",
+        message: "Employee passwords are managed by Admin. Sign in and use Request Password Change, or contact Admin.",
+      };
+    }
   }
 
   const redirectTo = new URL("/auth/callback?next=/reset-password", appBaseUrl);
@@ -96,6 +138,13 @@ export async function updatePasswordAction(
   _previousState: PasswordActionState,
   formData: FormData,
 ): Promise<PasswordActionState> {
+  if (await hasDelegationContext()) {
+    return { status: "error", message: "Password changes are unavailable during impersonation." };
+  }
+  const current = await getCurrentProfile();
+  if (current.status === "authenticated" && (current.profile.role === "staff" || current.profile.role === "hr_manager")) {
+    return { status: "error", message: "Employee passwords can only be changed by Admin." };
+  }
   const parsedPassword = passwordSchema.safeParse({
     password: formData.get("password"),
     confirmPassword: formData.get("confirmPassword"),
@@ -131,6 +180,18 @@ export async function updatePasswordAction(
     };
   }
 
+  const recoveryAdmin = createAdminClient();
+  if (recoveryAdmin) {
+    const { data: recoveryProfile } = await recoveryAdmin
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (recoveryProfile?.role === "staff" || recoveryProfile?.role === "hr_manager") {
+      return { status: "error", message: "Employee passwords can only be changed by Admin." };
+    }
+  }
+
   const { error: updateError } = await supabase.auth.updateUser({
     password: parsedPassword.data.password,
   });
@@ -161,6 +222,13 @@ export async function updateTemporaryPasswordAction(
   _previousState: PasswordActionState,
   formData: FormData,
 ): Promise<PasswordActionState> {
+  if (await hasDelegationContext()) {
+    return { status: "error", message: "Password changes are unavailable during impersonation." };
+  }
+  const employeeCheck = await getCurrentProfile();
+  if (employeeCheck.status === "authenticated" && (employeeCheck.profile.role === "staff" || employeeCheck.profile.role === "hr_manager")) {
+    redirect(getHomePath(employeeCheck.profile));
+  }
   const parsed = firstLoginPasswordSchema.safeParse({
     password: formData.get("password"),
     confirmPassword: formData.get("confirmPassword"),

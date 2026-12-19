@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type WhatsAppContact = {
@@ -56,9 +55,9 @@ export async function getReportWhatsAppContacts(opts?: {
   if (includeHr) pushEnv("hr_manager", "NEXT_PUBLIC_HR_WHATSAPP", "HR");
   pushEnv("admin", "NEXT_PUBLIC_ADMIN_WHATSAPP", "Admin");
 
-  // Prefer service role so staff can still get HR/Admin phones (RLS blocks profile select).
-  const admin = createAdminClient();
-  const client = admin ?? (await createClient());
+  // Only explicitly configured public contact numbers are available to staff.
+  // Profile phone numbers remain protected by the caller's RLS permissions.
+  const client = await createClient();
 
   const roles = includeHr ? ["hr_manager", "admin"] : ["admin"];
   const { data } = await client

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { ProfileSettingsForm, type ProfileInfo } from "@/components/profile/editable-profile-settings";
+import { PasswordChangeRequestPanel } from "@/components/profile/password-change-request-panel";
 import { requireEmployee } from "@/lib/auth/server";
 import { profilePhotoUrl } from "@/lib/profile/photo";
 import { parseSettings } from "@/lib/profile/settings-config";
 import { createClient } from "@/lib/supabase/server";
+import { readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
+import { loadLatestPasswordRequest } from "@/lib/password-requests/server";
 
 export const instant = false;
 
@@ -25,9 +28,8 @@ export default async function StaffProfilePage() {
   const profile = await requireEmployee();
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  const user = (await readDelegationStatusForRequest()).active ? null : authUser;
 
   const { data } = await supabase
     .from("profiles")
@@ -36,7 +38,7 @@ export default async function StaffProfilePage() {
     .maybeSingle();
   const row = (data ?? {}) as Row;
 
-  const email = user?.email ?? str(row, ["work_email", "email"]) ?? "";
+  const email = profile.email ?? str(row, ["work_email", "email"]) ?? "";
   const metaName =
     typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
 
@@ -78,5 +80,12 @@ export default async function StaffProfilePage() {
     photoUrl: profilePhotoUrl(avatarPath),
   };
 
-  return <ProfileSettingsForm initial={settings} info={info} />;
+  const passwordRequest = await loadLatestPasswordRequest(profile.id);
+
+  return (
+    <div className="space-y-5">
+      <ProfileSettingsForm initial={settings} info={info} allowPasswordChange={false} />
+      <PasswordChangeRequestPanel latestStatus={passwordRequest.status} requestedAt={passwordRequest.requestedAt} />
+    </div>
+  );
 }

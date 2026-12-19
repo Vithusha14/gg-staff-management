@@ -544,3 +544,45 @@ html[data-theme="light"] .text-slate-200 {
     padding: 1rem;
   }
 }
+
+/* Impersonation banner must keep its own contrast. Theme remaps wash out amber and white utilities. */
+.impersonation-banner {
+  border-bottom: 2px solid #92400e;
+  background: #f59e0b !important;
+  color: #1c1917 !important;
+}
+
+.impersonation-banner-text {
+  color: #1c1917 !important;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+.impersonation-banner-text strong {
+  color: #1c1917 !important;
+  font-weight: 800;
+}
+
+.impersonation-exit {
+  border: 0;
+  border-radius: 0.5rem;
+  background: #1c1917 !important;
+  color: #ffffff !important;
+  padding: 0.45rem 0.9rem;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.impersonation-exit:hover {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+
+.impersonation-exit:focus-visible {
+  outline: 2px solid #1c1917;
+  outline-offset: 2px;
+}

@@ -29,7 +29,7 @@ export function EmployeeAccountForm({
   async function copyCredentials() {
     if (!state.temporaryPassword) return;
     const text = state.createdUsername
-      ? `Username: ${state.createdUsername}\nTemporary password: ${state.temporaryPassword}`
+      ? `Username: ${state.createdUsername}\nPassword: ${state.temporaryPassword}`
       : state.temporaryPassword;
     try {
       await navigator.clipboard.writeText(text);
@@ -54,15 +54,15 @@ export function EmployeeAccountForm({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="mb-6">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-700">
-            {isStaff ? "Direct account creation" : "Admin invitation"}
+            {isStaff ? "Direct account creation" : "Admin account creation"}
           </p>
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            {isStaff ? "Create a staff account" : "Invite an HR Manager"}
+            {isStaff ? "Create a staff account" : "Create an HR Manager account"}
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             {isStaff
-              ? "Create a username and temporary password. No work email is required for first login. The staff member must change the password before opening their position portal."
-              : "Only an Admin can invite an HR Manager. Supabase sends the existing invitation email and the Admin assigns the HR Manager role."}
+              ? "Create the username and login password. Share both privately. The employee signs in with these credentials and does not change the password on first login."
+              : "Create the HR Manager username and login password. Share both privately. The HR Manager signs in with these credentials."}
           </p>
         </div>
 
@@ -101,56 +101,52 @@ export function EmployeeAccountForm({
               ) : null}
             </div>
 
-            {isStaff ? (
-              <>
-                <div>
-                  <label htmlFor="username" className="mb-2 block text-sm font-semibold text-slate-700">
-                    Username <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    id="username"
-                    name="username"
-                    required
-                    autoComplete="off"
-                    maxLength={32}
-                    placeholder="e.g. nimal.perera"
-                    aria-invalid={Boolean(state.fieldErrors?.username)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
-                  />
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    Unique, case-insensitive. Letters, numbers, . _ -
-                  </p>
-                  {state.fieldErrors?.username ? (
-                    <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.username}</p>
-                  ) : null}
-                </div>
-                <div>
-                  <label
-                    htmlFor="temporary_password"
-                    className="mb-2 block text-sm font-semibold text-slate-700"
-                  >
-                    Temporary password <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    id="temporary_password"
-                    name="temporary_password"
-                    type="text"
-                    required
-                    minLength={12}
-                    maxLength={72}
-                    autoComplete="new-password"
-                    placeholder="Min 12 chars, upper, lower, number"
-                    aria-invalid={Boolean(state.fieldErrors?.temporary_password)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
-                  />
-                  {state.fieldErrors?.temporary_password ? (
-                    <p className="mt-1.5 text-xs text-red-700">
-                      {state.fieldErrors.temporary_password}
-                    </p>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
+            <div>
+              <label htmlFor="username" className="mb-2 block text-sm font-semibold text-slate-700">
+                Username <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="username"
+                name="username"
+                required
+                autoComplete="off"
+                maxLength={32}
+                placeholder="e.g. nimal.perera"
+                aria-invalid={Boolean(state.fieldErrors?.username)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+              <p className="mt-1.5 text-xs text-slate-500">
+                Unique, case-insensitive. Letters, numbers, . _ -
+              </p>
+              {state.fieldErrors?.username ? (
+                <p className="mt-1.5 text-xs text-red-700">{state.fieldErrors.username}</p>
+              ) : null}
+            </div>
+            <div>
+              <label
+                htmlFor="password"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Password <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="password"
+                name="password"
+                type="text"
+                required
+                minLength={12}
+                maxLength={72}
+                autoComplete="new-password"
+                placeholder="Min 12 chars, upper, lower, number"
+                aria-invalid={Boolean(state.fieldErrors?.password)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
+              />
+              {state.fieldErrors?.password ? (
+                <p className="mt-1.5 text-xs text-red-700">
+                  {state.fieldErrors.password}
+                </p>
+              ) : null}
+            </div>
 
             <div className={isStaff ? "" : "sm:col-span-2"}>
               <label htmlFor="work_email" className="mb-2 block text-sm font-semibold text-slate-700">
@@ -294,7 +290,7 @@ export function EmployeeAccountForm({
                 Share these credentials once
               </h3>
               <p className="mt-1 text-sm text-amber-900">
-                Existing passwords are never shown. This temporary password appears only now.
+                Existing passwords are never shown. This password appears only now.
               </p>
               {state.createdUsername ? (
                 <p className="mt-3 text-sm text-amber-950">
@@ -337,12 +333,10 @@ export function EmployeeAccountForm({
                 <Send aria-hidden="true" className="size-4" />
               )}
               {isPending
-                ? isStaff
-                  ? "Creating account..."
-                  : "Sending invitation..."
+                ? "Creating account..."
                 : isStaff
                   ? "Create Staff account"
-                  : "Send HR Manager invitation"}
+                  : "Create HR Manager account"}
             </button>
           </div>
         </form>

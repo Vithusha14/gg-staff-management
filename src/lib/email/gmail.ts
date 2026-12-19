@@ -4,7 +4,7 @@ import {
   isCompanyEmail,
 } from "@/lib/email/config";
 import { decryptToken, encryptToken } from "@/lib/email/token-crypto";
-import { createAdminClient } from "@/lib/supabase/admin";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export function buildGmailAuthUrl(state: string): string | null {
   const { clientId, redirectUri, configured } = getGmailOAuthConfig();
@@ -100,11 +100,8 @@ async function refreshAccessToken(refreshToken: string): Promise<{
   return { accessToken: json.access_token, expiresIn: json.expires_in ?? 3600 };
 }
 
-export async function getValidAccessToken(accountId: string, userId: string): Promise<string> {
-  const admin = createAdminClient();
-  if (!admin) throw new Error("Service role is required for mailbox token access.");
-
-  const { data, error } = await admin
+export async function getValidAccessToken(client: SupabaseClient, accountId: string, userId: string): Promise<string> {
+  const { data, error } = await client
     .from("comm_mail_accounts")
     .select(
       "id, user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, status",
@@ -130,7 +127,7 @@ export async function getValidAccessToken(accountId: string, userId: string): Pr
   if (!refresh) throw new Error("Mailbox needs reconnect (missing refresh token).");
 
   const refreshed = await refreshAccessToken(refresh);
-  await admin
+  const { error: persistError } = await client
     .from("comm_mail_accounts")
     .update({
       access_token_encrypted: encryptToken(refreshed.accessToken),
@@ -140,6 +137,7 @@ export async function getValidAccessToken(accountId: string, userId: string): Pr
       updated_at: new Date().toISOString(),
     })
     .eq("id", accountId);
+  if (persistError) throw new Error("Refreshed mailbox token could not be stored with the current permissions.");
 
   return refreshed.accessToken;
 }

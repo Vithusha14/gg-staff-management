@@ -1,5 +1,7 @@
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { PasswordChangeForm } from "@/components/settings/password-change-form";
+import { PasswordChangeRequestPanel } from "@/components/profile/password-change-request-panel";
+import { loadLatestPasswordRequest } from "@/lib/password-requests/server";
 import type { AppRole } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,9 +25,12 @@ export async function AccountSettings({
     .select("first_name, last_name, work_email, employment_status, department")
     .eq("id", userId)
     .maybeSingle();
+  const canRequestPassword = role === "staff" || role === "hr_manager";
+  const passwordRequest = canRequestPassword ? await loadLatestPasswordRequest(userId) : null;
+
   return (
     <div className="space-y-6">
-      <SectionHeading eyebrow="Account" title="Settings" description="Manage your own authentication password and review profile details." />
+      <SectionHeading eyebrow="Account" title="Settings" description={role === "admin" ? "Manage your own authentication password and review profile details." : "Review profile details. Login passwords are managed by Admin."} />
       {error || !profile ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">Account profile details could not be loaded.</p>
       ) : (
@@ -48,7 +53,13 @@ export async function AccountSettings({
           <p className="mt-4 text-xs text-slate-500">Roles, authentication email, and organization-wide preferences are not editable here.</p>
         </section>
       )}
-      <PasswordChangeForm />
+      {role === "admin" ? <PasswordChangeForm /> : null}
+      {canRequestPassword && passwordRequest ? (
+        <PasswordChangeRequestPanel
+          latestStatus={passwordRequest.status}
+          requestedAt={passwordRequest.requestedAt}
+        />
+      ) : null}
       <p className="text-xs text-slate-500">Theme and notification preference persistence is not available in the current database schema.</p>
     </div>
   );

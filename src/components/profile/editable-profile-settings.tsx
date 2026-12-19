@@ -213,9 +213,11 @@ const SECTION_META: Record<string, string> = {
 export function ProfileSettingsForm({
   initial,
   info,
+  allowPasswordChange = true,
 }: {
   initial: ProfileSettings;
   info: ProfileInfo;
+  allowPasswordChange?: boolean;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState<ProfileSettings>(initial);
@@ -256,7 +258,10 @@ export function ProfileSettingsForm({
   }, [form.preferences.timezone]);
 
   const q = query.trim().toLowerCase();
-  const show = (id: string) => !q || `${id} ${SECTION_META[id]}`.includes(q);
+  const show = (id: string) => {
+    if (id === "password" && !allowPasswordChange) return false;
+    return !q || `${id} ${SECTION_META[id]}`.includes(q);
+  };
   const anyVisible = Object.keys(SECTION_META).some(show);
 
   const setPref = <K extends keyof ProfileSettings["preferences"]>(
@@ -330,8 +335,9 @@ export function ProfileSettingsForm({
           My Profile
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[var(--text-primary)]">
-          Manage your personal profile, password and notification preferences. For
-          organisation-wide settings, contact the CEO/COO or Super Admin.
+          {allowPasswordChange
+            ? "Manage your personal profile, password and notification preferences. For organisation-wide settings, contact the CEO/COO or Super Admin."
+            : "Manage your personal profile and notification preferences. Login passwords are managed by Admin. For organisation-wide settings, contact the CEO/COO or Super Admin."}
         </p>
         <div className="mt-4 flex flex-wrap gap-2.5">
           {[
@@ -400,7 +406,9 @@ export function ProfileSettingsForm({
               <div>
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">My profile</h2>
                 <p className="mt-0.5 text-sm text-[var(--text-muted)]">
-                  Manage your personal details, avatar, password and notification preferences.
+                  {allowPasswordChange
+                    ? "Manage your personal details, avatar, password and notification preferences."
+                    : "Manage your personal details, avatar and notification preferences. Request a password change below if needed."}
                 </p>
               </div>
             </div>
@@ -461,7 +469,7 @@ export function ProfileSettingsForm({
                     onChange={(e) => setForm({ ...form, displayName: e.target.value })}
                   />
                 </Row>
-                <Row label="Email address" hint="Used for notifications and password resets">
+                <Row label="Email address" hint={allowPasswordChange ? "Used for notifications and password resets" : "Used for notifications"}>
                   <input className={inputCls} value={info.email} disabled readOnly />
                 </Row>
                 <Row label="Mobile number" hint="Optional. Examples: 0771234567 or +94 77 123 4567">
@@ -529,7 +537,7 @@ export function ProfileSettingsForm({
             )}
 
             {/* Password */}
-            {show("password") && (
+            {allowPasswordChange && show("password") && (
               <Section title="Change password" icon={KeyRound}>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {(

@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { requireAnyRole } from "@/lib/auth/server";
 import { getGmailOAuthConfig, isCompanyEmail } from "@/lib/email/config";
 import { buildGmailAuthUrl, getValidAccessToken, listGmailInbox, sendGmailMessage } from "@/lib/email/gmail";
 import { renderEmailTemplate } from "@/lib/email/templates";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { hasDelegationContext, readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 
 export type EmailActionResult =
   | { ok: true; message: string; id?: string; authUrl?: string }
@@ -23,6 +24,13 @@ function refreshEmailPaths() {
 }
 
 export async function getGmailConnectUrlAction(): Promise<EmailActionResult> {
+  if (await hasDelegationContext()) {
+    const supabase = await createClient();
+    await supabase.rpc("record_delegated_external_action", {
+      _integration: "google_oauth", _action: "connect_blocked", _metadata: {},
+    });
+    return { ok: false, message: "Gmail account connections are unavailable during impersonation." };
+  }
   const actor = await requireAnyRole(["admin", "hr_manager", "staff"]);
   const { configured } = getGmailOAuthConfig();
   if (!configured) {
@@ -32,9 +40,17 @@ export async function getGmailConnectUrlAction(): Promise<EmailActionResult> {
         "Gmail OAuth is not configured. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and EMAIL_TOKEN_ENCRYPTION_KEY.",
     };
   }
+  const nonce = crypto.randomUUID();
   const state = Buffer.from(
-    JSON.stringify({ uid: actor.id, nonce: crypto.randomUUID(), ts: Date.now() }),
+    JSON.stringify({ uid: actor.id, nonce, ts: Date.now() }),
   ).toString("base64url");
+  (await cookies()).set("gg_gmail_oauth_state", nonce, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api/integrations/gmail/callback",
+    maxAge: 15 * 60,
+  });
   const url = buildGmailAuthUrl(state);
   if (!url) return { ok: false, message: "Could not build Google OAuth URL." };
   return { ok: true, message: "Continue with Google.", authUrl: url };
@@ -209,7 +225,19 @@ export async function sendLeadEmailAction(input: {
   }
 
   try {
-    const accessToken = await getValidAccessToken(account.id, actor.id);
+    const delegated = await readDelegationStatusForRequest();
+    if (delegated.active) {
+      const { error: auditError } = await supabase.rpc("record_delegated_external_action", {
+        _integration: "gmail",
+        _action: "send_requested",
+        _metadata: { message_record_id: draftInsert.data.id },
+      });
+      if (auditError) {
+        await supabase.from("comm_email_messages").update({ status: "failed" }).eq("id", draftInsert.data.id);
+        return { ok: false, message: "The delegated action could not be audited, so the email was not sent." };
+      }
+    }
+    const accessToken = await getValidAccessToken(supabase, account.id, actor.id);
     const sent = await sendGmailMessage({
       accessToken,
       from: account.email_address,
@@ -228,6 +256,15 @@ export async function sendLeadEmailAction(input: {
         updated_at: new Date().toISOString(),
       })
       .eq("id", draftInsert.data.id);
+
+    if (delegated.active) {
+      const { error: auditError } = await supabase.rpc("record_delegated_external_action", {
+        _integration: "gmail",
+        _action: "send_succeeded",
+        _metadata: { message_record_id: draftInsert.data.id, provider_message_id: sent.id },
+      });
+      if (auditError) console.error("Delegated Gmail success audit failed.", auditError.code ?? "unknown");
+    }
 
     await supabase.from("lead_followups").insert({
       lead_id: lead.id,
@@ -271,7 +308,7 @@ export async function syncInboxAction(accountId: string): Promise<EmailActionRes
   }
 
   try {
-    const accessToken = await getValidAccessToken(account.id, actor.id);
+    const accessToken = await getValidAccessToken(supabase, account.id, actor.id);
     const inbox = await listGmailInbox({ accessToken, maxResults: 20 });
 
     const { data: leads } = await supabase
@@ -318,14 +355,13 @@ export async function syncInboxAction(accountId: string): Promise<EmailActionRes
       if (!error) inserted += 1;
     }
 
-    const admin = createAdminClient();
-    if (admin) {
-      await admin.from("comm_mail_accounts").update({
+    const { error: accountUpdateError } = await supabase.from("comm_mail_accounts").update({
         last_synced_at: new Date().toISOString(),
         sync_status: "ok",
         updated_at: new Date().toISOString(),
-      }).eq("id", account.id);
-      await admin.from("comm_email_sync_state").upsert({
+      }).eq("id", account.id).eq("user_id", actor.id);
+    if (!accountUpdateError) {
+      await supabase.from("comm_email_sync_state").upsert({
         email_account_id: account.id,
         last_synced_at: new Date().toISOString(),
         synchronization_status: "ok",
@@ -388,6 +424,16 @@ export async function logWhatsAppFollowupAction(input: {
   });
 
   if (error) return { ok: false, message: error.message };
+  if ((await readDelegationStatusForRequest()).active) {
+    const { error: auditError } = await supabase.rpc("record_delegated_external_action", {
+      _integration: "whatsapp",
+      _action: "followup_logged",
+      _metadata: { lead_id: lead.id },
+    });
+    if (auditError) {
+      return { ok: false, message: "WhatsApp activity was saved, but the impersonation audit could not be recorded." };
+    }
+  }
   refreshEmailPaths();
   return { ok: true, message: "WhatsApp activity logged." };
 }
