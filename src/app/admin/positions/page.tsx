@@ -101,13 +101,13 @@ export default async function AdminPositionsPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-[var(--text-secondary)]">
-                    {p.reports_to_code ?? "—"}
+                    {p.reports_to_code ?? "-"}
                   </td>
                   <td className="px-4 py-3 tabular-nums text-[var(--text-primary)]">
                     {counts.get(p.code) ?? 0}
                   </td>
                   <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
-                    {def?.portalPath ?? "—"}
+                    {def?.portalPath ?? "-"}
                   </td>
                 </tr>
               );
@@ -121,7 +121,7 @@ export default async function AdminPositionsPage() {
         <Link href="/admin/staff" className="font-semibold text-sky-700 underline dark:text-sky-300">
           Staff Management
         </Link>
-        . Founder &amp; CEO continues on the existing Admin Portal — no separate CEO login.
+        . Founder &amp; CEO continues on the existing Admin Portal - no separate CEO login.
       </p>
     </div>
   );

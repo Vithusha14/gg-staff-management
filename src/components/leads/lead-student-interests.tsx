@@ -100,7 +100,7 @@ function InterestList({
               <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="size-3" aria-hidden />
-                  {[item.city, item.country].filter(Boolean).join(", ") || "—"}
+                  {[item.city, item.country].filter(Boolean).join(", ") || "-"}
                 </span>
                 {item.study_level ? <span>{item.study_level}</span> : null}
                 <span>
@@ -218,20 +218,20 @@ export function LeadStudentInterestsPanel({
       <div className="grid gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs sm:grid-cols-2">
         <p>
           <span className="font-semibold text-[var(--text-muted)]">University: </span>
-          <span className="text-[var(--text-primary)]">{university || "—"}</span>
+          <span className="text-[var(--text-primary)]">{university || "-"}</span>
         </p>
         <p>
           <span className="font-semibold text-[var(--text-muted)]">Course interest: </span>
-          <span className="text-[var(--text-primary)]">{courseInterest || "—"}</span>
+          <span className="text-[var(--text-primary)]">{courseInterest || "-"}</span>
         </p>
         <p>
           <span className="font-semibold text-[var(--text-muted)]">Country / destination: </span>
-          <span className="text-[var(--text-primary)]">{destination || "—"}</span>
+          <span className="text-[var(--text-primary)]">{destination || "-"}</span>
         </p>
         <p>
           <span className="font-semibold text-[var(--text-muted)]">Interest type: </span>
           <span className="text-[var(--text-primary)]">
-            {interestType || "—"}
+            {interestType || "-"}
             {interestSubmittedAt ? ` · ${fmt(interestSubmittedAt)}` : ""}
           </span>
         </p>

@@ -32,7 +32,7 @@ export default async function CooCommissionPage() {
       <SectionHeading
         eyebrow="COO Portal"
         title="Commission Tracking"
-        description="Expected-vs-received commission ledger (read). Full Admin edit stays under Finance — Management/Admin only."
+        description="Expected-vs-received commission ledger (read). Full Admin edit stays under Finance - Management/Admin only."
       />
       <p className="text-sm text-[var(--text-secondary)]">
         Admin ledger:{" "}
@@ -67,7 +67,7 @@ export default async function CooCommissionPage() {
               ) : (
                 (ledger.data ?? []).map((row) => (
                   <tr key={String(row.id)} className="border-b border-[var(--border)]">
-                    <td className="px-4 py-3">{String(row.student_name ?? "—")}</td>
+                    <td className="px-4 py-3">{String(row.student_name ?? "-")}</td>
                     <td className="px-4 py-3 tabular-nums">
                       {String(row.currency)} {Number(row.expected_amount).toLocaleString("en-LK")}
                     </td>

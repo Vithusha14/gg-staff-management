@@ -23,7 +23,7 @@ export const instant = false;
 export const metadata: Metadata = { title: "Engineering Projects | Global Guidance" };
 
 function fmt(date: string | null) {
-  return date ? new Date(`${date}T00:00:00+05:30`).toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" }) : "—";
+  return date ? new Date(`${date}T00:00:00+05:30`).toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" }) : "-";
 }
 
 export default async function Page() {

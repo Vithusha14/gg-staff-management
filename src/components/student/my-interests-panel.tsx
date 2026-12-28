@@ -270,7 +270,7 @@ export function MyInterestsPanel({
                   <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="size-3.5" aria-hidden />
-                      {[item.city, item.country].filter(Boolean).join(", ") || "—"}
+                      {[item.city, item.country].filter(Boolean).join(", ") || "-"}
                     </span>
                     {item.study_level ? (
                       <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">

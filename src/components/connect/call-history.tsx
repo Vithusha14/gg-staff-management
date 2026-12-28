@@ -33,7 +33,7 @@ export function describeCall(call: ConnectCall, meId: string, names: Record<stri
     missed,
     date: formatCallDate(call.createdAt),
     start: formatClock(startIso),
-    end: call.endedAt ? formatClock(call.endedAt) : call.status === "active" || call.status === "ringing" ? "Now" : "—",
+    end: call.endedAt ? formatClock(call.endedAt) : call.status === "active" || call.status === "ringing" ? "Now" : "-",
     minutes: formatMinutes(call, connected, now),
     person: involved ? othersLabel(call, meId, names) : `${from} → ${to}`,
     from,
@@ -223,7 +223,7 @@ function participantSpan(person: ConnectCallParticipant) {
 
 function formatCallDate(iso: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
@@ -234,7 +234,7 @@ function formatCallDate(iso: string) {
 
 function formatClock(iso: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 

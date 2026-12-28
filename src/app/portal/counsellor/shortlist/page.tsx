@@ -46,12 +46,12 @@ export default async function Page() {
             <tbody>
               {(data ?? []).map((row) => (
                 <tr key={String(row.id)} className="border-b border-[var(--border)]">
-                    <td className="px-3 py-3">{String(row.university ?? "—")}</td>
-                  <td className="px-3 py-3">{String(row.program ?? "—")}</td>
+                    <td className="px-3 py-3">{String(row.university ?? "-")}</td>
+                  <td className="px-3 py-3">{String(row.program ?? "-")}</td>
                   <td className="px-3 py-3 text-xs">
                     {row.is_favourite ? "Favourite " : ""}
                     {row.is_expressed ? "Expressed" : ""}
-                    {!row.is_favourite && !row.is_expressed ? "—" : ""}
+                    {!row.is_favourite && !row.is_expressed ? "-" : ""}
                   </td>
                 </tr>
               ))}

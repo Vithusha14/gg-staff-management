@@ -66,11 +66,11 @@ export default async function AdminUniversitiesPage() {
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      {[row.city, row.country].filter(Boolean).join(", ") || "—"}
+                      {[row.city, row.country].filter(Boolean).join(", ") || "-"}
                     </td>
                     <td className="px-4 py-3 capitalize">{String(row.status)}</td>
                     <td className="px-4 py-3 tabular-nums">
-                      {row.commission_rate == null ? "—" : String(row.commission_rate)}
+                      {row.commission_rate == null ? "-" : String(row.commission_rate)}
                     </td>
                   </tr>
                 ))

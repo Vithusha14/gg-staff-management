@@ -57,7 +57,7 @@ export function TrainingModuleForm() {
           <input type="checkbox" name="is_mandatory" /> Mandatory
         </label>
       </div>
-      <input name="content_url" placeholder="Material link (video, doc, course) — optional" className={input} />
+      <input name="content_url" placeholder="Material link (video, doc, course) - optional" className={input} />
       <fieldset>
         <legend className="mb-1 text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
           Audience (leave empty for everyone)

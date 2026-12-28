@@ -101,7 +101,7 @@ export function CommunicationCentre({
           Communication Centre
         </h1>
         <p className="mt-1 max-w-3xl text-sm font-medium text-[var(--text-secondary)]">
-          Lead portal chat, WhatsApp, email, calls, and team channels — in one place.
+          Lead portal chat, WhatsApp, email, calls, and team channels - in one place.
         </p>
         <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
           {roleLabel} · {currentUserName}

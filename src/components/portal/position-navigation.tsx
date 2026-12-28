@@ -3,12 +3,9 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  PanelLeftClose,
-  PanelLeftOpen,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { BrandMark } from "@/components/brand/brand-logo";
+import { SidebarHeader, SidebarLogout } from "@/components/dashboard/sidebar-controls";
 import type { AppRole } from "@/lib/auth/types";
 import type { PositionCode } from "@/lib/positions/catalog";
 import { getPositionLabel } from "@/lib/positions/catalog";
@@ -67,27 +64,18 @@ export function PositionPortalNavigation({
 
   return (
     <aside
-      className={`hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-surface)] lg:flex ${
-        collapsed ? "w-[72px]" : "w-[272px]"
+      className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-surface)] transition-[width] duration-200 ease-out lg:flex ${
+        collapsed ? "w-[76px]" : "w-[272px]"
       }`}
     >
-      <div className={`border-b border-[var(--border)] ${collapsed ? "p-3" : "p-5"}`}>
-        {!collapsed ? (
-          <>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
-              Global Guidance
-            </p>
-            <p className="mt-1 text-sm font-bold text-[var(--text-primary)]">
-              {getPositionLabel(positionCode)}
-            </p>
-            <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">{fullName}</p>
-          </>
-        ) : (
-          <p className="text-center text-xs font-bold text-[var(--accent)]">GG</p>
-        )}
-      </div>
+      <SidebarHeader
+        collapsed={collapsed}
+        onToggle={toggle}
+        title={getPositionLabel(positionCode)}
+        subtitle={fullName}
+      />
 
-      <div className="flex-1 overflow-y-auto px-2 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-4">
         <nav aria-label="Position navigation" className="space-y-6">
           {groups.map((group) => (
             <section key={group.label}>
@@ -137,23 +125,7 @@ export function PositionPortalNavigation({
         </nav>
       </div>
 
-      <div className="border-t border-[var(--border)] p-3">
-        <button
-          type="button"
-          onClick={toggle}
-          className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? (
-            <PanelLeftOpen className="size-4" aria-hidden />
-          ) : (
-            <>
-              <PanelLeftClose className="size-4" aria-hidden />
-              Collapse
-            </>
-          )}
-        </button>
-      </div>
+      <SidebarLogout collapsed={collapsed} />
     </aside>
   );
 }
@@ -182,7 +154,10 @@ export function PositionMobileNav({
         aria-expanded={open}
         className="flex h-11 w-full items-center justify-between px-4 text-sm font-semibold"
       >
-        Menu
+        <span className="flex items-center gap-2">
+          <BrandMark className="size-7" />
+          Menu
+        </span>
         {open ? (
           <ChevronLeft className="size-4" aria-hidden />
         ) : (
@@ -190,26 +165,29 @@ export function PositionMobileNav({
         )}
       </button>
       {open ? (
-        <ul className="max-h-64 space-y-1 overflow-y-auto px-2 pb-3">
-          {items.map((item) => {
-            const active = activeHref === item.href;
-            return (
-              <li key={`${item.label}-${item.href}`}>
-                <Link
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={`block rounded-xl px-3 py-2 text-sm font-medium ${
-                    active
-                      ? "bg-sky-500/15 text-sky-800 dark:text-sky-200"
-                      : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="max-h-[65vh] overflow-y-auto">
+          <ul className="space-y-1 px-2 pb-3">
+            {items.map((item) => {
+              const active = activeHref === item.href;
+              return (
+                <li key={`${item.label}-${item.href}`}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className={`block rounded-xl px-3 py-2 text-sm font-medium ${
+                      active
+                        ? "bg-sky-500/15 text-sky-800 dark:text-sky-200"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <SidebarLogout />
+        </div>
       ) : null}
     </div>
   );

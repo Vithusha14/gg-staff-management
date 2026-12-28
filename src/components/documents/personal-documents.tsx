@@ -283,7 +283,7 @@ function DetailsFields({
           minLength={2}
           maxLength={120}
           defaultValue={title}
-          placeholder="NIC — front and back"
+          placeholder="NIC - front and back"
           className="mt-1 h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm outline-none focus:border-[var(--accent)]"
         />
       </label>

@@ -131,7 +131,7 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
   const reportingTo =
     managerName ??
     (definition?.reportsTo ? getPositionLabel(definition.reportsTo) : "Founder & CEO");
-  const department = own.data?.department ? String(own.data.department) : (definition?.department ?? "—");
+  const department = own.data?.department ? String(own.data.department) : (definition?.department ?? "-");
 
   const openRows = openTasks.data ?? [];
   const todays = openRows.filter(

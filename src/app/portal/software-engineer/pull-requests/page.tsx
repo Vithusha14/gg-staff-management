@@ -22,7 +22,7 @@ export default async function Page() {
 
   return (
     <div className="space-y-6">
-      <SectionHeading eyebrow="Engineering" title="Pull Request & Code Review Tracking" description="Track PR status and review notes. Store URLs only — never tokens." />
+      <SectionHeading eyebrow="Engineering" title="Pull Request & Code Review Tracking" description="Track PR status and review notes. Store URLs only - never tokens." />
       <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
         <EngPrForm projects={projects.map((p) => ({ id: p.id, name: p.name }))} />
         <div className="space-y-3">

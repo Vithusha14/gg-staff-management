@@ -243,7 +243,7 @@ export async function assignProgrammesToLeadAction(input: {
   const note = [
     "[Courses] Shortlisted from Course Finder:",
     ...parsed.data.programmes.map(
-      (p) => `• ${p.program} — ${p.university} (${p.study_level})`,
+      (p) => `• ${p.program} - ${p.university} (${p.study_level})`,
     ),
   ].join("\n");
 

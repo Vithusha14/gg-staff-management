@@ -756,7 +756,7 @@ export function GgConnect({
                 <button type="button" className="text-xs font-semibold text-[var(--accent)] md:hidden" onClick={() => setPane("list")}>Back</button>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-sm font-bold">{channelTitle(selected, names)}</h2>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">{selected.description || (typing.length ? `${typing.join(", ")} typing…` : `${detail.members.length || "—"} members`)}</p>
+                  <p className="truncate text-[11px] text-[var(--text-muted)]">{selected.description || (typing.length ? `${typing.join(", ")} typing…` : `${detail.members.length || "-"} members`)}</p>
                 </div>
                 {selected.kind === "dm" && selected.peerId ? (
                   <>

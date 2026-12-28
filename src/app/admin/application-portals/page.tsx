@@ -68,9 +68,9 @@ export default async function AdminApplicationPortalsPage() {
                       ) : null}
                     </td>
                     <td className="px-4 py-3 tabular-nums">
-                      {row.commission_share == null ? "—" : String(row.commission_share)}
+                      {row.commission_share == null ? "-" : String(row.commission_share)}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{String(row.contact ?? "—")}</td>
+                    <td className="px-4 py-3 text-slate-600">{String(row.contact ?? "-")}</td>
                   </tr>
                 ))
               )}

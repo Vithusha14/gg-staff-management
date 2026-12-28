@@ -73,7 +73,7 @@ export async function AdmissionsStatusTable({
             Updated{" "}
             {row.updated_at
               ? new Date(String(row.updated_at)).toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" })
-              : "—"}
+              : "-"}
             {row.submission_date ? ` · Submitted ${String(row.submission_date)}` : ""}
           </p>
           {editable ? (

@@ -56,7 +56,7 @@ export default async function AdminRevenuePage() {
                     <td className="px-4 py-3 tabular-nums">
                       {String(row.currency)} {Number(row.amount).toLocaleString("en-LK")}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{String(row.description ?? "—")}</td>
+                    <td className="px-4 py-3 text-slate-600">{String(row.description ?? "-")}</td>
                   </tr>
                 ))
               )}

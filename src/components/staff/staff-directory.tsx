@@ -397,7 +397,7 @@ export async function StaffDirectory({
                       </p>
                       {today ? (
                         <p className="mt-1 truncate text-xs text-[var(--text-muted)]">
-                          {today.time ?? "—"}
+                          {today.time ?? "-"}
                           {today.place ? ` · ${today.place}` : ""}
                         </p>
                       ) : null}
@@ -541,7 +541,7 @@ export async function StaffDirectory({
                           <div className="space-y-1">
                             {today ? <DayBadge snapshot={today} /> : <StatusPill status={person.employment_status} />}
                             <p className="text-xs text-slate-500">
-                              {today?.time ?? "—"}
+                              {today?.time ?? "-"}
                               {today?.place ? ` · ${today.place}` : ""}
                             </p>
                           </div>

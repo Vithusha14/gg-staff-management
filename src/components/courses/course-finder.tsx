@@ -685,8 +685,8 @@ export function CourseFinder({
         duration: p.duration,
         tuition_label: formatTuition(p.tuition_amount, p.currency),
         intake: p.intake,
-        ielts: p.ielts ? `IELTS ${p.ielts}` : "—",
-        entry_requirements: p.entry_requirements || "—",
+        ielts: p.ielts ? `IELTS ${p.ielts}` : "-",
+        entry_requirements: p.entry_requirements || "-",
       }));
       const res = await saveProgrammeQuotationAction({
         studentName,
@@ -810,7 +810,7 @@ export function CourseFinder({
           </div>
         </div>
         <p className="border-t border-[var(--border)] px-5 py-2.5 text-xs italic text-[var(--text-muted)] sm:px-6">
-          “Find the right programme, for a brighter future.” — Global Guidance
+          “Find the right programme, for a brighter future.” - Global Guidance
         </p>
       </header>
 
@@ -932,7 +932,7 @@ export function CourseFinder({
           <div className="flex gap-4 overflow-x-auto pb-2">
             {facets.partners.map((u) => {
               const place = partnerPlace(u.city, u.country);
-              const intakes = u.intakeLabel === "—" ? "—" : u.intakeLabel.split(" - ").join(" · ");
+              const intakes = u.intakeLabel === "-" ? "-" : u.intakeLabel.split(" - ").join(" · ");
               return (
                 <button
                   key={u.name}
@@ -1147,7 +1147,7 @@ export function CourseFinder({
                                 <span className="inline-flex rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
                                   {u.count} program{u.count === 1 ? "" : "s"}
                                 </span>
-                                {u.intakeLabel !== "—" ? (
+                                {u.intakeLabel !== "-" ? (
                                   <span className="inline-flex rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                                     {u.intakeLabel}
                                   </span>
@@ -1599,21 +1599,21 @@ export function CourseFinder({
                           (p: Programme) => [p.city, p.country].filter(Boolean).join(", "),
                         ],
                         ["Level", (p: Programme) => p.study_level],
-                        ["Field", (p: Programme) => p.field || "—"],
-                        ["Duration", (p: Programme) => p.duration || "—"],
+                        ["Field", (p: Programme) => p.field || "-"],
+                        ["Duration", (p: Programme) => p.duration || "-"],
                         [
                           "Tuition fee",
                           (p: Programme) => formatTuition(p.tuition_amount, p.currency),
                         ],
-                        ["Application fee", () => "—"],
-                        ["Intakes", (p: Programme) => p.intake || "—"],
-                        ["IELTS", (p: Programme) => p.ielts || "—"],
+                        ["Application fee", () => "-"],
+                        ["Intakes", (p: Programme) => p.intake || "-"],
+                        ["IELTS", (p: Programme) => p.ielts || "-"],
                         [
                           "Entry requirements",
-                          (p: Programme) => p.entry_requirements || "—",
+                          (p: Programme) => p.entry_requirements || "-",
                         ],
-                        ["Scholarship", (p: Programme) => p.scholarship || "—"],
-                        ["Ranking", (p: Programme) => p.ranking || "—"],
+                        ["Scholarship", (p: Programme) => p.scholarship || "-"],
+                        ["Ranking", (p: Programme) => p.ranking || "-"],
                       ] as const
                     ).map(([label, getter]) => (
                       <tr key={label} className="border-b border-[var(--border)] align-top">
@@ -1681,19 +1681,19 @@ export function CourseFinder({
             <dl className="mt-4 space-y-2 text-sm">
               {[
                 ["Level", detail.study_level],
-                ["Field", detail.field || "—"],
-                ["Duration", detail.duration || "—"],
+                ["Field", detail.field || "-"],
+                ["Duration", detail.duration || "-"],
                 ["Tuition fee", formatTuition(detail.tuition_amount, detail.currency)],
-                ["Intakes", detail.intake || "—"],
-                ["IELTS", detail.ielts || "—"],
-                ["Entry requirements", detail.entry_requirements || "—"],
-                ["Scholarship", detail.scholarship || "—"],
-                ["Ranking", detail.ranking || "—"],
-                ["Website", detail.website || "—"],
+                ["Intakes", detail.intake || "-"],
+                ["IELTS", detail.ielts || "-"],
+                ["Entry requirements", detail.entry_requirements || "-"],
+                ["Scholarship", detail.scholarship || "-"],
+                ["Ranking", detail.ranking || "-"],
+                ["Website", detail.website || "-"],
                 ...(!isStudent
                   ? ([
-                      ["Application route (internal)", detail.application_route || "—"],
-                      ["Staff notes (internal)", detail.staff_notes || "—"],
+                      ["Application route (internal)", detail.application_route || "-"],
+                      ["Staff notes (internal)", detail.staff_notes || "-"],
                     ] as const)
                   : []),
               ].map(([k, v]) => (

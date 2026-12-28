@@ -343,7 +343,7 @@ export function DocumentsEsign({
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-[var(--text-primary)]">{row.lead_name}</p>
                         <p className="text-xs text-[var(--text-muted)]">
-                          {row.country || "—"} · {row.counsellor || "—"}
+                          {row.country || "-"} · {row.counsellor || "-"}
                         </p>
                       </div>
                       <div className="w-36">

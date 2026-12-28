@@ -201,7 +201,7 @@ export default async function AdminDashboardPage() {
         </div>
       </section>
 
-      {/* Additive CEO overview — does not replace existing widgets */}
+      {/* Additive CEO overview - does not replace existing widgets */}
       <section className="space-y-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
@@ -212,7 +212,7 @@ export default async function AdminDashboardPage() {
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Extra CEO visibility: approvals, risks, pipeline, and Phase 5 finance
-            masters — additive only.
+            masters - additive only.
           </p>
         </div>
 
@@ -227,7 +227,7 @@ export default async function AdminDashboardPage() {
                   Final leave approvals
                 </p>
                 <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-                  {leaveAdmin.error ? "—" : (leaveAdmin.count ?? 0)}
+                  {leaveAdmin.error ? "-" : (leaveAdmin.count ?? 0)}
                 </p>
               </div>
               <span className="inline-flex size-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-700">
@@ -246,7 +246,7 @@ export default async function AdminDashboardPage() {
                   Expense approvals
                 </p>
                 <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-                  {pettyCash.error ? "—" : (pettyCash.count ?? 0)}
+                  {pettyCash.error ? "-" : (pettyCash.count ?? 0)}
                 </p>
               </div>
               <span className="inline-flex size-10 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700">
@@ -265,7 +265,7 @@ export default async function AdminDashboardPage() {
                   Red flags &amp; risks
                 </p>
                 <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-                  {redFlags.error ? "—" : (redFlags.count ?? 0)}
+                  {redFlags.error ? "-" : (redFlags.count ?? 0)}
                 </p>
               </div>
               <span className="inline-flex size-10 items-center justify-center rounded-full bg-rose-500/15 text-rose-700">
@@ -284,7 +284,7 @@ export default async function AdminDashboardPage() {
                   Pipeline stages
                 </p>
                 <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-                  {stagesRes.error ? "—" : pipelineRows.length}
+                  {stagesRes.error ? "-" : pipelineRows.length}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Active stage buckets</p>
               </div>
@@ -304,10 +304,10 @@ export default async function AdminDashboardPage() {
               Commission received
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-              {financeReady ? `LKR ${commissionReceived.toLocaleString("en-LK")}` : "—"}
+              {financeReady ? `LKR ${commissionReceived.toLocaleString("en-LK")}` : "-"}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Expected LKR {financeReady ? commissionExpected.toLocaleString("en-LK") : "—"}
+              Expected LKR {financeReady ? commissionExpected.toLocaleString("en-LK") : "-"}
             </p>
           </Link>
           <Link
@@ -318,7 +318,7 @@ export default async function AdminDashboardPage() {
               Revenue logged
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-              {financeReady ? `LKR ${revenueTotal.toLocaleString("en-LK")}` : "—"}
+              {financeReady ? `LKR ${revenueTotal.toLocaleString("en-LK")}` : "-"}
             </p>
           </Link>
           <Link
@@ -329,7 +329,7 @@ export default async function AdminDashboardPage() {
               Pending CEO approvals
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-              {ceoApprovals.error ? "—" : (ceoApprovals.count ?? 0)}
+              {ceoApprovals.error ? "-" : (ceoApprovals.count ?? 0)}
             </p>
           </Link>
           <Link
@@ -340,7 +340,7 @@ export default async function AdminDashboardPage() {
               Universities
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-              {uniCount.error ? "—" : (uniCount.count ?? 0)}
+              {uniCount.error ? "-" : (uniCount.count ?? 0)}
             </p>
             <p className="mt-1 text-xs text-slate-500">Master catalogue</p>
           </Link>
@@ -374,7 +374,7 @@ export default async function AdminDashboardPage() {
                   <p className="truncate text-xs text-slate-500">{p.department}</p>
                 </div>
                 <span className="text-xl font-bold tabular-nums text-slate-900">
-                  {positionRows.error ? "—" : (positionCounts.get(p.code) ?? 0)}
+                  {positionRows.error ? "-" : (positionCounts.get(p.code) ?? 0)}
                 </span>
               </li>
             ))}

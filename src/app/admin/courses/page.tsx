@@ -29,7 +29,7 @@ export default async function AdminCoursesPage() {
   }));
   const portalOptions = (portals.data ?? []).map((p) => ({
     id: String(p.id),
-    label: `${p.portal_code} — ${p.full_name}`,
+    label: `${p.portal_code} - ${p.full_name}`,
   }));
 
   return (
@@ -70,11 +70,11 @@ export default async function AdminCoursesPage() {
                   return (
                     <tr key={String(row.id)} className="border-b border-slate-100">
                       <td className="px-4 py-3 font-medium">{String(row.course_name)}</td>
-                      <td className="px-4 py-3 text-slate-600">{uni?.name ?? "—"}</td>
+                      <td className="px-4 py-3 text-slate-600">{uni?.name ?? "-"}</td>
                       <td className="px-4 py-3">{String(row.level)}</td>
                       <td className="px-4 py-3 tabular-nums">
                         {row.tuition_fee == null
-                          ? "—"
+                          ? "-"
                           : `${row.currency ?? ""} ${Number(row.tuition_fee).toLocaleString()}`}
                       </td>
                       <td className="px-4 py-3 capitalize">{String(row.intake_status)}</td>

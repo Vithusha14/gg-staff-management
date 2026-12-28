@@ -14,7 +14,7 @@ export function isValidUsername(raw: string): boolean {
   return /^[a-z][a-z0-9._-]{2,31}$/.test(u);
 }
 
-/** Synthetic Auth email — never show to clients. */
+/** Synthetic Auth email - never show to clients. */
 export function buildStaffAuthEmail(username: string): string {
   return `staff.${normalizeUsername(username)}@${AUTH_EMAIL_DOMAIN}`;
 }

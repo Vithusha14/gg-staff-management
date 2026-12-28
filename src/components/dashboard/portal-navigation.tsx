@@ -13,8 +13,6 @@ import {
   CalendarClock,
   CalendarDays,
   ChartNoAxesCombined,
-  ChevronLeft,
-  ChevronRight,
   CircleAlert,
   ClipboardList,
   ContactRound,
@@ -29,8 +27,6 @@ import {
   MessageSquare,
   MessageSquareText,
   MessagesSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   Receipt,
   Search,
   Settings,
@@ -42,6 +38,8 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { BrandMark } from "@/components/brand/brand-logo";
+import { SidebarHeader, SidebarLogout } from "@/components/dashboard/sidebar-controls";
 import type { AppRole } from "@/lib/auth/types";
 
 const SIDEBAR_COLLAPSED_KEY = "gg-sidebar-collapsed";
@@ -351,38 +349,16 @@ function NavigationLinks({
   );
 }
 
-function SidebarToggleButton({
-  collapsed,
-  onToggle,
-}: {
-  collapsed: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={collapsed}
-      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      className="inline-flex size-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-    >
-      {collapsed ? (
-        <PanelLeftOpen className="size-4" aria-hidden />
-      ) : (
-        <PanelLeftClose className="size-4" aria-hidden />
-      )}
-      <span className="sr-only">{collapsed ? "Expand" : "Collapse"}</span>
-    </button>
-  );
-}
-
 export function PortalNavigation({
   role,
   positionCode,
+  title,
+  fullName,
 }: {
   role: AppRole;
   positionCode?: string | null;
+  title?: string;
+  fullName?: string;
 }) {
   const { collapsed, toggle, ready } = useSidebarCollapsed();
   const isCollapsed = ready && collapsed;
@@ -390,69 +366,38 @@ export function PortalNavigation({
   return (
     <>
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-surface)] py-5 transition-[width,padding] duration-200 ease-out lg:block ${
-          isCollapsed ? "w-[76px] px-2" : "w-[272px] px-4"
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-surface)] transition-[width] duration-200 ease-out lg:flex ${
+          isCollapsed ? "w-[76px]" : "w-[272px]"
         }`}
       >
-        <div
-          className={`mb-6 flex items-center ${
-            isCollapsed ? "flex-col gap-3" : "justify-between gap-2 px-1"
-          }`}
-        >
-          <div
-            className={`flex min-w-0 items-center ${
-              isCollapsed ? "justify-center" : "gap-3 px-1"
-            }`}
-          >
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-[var(--accent)] ring-1 ring-[var(--border)]">
-              <ShieldCheck aria-hidden="true" className="size-6" />
-            </span>
-            {!isCollapsed ? (
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-extrabold tracking-wide text-[var(--text-primary)]">
-                  GLOBAL GUIDANCE
-                </span>
-                <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">
-                  {role === "student" ? "Student Portal" : "Staff Management"}
-                </span>
-              </span>
-            ) : null}
-          </div>
-          <SidebarToggleButton collapsed={isCollapsed} onToggle={toggle} />
+        <SidebarHeader
+          collapsed={isCollapsed}
+          onToggle={toggle}
+          title={title || (role === "student" ? "Student Portal" : "Staff Management")}
+          subtitle={fullName}
+        />
+
+        <div className={`min-h-0 flex-1 overflow-y-auto py-4 ${isCollapsed ? "px-2" : "px-4"}`}>
+          <NavigationLinks role={role} positionCode={positionCode} collapsed={isCollapsed} />
         </div>
 
-          <NavigationLinks role={role} positionCode={positionCode} collapsed={isCollapsed} />
-
-        {isCollapsed ? (
-          <button
-            type="button"
-            onClick={toggle}
-            className="mt-6 flex w-full items-center justify-center rounded-xl border border-dashed border-[var(--border)] py-2 text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
-            aria-label="Expand sidebar"
-            title="Expand sidebar"
-          >
-            <ChevronRight className="size-4" aria-hidden />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={toggle}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
-          >
-            <ChevronLeft className="size-3.5" aria-hidden />
-            Collapse menu
-          </button>
-        )}
+        <SidebarLogout collapsed={isCollapsed} />
       </aside>
 
       <details className="group border-b border-[var(--border)] bg-[var(--bg-surface)] lg:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
-          <span>Portal navigation</span>
+          <span className="flex items-center gap-2">
+            <BrandMark className="size-7" />
+            Portal navigation
+          </span>
           <span className="text-xs text-[var(--text-muted)] group-open:hidden">Open</span>
           <span className="hidden text-xs text-[var(--text-muted)] group-open:inline">Close</span>
         </summary>
-        <div className="max-h-[65vh] overflow-y-auto px-4 pb-5">
-          <NavigationLinks role={role} positionCode={positionCode} collapsed={false} />
+        <div className="max-h-[65vh] overflow-y-auto">
+          <div className="px-4 pb-5">
+            <NavigationLinks role={role} positionCode={positionCode} collapsed={false} />
+          </div>
+          <SidebarLogout />
         </div>
       </details>
     </>

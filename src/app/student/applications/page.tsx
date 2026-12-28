@@ -62,7 +62,7 @@ export default async function StudentApplicationsPage() {
                   Interest
                 </dt>
                 <dd className="mt-1 text-sm text-[var(--text-primary)]">
-                  {lead.course_interest || "—"}
+                  {lead.course_interest || "-"}
                 </dd>
               </div>
               <div>

@@ -63,7 +63,7 @@ export default async function AdminCeoApprovalsPage() {
                     <ReviewApprovalForm id={String(row.id)} />
                   ) : (
                     <p className="text-xs text-slate-500">
-                      Reviewed {row.reviewed_at ? String(row.reviewed_at).slice(0, 10) : "—"}
+                      Reviewed {row.reviewed_at ? String(row.reviewed_at).slice(0, 10) : "-"}
                     </p>
                   )}
                 </div>

@@ -231,7 +231,7 @@ function Field({
             : "text-sm text-[var(--text-primary)]"
         }`}
       >
-        {value || "—"}
+        {value || "-"}
       </div>
     </div>
   );
@@ -923,9 +923,9 @@ function DrawerPanel({
                       )
                     }
                   />
-                  <Field label="Alternate phone" value="—" />
+                  <Field label="Alternate phone" value="-" />
                   <Field label="Email" value={lead.student_email} />
-                  <Field label="Alternate email" value="—" />
+                  <Field label="Alternate email" value="-" />
                   <Field label="First / full name" value={lead.student_name} emphasize />
                   <Field label="Destination" value={lead.destination} />
                   <Field label="University" value={lead.university} />
@@ -951,7 +951,7 @@ function DrawerPanel({
                     value={
                       PIPELINE_STAGES.find((s) => s.value === lead.pipeline_stage)?.label ??
                       lead.pipeline_stage ??
-                      "—"
+                      "-"
                     }
                   />
                   <Field label="Flag reason" value={lead.flag_reason} />

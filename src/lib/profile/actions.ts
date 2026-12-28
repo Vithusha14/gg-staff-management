@@ -41,7 +41,7 @@ async function requireProfileActor(): Promise<
 /**
  * Saves display name, mobile, avatar style, notification and general preferences.
  * Self-service for staff, HR, admin, and student.
- * Does not redirect on auth failure — returns an error the form can show.
+ * Does not redirect on auth failure - returns an error the form can show.
  */
 export async function saveProfileSettings(input: ProfileSettings): Promise<ActionResult> {
   const actor = await requireProfileActor();
@@ -135,7 +135,7 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
       .eq("student_user_id", subjectId);
     if (leadError) {
       console.error("Linked lead profile sync failed.", leadError.message);
-      // Auth/profile already saved — don't fail the whole save for lead sync.
+      // Auth/profile already saved - don't fail the whole save for lead sync.
     }
   }
 

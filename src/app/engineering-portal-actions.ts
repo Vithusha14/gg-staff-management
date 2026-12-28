@@ -201,7 +201,7 @@ export async function removeEngProjectMemberAction(
 }
 
 // ---------------------------------------------------------------------------
-// Repositories, branches, commits (link storage only — no GitHub sync)
+// Repositories, branches, commits (link storage only - no GitHub sync)
 // ---------------------------------------------------------------------------
 export async function createEngRepositoryAction(
   _prev: EngActionState,

@@ -451,8 +451,8 @@ export function CallRoom({
       </header>
       <dl className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs sm:grid-cols-4">
         <div><dt className="text-slate-400">Direction</dt><dd className="font-semibold">{outgoing ? "Outgoing" : "Incoming"}</dd></div>
-        <div><dt className="text-slate-400">Date</dt><dd className="font-semibold">{clockStart ? formatCallDate(clockStart) : "—"}</dd></div>
-        <div><dt className="text-slate-400">Start time</dt><dd className="font-semibold">{clockStart ? formatClock(clockStart) : "—"}</dd></div>
+        <div><dt className="text-slate-400">Date</dt><dd className="font-semibold">{clockStart ? formatCallDate(clockStart) : "-"}</dd></div>
+        <div><dt className="text-slate-400">Start time</dt><dd className="font-semibold">{clockStart ? formatClock(clockStart) : "-"}</dd></div>
         <div><dt className="text-slate-400">Minutes</dt><dd className="font-semibold">{minuteLabel}</dd></div>
       </dl>
       {turnConfigured === false ? (
@@ -608,13 +608,13 @@ function CallButton({ children, label, onClick }: { children: ReactNode; label: 
 
 function formatClock(iso: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 function formatCallDate(iso: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
