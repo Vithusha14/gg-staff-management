@@ -117,7 +117,7 @@ export default async function AdmissionsHrDashboardPage() {
               ["Counsellor assignment (Lead Centre)", paths.leads],
               ["Course Finder", paths.courseFinder],
             ].map(([label, href]) => (
-              <li key={href}>
+              <li key={label}>
                 <Link href={href} className="font-semibold text-sky-700 hover:underline dark:text-sky-300">
                   {label}
                 </Link>
@@ -140,7 +140,7 @@ export default async function AdmissionsHrDashboardPage() {
               ["Daily work reports", paths.dailyReports],
               ["Staff performance", paths.performance],
             ].map(([label, href]) => (
-              <li key={href}>
+              <li key={label}>
                 <Link href={href} className="font-semibold text-sky-700 hover:underline dark:text-sky-300">
                   {label}
                 </Link>

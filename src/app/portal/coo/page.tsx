@@ -112,7 +112,7 @@ export default async function CooDashboardPage() {
               ["Operational tasks", "/portal/coo/operations"],
               ["Process compliance", "/portal/coo/compliance"],
             ].map(([label, href]) => (
-              <li key={href}>
+              <li key={label}>
                 <Link href={href} className="font-semibold text-sky-700 hover:underline dark:text-sky-300">
                   {label}
                 </Link>
