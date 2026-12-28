@@ -43,7 +43,7 @@ export default async function AdminCommissionPage() {
           }))}
           portals={(portals.data ?? []).map((p) => ({
             id: String(p.id),
-            label: `${p.portal_code} — ${p.full_name}`,
+            label: `${p.portal_code} - ${p.full_name}`,
           }))}
         />
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -67,7 +67,7 @@ export default async function AdminCommissionPage() {
                 (entries.data ?? []).map((row) => (
                   <tr key={String(row.id)} className="border-b border-slate-100">
                     <td className="px-4 py-3">
-                      <p className="font-medium">{String(row.student_name ?? "—")}</p>
+                      <p className="font-medium">{String(row.student_name ?? "-")}</p>
                       <p className="text-xs text-slate-500">{String(row.notes ?? "")}</p>
                     </td>
                     <td className="px-4 py-3 tabular-nums">

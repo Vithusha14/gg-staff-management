@@ -195,7 +195,7 @@ export function SopForm({ draft, canDelete }: { draft?: SopDraftRow; canDelete?:
   return (
     <div className={card}>
       <form action={action} className="space-y-3">
-        <h3 className="text-sm font-bold">{draft ? `Edit SOP — ${draft.student_name}` : "New SOP draft"}</h3>
+        <h3 className="text-sm font-bold">{draft ? `Edit SOP - ${draft.student_name}` : "New SOP draft"}</h3>
         {draft ? <input type="hidden" name="id" value={draft.id} /> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <input name="student_name" required defaultValue={draft?.student_name} placeholder="Student name" className={input} />
@@ -255,7 +255,7 @@ export function InterviewPrepForm({ prep }: { prep?: InterviewPrepRow }) {
   const [state, action, pending] = useActionState(saveInterviewPrepAction, initial);
   return (
     <form action={action} className={card}>
-      <h3 className="text-sm font-bold">{prep ? `Interview — ${prep.student_name}` : "New interview preparation"}</h3>
+      <h3 className="text-sm font-bold">{prep ? `Interview - ${prep.student_name}` : "New interview preparation"}</h3>
       {prep ? <input type="hidden" name="id" value={prep.id} /> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <input name="student_name" required defaultValue={prep?.student_name} placeholder="Student name" className={input} />

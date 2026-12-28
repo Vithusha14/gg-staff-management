@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { connection } from "next/server";
 import { z } from "zod";
@@ -33,6 +34,10 @@ async function loadCurrentProfile(): Promise<CurrentProfileResult> {
     data: { user },
     error: userError,
   } = await actorClient.auth.getUser();
+
+  if (isAuthSessionMissingError(userError)) {
+    return { status: "unauthenticated" };
+  }
 
   if (userError) {
     console.error("Supabase user verification failed.", userError.code ?? "unknown");

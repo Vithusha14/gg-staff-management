@@ -61,7 +61,7 @@ export default async function AdminStudentApplicationsPage() {
           }))}
           portals={(portals.data ?? []).map((p) => ({
             id: String(p.id),
-            label: `${p.portal_code} — ${p.full_name}`,
+            label: `${p.portal_code} - ${p.full_name}`,
           }))}
         />
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -87,10 +87,10 @@ export default async function AdminStudentApplicationsPage() {
                     <td className="px-4 py-3 font-mono text-xs">{String(row.application_number)}</td>
                     <td className="px-4 py-3">
                       <p className="font-medium">{String(row.student_name)}</p>
-                      <p className="text-xs text-slate-500">{String(row.intake ?? "—")}</p>
+                      <p className="text-xs text-slate-500">{String(row.intake ?? "-")}</p>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      <p>{String(row.course_name ?? "—")}</p>
+                      <p>{String(row.course_name ?? "-")}</p>
                       <p className="text-xs">{String(row.university_name ?? "")}</p>
                     </td>
                     <td className="px-4 py-3">

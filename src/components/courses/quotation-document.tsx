@@ -3,6 +3,11 @@
 import { HistoryBackButton } from "@/components/navigation/history-back";
 import type { SavedQuotation } from "@/lib/courses/types";
 
+// Older saved quotations stored an em dash for empty values.
+function cell(value: string | null | undefined) {
+  return !value || value === "\u2014" ? "-" : value;
+}
+
 export function QuotationDocument({
   quotation,
   preparedByName,
@@ -80,10 +85,10 @@ export function QuotationDocument({
                     {item.duration ? ` · ${item.duration}` : ""}
                   </p>
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap">{item.tuition_label}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{item.intake || "—"}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{item.ielts || "—"}</td>
-                <td className="px-3 py-3">{item.entry_requirements || "—"}</td>
+                <td className="px-3 py-3 whitespace-nowrap">{cell(item.tuition_label)}</td>
+                <td className="px-3 py-3 whitespace-nowrap">{cell(item.intake)}</td>
+                <td className="px-3 py-3 whitespace-nowrap">{cell(item.ielts)}</td>
+                <td className="px-3 py-3">{cell(item.entry_requirements)}</td>
               </tr>
             ))}
           </tbody>
@@ -91,7 +96,7 @@ export function QuotationDocument({
       </div>
 
       <p className="mt-8 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-500">
-        Fees, intakes and entry requirements are indicative and can change without notice — they are
+        Fees, intakes and entry requirements are indicative and can change without notice - they are
         confirmed by the university in your offer. Where an entry year is shown, the fee is the
         international-student fee the university published for that year. Living costs, visa and
         travel are not included.

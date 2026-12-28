@@ -46,7 +46,7 @@ export default async function Page() {
     .map((r) => (new Date(String(r.resolved_at)).getTime() - new Date(String(r.created_at)).getTime()) / 86_400_000);
   const avgResolve = resolveDays.length
     ? (resolveDays.reduce((a, b) => a + b, 0) / resolveDays.length).toFixed(1)
-    : "—";
+    : "-";
 
   const deployRows = (deploys.data ?? []) as { environment: string | null; status: string | null }[];
   const deployOk = deployRows.filter((r) => r.status === "success").length;

@@ -29,7 +29,7 @@ export default async function Page() {
             <article key={String(p.id)} className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-sm">
               <p className="font-semibold">{String(p.name)}</p>
               <p className="text-xs capitalize text-[var(--text-muted)]">
-                {String(p.partner_type)} · {String(p.country ?? "—")} · {String(p.status)}
+                {String(p.partner_type)} · {String(p.country ?? "-")} · {String(p.status)}
               </p>
             </article>
           ))}

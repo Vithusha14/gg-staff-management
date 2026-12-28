@@ -39,7 +39,7 @@ export default async function Page() {
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
           <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">Cost per lead</p>
           <p className="mt-2 text-2xl font-bold tabular-nums">
-            {cpl == null ? "—" : `LKR ${cpl.toLocaleString("en-LK", { maximumFractionDigits: 0 })}`}
+            {cpl == null ? "-" : `LKR ${cpl.toLocaleString("en-LK", { maximumFractionDigits: 0 })}`}
           </p>
         </div>
       </div>

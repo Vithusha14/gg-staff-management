@@ -119,13 +119,13 @@ export function NewPortalLeadsPanel({
                     <div>
                       <dt className="font-semibold uppercase tracking-wide">Interest</dt>
                       <dd className="mt-0.5 text-[var(--text-primary)]">
-                        {lead.course_interest || "—"}
+                        {lead.course_interest || "-"}
                       </dd>
                     </div>
                     <div>
                       <dt className="font-semibold uppercase tracking-wide">Destination</dt>
                       <dd className="mt-0.5 text-[var(--text-primary)]">
-                        {lead.destination || "—"}
+                        {lead.destination || "-"}
                       </dd>
                     </div>
                     <div>

@@ -96,7 +96,7 @@ export default async function StudentProfilePage() {
             {cardPhone ? ` · ${cardPhone}` : ""}
           </p>
           <p className="mt-1 text-[var(--text-muted)]">
-            Interest: {lead.course_interest || "—"} · Stage: {pipelineLabel(lead.pipeline_stage)}
+            Interest: {lead.course_interest || "-"} · Stage: {pipelineLabel(lead.pipeline_stage)}
           </p>
         </section>
       ) : null}

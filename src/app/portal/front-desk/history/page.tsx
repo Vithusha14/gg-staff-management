@@ -44,7 +44,7 @@ export default async function Page() {
                   <td className="px-3 py-3 text-xs">
                     {row.time_out
                       ? new Date(String(row.time_out)).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })
-                      : "—"}
+                      : "-"}
                   </td>
                 </tr>
               ))}

@@ -142,7 +142,7 @@ export function LeadForm({
                 defaultValue={defaultCategory}
                 className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
               >
-                <option value="">— Select —</option>
+                <option value="">- Select -</option>
                 <option value="organic">Organic</option>
                 <option value="inorganic">Inorganic</option>
               </select>
@@ -220,7 +220,7 @@ export function LeadForm({
                   defaultValue={lead?.assigned_to ?? ""}
                   className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-100"
                 >
-                  <option value="">— Unassigned —</option>
+                  <option value="">- Unassigned -</option>
                   {lead?.assigned_to &&
                   !staff.some((person) => person.id === lead.assigned_to) ? (
                     <option value={lead.assigned_to}>

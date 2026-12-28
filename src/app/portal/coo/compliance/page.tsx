@@ -26,7 +26,7 @@ export default async function CooCompliancePage() {
         <p className="text-sm text-[var(--text-secondary)]">
           Policy acknowledgements on record:{" "}
           <span className="font-bold text-[var(--text-primary)]">
-            {error ? "—" : (count ?? 0)}
+            {error ? "-" : (count ?? 0)}
           </span>
         </p>
         <Link

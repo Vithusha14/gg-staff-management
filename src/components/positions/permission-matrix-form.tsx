@@ -101,7 +101,7 @@ export function PermissionMatrixForm({
       </label>
 
       <p className="text-xs text-[var(--text-muted)]">
-        Founder &amp; CEO (Admin role) always has full access in application checks — matrix
+        Founder &amp; CEO (Admin role) always has full access in application checks - matrix
         edits here apply to the other eleven positions.
       </p>
 

@@ -89,7 +89,7 @@ async function loadShortlist(
     .order("created_at", { ascending: false });
 
   if (error) {
-    // Older DBs without new columns — fall back.
+    // Older DBs without new columns - fall back.
     const legacy = await writer
       .from("programme_shortlist")
       .select(
@@ -220,7 +220,7 @@ export async function recordExpressedInterest(input: {
 }
 
 /**
- * Detail view — activity only, deduped by caller; never notifies.
+ * Detail view - activity only, deduped by caller; never notifies.
  */
 export async function recordDetailViewActivity(input: {
   studentUserId: string;
@@ -412,12 +412,12 @@ async function recordInterestEvent(input: {
   const notes = [
     `Student ${actionPhrase}: ${itemLabel}.`,
     `Interest type: ${input.item.scope}.`,
-    `Previous university: ${previousUniversity || "—"}.`,
-    `New university: ${(input.updateLeadFromExpressed ? nextUniversity : previousUniversity) || "—"}.`,
-    `Previous course interest: ${previousCourse || "—"}.`,
-    `New course interest: ${(input.updateLeadFromExpressed ? nextCourse : previousCourse) || "—"}.`,
-    `Previous destination: ${previousDestination || "—"}.`,
-    `New destination: ${(input.updateLeadFromExpressed ? nextDestination : previousDestination) || "—"}.`,
+    `Previous university: ${previousUniversity || "-"}.`,
+    `New university: ${(input.updateLeadFromExpressed ? nextUniversity : previousUniversity) || "-"}.`,
+    `Previous course interest: ${previousCourse || "-"}.`,
+    `New course interest: ${(input.updateLeadFromExpressed ? nextCourse : previousCourse) || "-"}.`,
+    `Previous destination: ${previousDestination || "-"}.`,
+    `New destination: ${(input.updateLeadFromExpressed ? nextDestination : previousDestination) || "-"}.`,
     `Favourites: ${favourites.length}. Expressed interests: ${expressed.length}.`,
   ].join("\n");
 

@@ -47,10 +47,10 @@ export default async function BdPartnersPage() {
                     <td className="px-3 py-3 font-medium">{String(p.name)}</td>
                     <td className="px-3 py-3 capitalize">{String(p.partner_type)}</td>
                     <td className="px-3 py-3">
-                      {[p.city, p.country].filter(Boolean).join(", ") || "—"}
+                      {[p.city, p.country].filter(Boolean).join(", ") || "-"}
                     </td>
                     <td className="px-3 py-3">
-                      {String(p.contact_name ?? "—")}
+                      {String(p.contact_name ?? "-")}
                       {p.contact_phone ? ` · ${p.contact_phone}` : ""}
                     </td>
                     <td className="px-3 py-3 capitalize">{String(p.status)}</td>

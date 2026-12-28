@@ -273,7 +273,7 @@ html[data-theme="dark"] .text-yellow-900 {
   color: #fde68a !important;
 }
 
-/* Pale yellows are unreadable on light cards — force stronger amber. */
+/* Pale yellows are unreadable on light cards - force stronger amber. */
 html[data-theme="light"] .text-amber-100,
 html[data-theme="light"] .text-amber-200,
 html[data-theme="light"] .text-amber-300,

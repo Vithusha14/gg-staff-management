@@ -79,7 +79,7 @@ export function StaffProfileForm({
           ].map(([label, value]) => (
             <div key={String(label)}>
               <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</dt>
-              <dd className="mt-0.5 font-medium text-slate-900">{value || "—"}</dd>
+              <dd className="mt-0.5 font-medium text-slate-900">{value || "-"}</dd>
             </div>
           ))}
         </dl>

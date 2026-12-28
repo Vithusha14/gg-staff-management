@@ -195,7 +195,7 @@ async function loadProgrammesFromDb(): Promise<Programme[]> {
 
 /**
  * Prefer DB courses when present; fill remaining CSV rows that are not already
- * covered by programme_key / id overlap. CSV is never deleted — it remains the
+ * covered by programme_key / id overlap. CSV is never deleted - it remains the
  * catalogue fallback until masters are fully populated.
  */
 export async function loadProgrammes(): Promise<Programme[]> {

@@ -63,13 +63,13 @@ export default async function CooOperationsPage() {
                   <tr key={String(t.id)} className="border-b border-[var(--border)]">
                     <td className="px-4 py-3 font-medium">{String(t.title ?? "Untitled")}</td>
                     <td className="px-4 py-3 capitalize">{String(t.status ?? "")}</td>
-                    <td className="px-4 py-3 capitalize">{String(t.priority ?? "—")}</td>
+                    <td className="px-4 py-3 capitalize">{String(t.priority ?? "-")}</td>
                     <td className="px-4 py-3">
                       {t.due_at
                         ? new Date(String(t.due_at)).toLocaleDateString("en-LK", {
                             timeZone: "Asia/Colombo",
                           })
-                        : "—"}
+                        : "-"}
                     </td>
                   </tr>
                 ))

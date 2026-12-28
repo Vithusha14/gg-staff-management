@@ -31,7 +31,7 @@ export default async function AdminPayrollPage() {
       <SectionHeading
         eyebrow="Founder & CEO"
         title="Payroll overview"
-        description="Company-wide payroll visibility. Detailed payslip generation still uses the existing HR salary-sheet / payslip shells — not duplicated here."
+        description="Company-wide payroll visibility. Detailed payslip generation still uses the existing HR salary-sheet / payslip shells - not duplicated here."
       />
       <div className="grid gap-4 sm:grid-cols-2">
         <MetricCard
@@ -53,7 +53,7 @@ export default async function AdminPayrollPage() {
         <h3 className="text-sm font-bold text-slate-900">Payroll tools</h3>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Monthly salary sheets and personal payslips remain in HR. This page is the CEO
-          entry point — it does not invent payroll amounts without a payslip table.
+          entry point - it does not invent payroll amounts without a payslip table.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link

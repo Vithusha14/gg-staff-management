@@ -14,6 +14,7 @@ import { ConnectCallAlert } from "@/components/connect/connect-call-alert";
 import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
+import { getPositionLabel, isPositionCode } from "@/lib/positions/catalog";
 import type { WorkStatus } from "@/lib/presence/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -77,7 +78,19 @@ export function RoleDashboardShell({
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] lg:flex">
-      <PortalNavigation role={profile.role} positionCode={profile.positionCode} />
+      <PortalNavigation
+        role={profile.role}
+        positionCode={profile.positionCode}
+        title={
+          isStudent
+            ? "Student Portal"
+            : profile.jobTitle ||
+              (isPositionCode(profile.positionCode)
+                ? getPositionLabel(profile.positionCode)
+                : getRoleLabel(profile.role))
+        }
+        fullName={profile.fullName}
+      />
       <div className="min-w-0 flex-1">
         <Suspense fallback={<div className="sticky top-0 z-20 h-16 border-b border-[var(--border)] bg-[var(--bg-surface)]" />}>
           <RoleHeader

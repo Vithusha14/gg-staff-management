@@ -1,5 +1,5 @@
 export function formatTuition(amount: number | null, currency: string) {
-  if (amount == null) return "—";
+  if (amount == null) return "-";
   if (amount === 0) return `${currency} 0 / year (public)`;
   return `${currency} ${amount.toLocaleString("en-US")} / year`;
 }
@@ -56,7 +56,7 @@ export function summarizeIntakes(values: Iterable<string>) {
     }
   }
   const label = INTAKE_MONTHS.filter((month) => found.has(month)).join(" - ");
-  return label || "—";
+  return label || "-";
 }
 
 export const COUNTRY_CODES: Record<string, string> = {

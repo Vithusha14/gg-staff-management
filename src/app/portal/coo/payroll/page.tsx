@@ -22,12 +22,12 @@ export default async function CooPayrollPage() {
       <SectionHeading
         eyebrow="COO Portal"
         title="Payroll Overview"
-        description="Authorized payroll visibility. Payslip generation stays on HR shells — not duplicated."
+        description="Authorized payroll visibility. Payslip generation stays on HR shells - not duplicated."
       />
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-6">
         <p className="text-sm leading-6 text-[var(--text-secondary)]">
           Active employment profiles:{" "}
-          <span className="font-bold text-[var(--text-primary)]">{count ?? "—"}</span>
+          <span className="font-bold text-[var(--text-primary)]">{count ?? "-"}</span>
         </p>
         <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">
           Company-wide payroll entry for Admin/CEO is at Finance → Payroll. Personal
