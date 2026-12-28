@@ -1,6 +1,20 @@
 import type { AppRole } from "@/lib/auth/types";
 import type { NotificationItem } from "@/lib/notifications/server";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function notificationTypeLabel(type: string) {
+  return type.split(":")[0].replace(/_/g, " ");
+}
+
+export function notificationTitle(notification: NotificationItem) {
+  if (!notification.notification_type.startsWith("gg_connect_call")) return notification.title;
+  const match = /^(.*) is calling · (audio|video)$/.exec(notification.title);
+  if (match) return `Incoming ${match[2]} call from ${match[1]}`;
+  const meeting = /^(.*) invited you to a meeting$/.exec(notification.title);
+  return meeting ? `Incoming meeting from ${meeting[1]}` : notification.title;
+}
+
 export function passwordRequestListPath() {
   return "/admin/staff/password-requests";
 }
@@ -14,6 +28,14 @@ export function getNotificationHref(
   role: AppRole,
   requestIdsByEmployee: Map<string, string>,
 ): { href: string; label: string } | null {
+  const [kind, channelId] = notification.notification_type.split(":");
+  if (kind.startsWith("gg_connect_")) {
+    const href = channelId && UUID.test(channelId)
+      ? `/workspace/team-chat?channel=${channelId}`
+      : "/workspace/team-chat";
+    return { href, label: "Open in GG Connect" };
+  }
+
   if (notification.notification_type !== "password_change_request") {
     return null;
   }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EmployeeOverview } from "@/components/portal/employee-overview";
+import { EmployeeShell } from "@/components/portal/employee-shell";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { POSITION_CATALOG } from "@/lib/positions/catalog";
 import { requirePosition } from "@/lib/positions/access";
@@ -25,13 +26,15 @@ export default async function GenericPositionPortal({ params }: Props) {
   const profile = await requirePosition([definition.code]);
 
   return (
-    <div className="space-y-6">
-      <EmployeeOverview profile={profile} />
-      <SectionHeading
-        eyebrow={definition.department}
-        title={definition.name}
-        description={definition.description}
-      />
-    </div>
+    <EmployeeShell profile={profile}>
+      <div className="space-y-6">
+        <EmployeeOverview profile={profile} />
+        <SectionHeading
+          eyebrow={definition.department}
+          title={definition.name}
+          description={definition.description}
+        />
+      </div>
+    </EmployeeShell>
   );
 }

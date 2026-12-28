@@ -2,31 +2,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getGmailOAuthConfig } from "@/lib/email/config";
 import type { AppRole } from "@/lib/auth/types";
 
-export type HubChannel = {
-  id: string;
-  slug: string;
-  name: string;
-  kind: string;
-  description?: string | null;
-};
-
-export type HubMessage = {
-  id: string;
-  channel_id: string;
-  author_id: string;
-  author_name: string;
-  body: string;
-  message_type: string;
-  created_at: string;
-};
-
-export type HubTeammate = {
-  id: string;
-  name: string;
-  role: string;
-  email?: string | null;
-};
-
 export type HubMailAccount = {
   id: string;
   email_address: string;
@@ -82,11 +57,14 @@ export type CommHistoryItem = {
   created_at: string;
 };
 
-function displayName(row: Record<string, unknown>) {
-  const first = String(row.first_name ?? "").trim();
-  const last = String(row.last_name ?? "").trim();
-  const full = `${first} ${last}`.trim();
-  return full || String(row.work_email ?? row.email ?? "Teammate");
+export function connectHrefForLead(lead: string | null) {
+  return lead ? `/workspace/team-chat?lead=${encodeURIComponent(lead)}` : "/workspace/team-chat";
+}
+
+export function legacyChatRedirect(tab: string | null, lead: string | null) {
+  if (tab === "leadchat") return connectHrefForLead(lead);
+  if (tab === "team") return "/workspace/team-chat";
+  return null;
 }
 
 export async function loadCommunicationsHubData(
@@ -114,18 +92,8 @@ export async function loadCommunicationsHubData(
           .order("updated_at", { ascending: false })
           .limit(150);
 
-  const [channelsRes, messagesRes, profilesRes, mailRes, leadsRes, emailMsgRes, templatesRes] =
+  const [mailRes, leadsRes, emailMsgRes, templatesRes] =
     await Promise.all([
-      supabase.from("comm_channels").select("id, slug, name, kind, description").order("name"),
-      supabase
-        .from("comm_messages")
-        .select("id, channel_id, author_id, body, message_type, created_at")
-        .order("created_at", { ascending: false })
-        .limit(400),
-      supabase
-        .from("profiles")
-        .select("id, first_name, last_name, work_email, email, role, job_title")
-        .limit(200),
       supabase
         .from("comm_mail_accounts")
         .select("id, email_address, provider, status, last_synced_at, sync_status")
@@ -146,48 +114,6 @@ export async function loadCommunicationsHubData(
         .eq("is_active", true)
         .order("template_name"),
     ]);
-
-  const setupNeeded = Boolean(
-    channelsRes.error?.message?.includes("relation") ||
-      messagesRes.error?.message?.includes("relation") ||
-      mailRes.error?.message?.includes("relation"),
-  );
-
-  const nameById = new Map<string, string>();
-  for (const p of (profilesRes.data ?? []) as Record<string, unknown>[]) {
-    nameById.set(String(p.id), displayName(p));
-  }
-
-  const channels: HubChannel[] = ((channelsRes.data ?? []) as Record<string, unknown>[]).map(
-    (c) => ({
-      id: String(c.id),
-      slug: String(c.slug),
-      name: String(c.name),
-      kind: String(c.kind),
-      description: (c.description as string | null) ?? null,
-    }),
-  );
-
-  const messages: HubMessage[] = ((messagesRes.data ?? []) as Record<string, unknown>[]).map(
-    (m) => ({
-      id: String(m.id),
-      channel_id: String(m.channel_id),
-      author_id: String(m.author_id),
-      author_name: nameById.get(String(m.author_id)) ?? "Teammate",
-      body: String(m.body ?? ""),
-      message_type: String(m.message_type ?? "text"),
-      created_at: String(m.created_at),
-    }),
-  );
-
-  const teammates: HubTeammate[] = ((profilesRes.data ?? []) as Record<string, unknown>[]).map(
-    (p) => ({
-      id: String(p.id),
-      name: displayName(p),
-      role: String(p.job_title ?? p.role ?? "Team"),
-      email: String(p.work_email ?? p.email ?? "").trim() || null,
-    }),
-  );
 
   const mailAccounts: HubMailAccount[] = ((mailRes.data ?? []) as Record<string, unknown>[]).map(
     (m) => ({
@@ -270,15 +196,11 @@ export async function loadCommunicationsHubData(
   }
 
   return {
-    channels,
-    messages,
-    teammates,
     mailAccounts,
     leads,
     emailMessages,
     templates,
     history,
-    setupNeeded,
     gmailConfigured,
   };
 }

@@ -7,7 +7,7 @@ export const instant = false;
 
 async function WorkspaceFrame({ children }: { children: ReactNode }) {
   const profile = await requireConnect();
-  if (profile.role === "admin") {
+  if (profile.role === "admin" || profile.role === "student") {
     return <RoleDashboardShell profile={profile}>{children}</RoleDashboardShell>;
   }
   return <EmployeeShell profile={profile}>{children}</EmployeeShell>;

@@ -14,7 +14,7 @@ function itemsForRole(role: AppRole): SearchItem[] {
       { label: "Course Finder", href: "/student/course-finder", keywords: "programme university" },
       { label: "My Applications", href: "/student/applications", keywords: "status offer" },
       { label: "My Documents", href: "/student/documents", keywords: "upload files" },
-      { label: "Communication", href: "/student/communication", keywords: "message counsellor" },
+      { label: "GG Connect", href: "/workspace/team-chat", keywords: "communication message counsellor chat call" },
       { label: "Follow-ups", href: "/student/follow-ups", keywords: "appointment meeting" },
       { label: "Notifications", href: "/student/notifications", keywords: "alerts" },
       { label: "My Profile", href: "/student/profile", keywords: "settings password" },
@@ -23,7 +23,7 @@ function itemsForRole(role: AppRole): SearchItem[] {
   if (role === "staff") {
     return [
       { label: "Dashboard", href: "/staff/dashboard", keywords: "home overview" },
-      { label: "Communications Hub", href: "/staff/communications", keywords: "chat teams whatsapp" },
+      { label: "Communications Hub", href: "/staff/communications", keywords: "whatsapp email calls" },
       { label: "GG Connect", href: "/workspace/team-chat", keywords: "team chat messages calls" },
       { label: "My Tasks", href: "/staff/task-board", keywords: "todo kanban" },
       { label: "End of Day Report", href: "/staff/end-of-day-report", keywords: "eod report" },

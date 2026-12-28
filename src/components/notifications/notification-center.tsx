@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { NotificationReadButton } from "@/components/notifications/notification-read-button";
 import type { AppRole } from "@/lib/auth/types";
-import { getNotificationHref } from "@/lib/notifications/links";
+import { getNotificationHref, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
 import { getNotifications } from "@/lib/notifications/server";
 import { loadLatestPasswordRequestIds } from "@/lib/password-requests/server";
 import { getNotificationReminders } from "@/lib/reminders/upcoming";
@@ -169,10 +169,10 @@ export async function NotificationCenter({
                       <h2 className="text-sm font-bold text-[var(--text-primary)]">
                         {action ? (
                           <Link href={action.href} className="hover:underline">
-                            {notification.title}
+                            {notificationTitle(notification)}
                           </Link>
                         ) : (
-                          notification.title
+                          notificationTitle(notification)
                         )}
                       </h2>
                       {!notification.read_at ? (
@@ -185,7 +185,7 @@ export async function NotificationCenter({
                       {notification.body}
                     </p>
                     <p className="mt-2 text-xs capitalize text-[var(--text-secondary)]">
-                      {notification.notification_type.replace(/_/g, " ")} ·{" "}
+                      {notificationTypeLabel(notification.notification_type)} ·{" "}
                       {formatColombo(notification.created_at)}
                     </p>
                     {action ? (

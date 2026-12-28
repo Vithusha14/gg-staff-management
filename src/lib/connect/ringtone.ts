@@ -1,19 +1,27 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "gg-connect-call-sound";
 
-let context: AudioContext | null = null;
-let ringTimer: ReturnType<typeof setInterval> | null = null;
-let ringNodes: OscillatorNode[] = [];
-let ringAudio: HTMLAudioElement | null = null;
+type RingState = {
+  context: AudioContext | null;
+  timer: ReturnType<typeof setInterval> | null;
+  nodes: OscillatorNode[];
+  audio: HTMLAudioElement | null;
+  active: boolean;
+  notes: Map<string, Notification>;
+};
+
+// Kept on the global object so a reloaded module can still stop an earlier ring.
+const store = globalThis as typeof globalThis & { __ggRing?: RingState };
+const ring: RingState = (store.__ggRing ??= { context: null, timer: null, nodes: [], audio: null, active: false, notes: new Map() });
 let armed = false;
 
 function audioContext() {
   if (typeof window === "undefined") return null;
   const AudioCtor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtor) return null;
-  context ??= new AudioCtor();
-  return context;
+  ring.context ??= new AudioCtor();
+  return ring.context;
 }
 
 export function callSoundEnabled() {
@@ -50,6 +58,15 @@ export function setCallSoundEnabled(enabled: boolean) {
 export function unlockCallSound() {
   const ctx = audioContext();
   if (ctx?.state === "suspended") void ctx.resume();
+  if (ring.active && ring.audio?.paused) playRingAudio(ring.audio);
+}
+
+function playRingAudio(audio: HTMLAudioElement) {
+  void audio.play().then(() => {
+    if (!ring.active || ring.audio !== audio) audio.pause();
+  }).catch(() => {
+    // A later tap resumes the ring while the call is still waiting.
+  });
 }
 
 /** Resume audio after the first click so a later ringtone is allowed to play. */
@@ -111,52 +128,62 @@ function ringWavUrl() {
 }
 
 export function startRingtone() {
+  if (ring.active) {
+    unlockCallSound();
+    return;
+  }
   stopRingtone();
+  ring.active = true;
   unlockCallSound();
   const ctx = audioContext();
   if (ctx) {
-    void ctx.resume();
     const pulse = () => {
-      if (ctx.state === "closed") return;
-      tone(ctx, 440, 0, 0.16, ringNodes);
-      tone(ctx, 480, 0.2, 0.16, ringNodes);
-      tone(ctx, 440, 0.46, 0.16, ringNodes);
-      tone(ctx, 480, 0.66, 0.16, ringNodes);
+      if (!ring.active || ctx.state !== "running") return;
+      ring.nodes = [];
+      tone(ctx, 440, 0, 0.16, ring.nodes);
+      tone(ctx, 480, 0.2, 0.16, ring.nodes);
+      tone(ctx, 440, 0.46, 0.16, ring.nodes);
+      tone(ctx, 480, 0.66, 0.16, ring.nodes);
     };
-    pulse();
-    ringTimer = setInterval(pulse, 2200);
+    void ctx.resume().then(pulse).catch(() => undefined);
+    ring.timer = setInterval(pulse, 2200);
   }
   if (typeof Audio === "undefined") return;
-  ringAudio = new Audio(ringWavUrl());
-  ringAudio.loop = true;
-  ringAudio.volume = 1;
-  void ringAudio.play().catch(() => {
-    // A later tap on the incoming-call card can start the ring.
-  });
+  const audio = new Audio(ringWavUrl());
+  audio.loop = true;
+  audio.volume = 1;
+  ring.audio = audio;
+  playRingAudio(audio);
 }
 
 export function stopRingtone() {
-  if (ringTimer) clearInterval(ringTimer);
-  ringTimer = null;
-  for (const node of ringNodes) {
+  ring.active = false;
+  if (ring.timer) clearInterval(ring.timer);
+  ring.timer = null;
+  for (const node of ring.nodes) {
     try {
       node.stop();
+      node.disconnect();
     } catch {
       // The oscillator already finished.
     }
   }
-  ringNodes = [];
-  if (ringAudio) {
-    ringAudio.pause();
-    if (ringAudio.src.startsWith("blob:")) URL.revokeObjectURL(ringAudio.src);
-    ringAudio = null;
+  ring.nodes = [];
+  const audio = ring.audio;
+  ring.audio = null;
+  if (audio) {
+    audio.pause();
+    audio.muted = true;
+    const src = audio.src;
+    audio.removeAttribute("src");
+    audio.load();
+    if (src.startsWith("blob:")) URL.revokeObjectURL(src);
   }
 }
 
 export function previewCallSound() {
   unlockCallSound();
   playMissedTone();
-  if (ringAudio && ringAudio.paused) void ringAudio.play().catch(() => undefined);
 }
 
 export function playMissedTone() {
@@ -168,23 +195,164 @@ export function playMissedTone() {
   tone(ctx, 392, 0.16, 0.22, nodes);
 }
 
+export function incomingCallLabel(kind: "audio" | "video" | "meeting") {
+  return kind === "video" ? "Incoming video call" : kind === "meeting" ? "Incoming meeting" : "Incoming audio call";
+}
+
+export function incomingCallTitle(kind: "audio" | "video" | "meeting", from: string) {
+  return `${from} · ${incomingCallLabel(kind)}`;
+}
+
+type BrandedOptions = NotificationOptions & { image?: string; timestamp?: number };
+
+/** Global Guidance branding shared by every browser notification. */
+export function brandedNotification(): BrandedOptions {
+  const asset = (path: string) => new URL(path, window.location.origin).href;
+  return {
+    icon: asset("/brand/gg-mark-dark.png"),
+    badge: asset("/brand/gg-mark-dark.png"),
+    image: asset("/brand/gg-call-notification.png"),
+    timestamp: Date.now(),
+    requireInteraction: true,
+  };
+}
+
+let workerAlerts: Promise<ServiceWorkerRegistration | null> | null = null;
+const workerNotes = new Map<string, string>();
+
+function alertWorker() {
+  if (!("serviceWorker" in navigator)) return Promise.resolve(null);
+  workerAlerts ??= (async () => {
+    navigator.serviceWorker.addEventListener("message", (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === "gg-connect-open") window.dispatchEvent(new Event("gg-connect-open"));
+    });
+    await navigator.serviceWorker.register("/gg-call-alerts.js");
+    return navigator.serviceWorker.ready;
+  })().catch(() => null);
+  return workerAlerts;
+}
+
+function showWorkerNotification(title: string, options: BrandedOptions, tag: string) {
+  const key = `${title}\n${options.body}`;
+  if (workerNotes.get(tag) === key) return;
+  workerNotes.set(tag, key);
+  void alertWorker().then(async (registration) => {
+    if (!registration || workerNotes.get(tag) !== key) return;
+    await registration.showNotification(title, options);
+    if (!workerNotes.has(tag)) (await registration.getNotifications({ tag })).forEach((note) => note.close());
+  }).catch(() => undefined);
+}
+
 export function showIncomingNotification(title: string, body: string, tag: string) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const existing = ring.notes.get(tag);
+  if (existing?.title === title && existing.body === body) return;
+  const options: BrandedOptions = { ...brandedNotification(), body, tag, silent: true };
   try {
-    const note = new Notification(title, { body, tag, silent: true });
+    const note = new Notification(title, options);
+    ring.notes.set(tag, note);
+    note.onclose = () => {
+      if (ring.notes.get(tag) === note) ring.notes.delete(tag);
+    };
     note.onclick = () => {
       window.focus();
       window.dispatchEvent(new Event("gg-connect-open"));
       note.close();
     };
   } catch {
-    // Some browsers only allow notifications from a service worker.
+    showWorkerNotification(title, options, tag);
+  }
+}
+
+export function closeIncomingNotification(tag: string) {
+  const note = ring.notes.get(tag);
+  ring.notes.delete(tag);
+  note?.close();
+  if (workerNotes.delete(tag) && workerAlerts) {
+    void workerAlerts.then(async (registration) => {
+      (await registration?.getNotifications({ tag }))?.forEach((item) => item.close());
+    }).catch(() => undefined);
   }
 }
 
 export function requestCallAlerts() {
   unlockCallSound();
   if (typeof Notification !== "undefined" && Notification.permission === "default") {
-    void Notification.requestPermission();
+    void Notification.requestPermission().then(() => window.dispatchEvent(new Event("gg-connect-alerts")));
   }
+}
+
+let askedAlerts = false;
+
+export function askCallAlertsOnce() {
+  if (askedAlerts) return;
+  askedAlerts = true;
+  try {
+    if (window.sessionStorage.getItem("gg-connect-alerts-asked")) return;
+    window.sessionStorage.setItem("gg-connect-alerts-asked", "1");
+  } catch {
+    // Ask for this page only.
+  }
+  requestCallAlerts();
+}
+
+/** Asks for notification permission on the first click anywhere in the portal. */
+export function armCallAlerts() {
+  if (typeof Notification === "undefined" || Notification.permission !== "default") return () => undefined;
+  const ask = () => {
+    window.removeEventListener("click", ask, true);
+    askCallAlertsOnce();
+  };
+  window.addEventListener("click", ask, true);
+  return () => window.removeEventListener("click", ask, true);
+}
+
+function subscribeAlerts(onChange: () => void) {
+  window.addEventListener("gg-connect-alerts", onChange);
+  window.addEventListener("focus", onChange);
+  return () => {
+    window.removeEventListener("gg-connect-alerts", onChange);
+    window.removeEventListener("focus", onChange);
+  };
+}
+
+export function useCallAlertsPending() {
+  return useSyncExternalStore(
+    subscribeAlerts,
+    () => typeof Notification !== "undefined" && Notification.permission === "default",
+    () => false,
+  );
+}
+
+/** Rings and shows the browser notification only while this call is waiting. */
+export function useIncomingCallSignal(
+  call: { id: string; kind: "audio" | "video" | "meeting" } | null,
+  from: string,
+  notify = true,
+) {
+  const soundOn = useCallSound();
+  const granted = useSyncExternalStore(
+    subscribeAlerts,
+    () => typeof Notification !== "undefined" && Notification.permission === "granted",
+    () => false,
+  );
+  const id = call?.id ?? null;
+  const title = call ? from : "";
+  const body = call ? `${incomingCallLabel(call.kind)} · Global Guidance\nTap to answer or decline.` : "";
+
+  useEffect(() => {
+    if (!id || !soundOn) return;
+    startRingtone();
+    return () => stopRingtone();
+  }, [id, soundOn]);
+
+  useEffect(() => {
+    if (!id || !granted || !notify) return;
+    showIncomingNotification(title, body, id);
+  }, [id, granted, notify, title, body]);
+
+  useEffect(() => {
+    if (!id) return;
+    return () => closeIncomingNotification(id);
+  }, [id]);
 }

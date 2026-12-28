@@ -649,7 +649,7 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
                         View profile
                       </Link>
                       <Link
-                        href="/admin/communications"
+                        href="/workspace/team-chat"
                         className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         <MessageSquare className="h-3.5 w-3.5" aria-hidden /> Send message

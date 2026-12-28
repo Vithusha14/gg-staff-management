@@ -9,7 +9,7 @@ export type ConnectPerson = {
 
 export type ConnectChannel = {
   id: string;
-  kind: "channel" | "dm" | "group";
+  kind: "channel" | "dm" | "group" | "student";
   visibility: "public" | "private" | "announcement";
   slug: string | null;
   name: string | null;
@@ -17,7 +17,43 @@ export type ConnectChannel = {
   unread: number;
   peerId: string | null;
   memberRole: "member" | "admin" | null;
+  leadId?: string | null;
+  desk?: StudentDesk | null;
+  contactIds?: string[];
 };
+
+export type StudentDesk = "counsellor" | "hr" | "admin";
+
+export const STUDENT_DESK_LABELS: Record<StudentDesk, string> = {
+  counsellor: "Counsellor",
+  hr: "HR",
+  admin: "Admin",
+};
+
+export type ConnectStudentDesk = {
+  desk: StudentDesk;
+  channelId: string | null;
+  contactIds: string[];
+};
+
+export type ConnectStudent = {
+  leadId: string;
+  userId: string | null;
+  name: string;
+  channelId: string | null;
+  assignedTo?: string | null;
+  desk?: StudentDesk;
+  desks?: ConnectStudentDesk[];
+};
+
+/** Opens a student conversation, using the single counsellor chat before desks are installed. */
+export function studentChannelRpc(leadId: string, desk?: StudentDesk | null) {
+  return desk
+    ? { name: "chat_open_student_desk", args: { lead_id: leadId, desk } }
+    : { name: "chat_open_student_channel", args: { lead_id: leadId } };
+}
+
+export const TEAM_FALLBACK_NAME = "Global Guidance team";
 
 export type ConnectTeamMember = { userId: string; role: "member" | "leader" };
 
@@ -49,6 +85,10 @@ export type ConnectCall = {
   endedAt: string | null;
   createdAt: string;
   participants: ConnectCallParticipant[];
+  title?: string | null;
+  notes?: string | null;
+  recordingMs?: number;
+  transcriptLines?: number;
 };
 
 export type ConnectReaction = { emoji: string; userId: string };
@@ -76,6 +116,7 @@ export type ConnectDetail = {
 export type ConnectBootstrap = {
   people: ConnectPerson[];
   channels: ConnectChannel[];
+  students: ConnectStudent[];
   teams: ConnectTeam[];
   presence: ConnectPresence[];
   calls: ConnectCall[];
@@ -88,11 +129,18 @@ function asArray<T>(value: unknown): T[] {
 export function parseBootstrap(value: unknown): ConnectBootstrap {
   const row = (value ?? {}) as Record<string, unknown>;
   return {
-    people: asArray<ConnectPerson>(row.people),
+    people: asArray<ConnectPerson>(row.people).map((person) => ({
+      ...person,
+      positionCode: person.positionCode ?? null,
+      department: person.department ?? null,
+      jobTitle: person.jobTitle ?? null,
+      role: person.role ?? "",
+    })),
     channels: asArray<ConnectChannel>(row.channels).map((channel) => ({
       ...channel,
       unread: Number(channel.unread ?? 0),
     })),
+    students: asArray<ConnectStudent>(row.students),
     teams: asArray<ConnectTeam>(row.teams).map((team) => ({
       ...team,
       members: asArray<ConnectTeamMember>(team.members),
@@ -108,6 +156,7 @@ export function parseBootstrap(value: unknown): ConnectBootstrap {
 export function parseMessages(value: unknown): ConnectMessage[] {
   return asArray<ConnectMessage>(value).map((message) => ({
     ...message,
+    senderId: message.senderId ?? "",
     reactions: asArray<ConnectReaction>(message.reactions),
     attachments: asArray<ConnectAttachment>(message.attachments),
   }));
@@ -119,4 +168,13 @@ export function parseDetail(value: unknown): ConnectDetail {
     members: asArray<ConnectDetail["members"][number]>(row.members),
     pins: asArray<ConnectDetail["pins"][number]>(row.pins),
   };
+}
+
+export function connectNames(boot: ConnectBootstrap | null): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const person of boot?.people ?? []) names[person.id] = person.name;
+  for (const student of boot?.students ?? []) {
+    if (student.userId && !names[student.userId]) names[student.userId] = student.name;
+  }
+  return names;
 }

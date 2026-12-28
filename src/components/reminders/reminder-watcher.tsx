@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BellRing, X } from "lucide-react";
 import { tickRemindersAction } from "@/app/reminder-actions";
 import type { DueAlert } from "@/lib/reminders/types";
+import { brandedNotification } from "@/lib/connect/ringtone";
 
 function playPhoneStyleRing() {
   try {
@@ -41,11 +42,9 @@ async function maybeBrowserNotify(alert: DueAlert) {
   }
   if (Notification.permission !== "granted") return;
   try {
-    new Notification(alert.title, {
-      body: alert.body,
-      tag: `${alert.kind}-${alert.sourceId}`,
-      requireInteraction: true,
-    });
+    window.dispatchEvent(new Event("gg-connect-alerts"));
+    const options = { ...brandedNotification(), body: alert.body, tag: `${alert.kind}-${alert.sourceId}` };
+    new Notification(alert.title, options);
   } catch {
     // ignore
   }
