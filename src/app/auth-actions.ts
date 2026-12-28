@@ -139,6 +139,8 @@ export async function logoutAction(): Promise<LogoutActionState> {
     return { message: "Exit impersonation before signing out of the Admin session." };
   }
   const supabase = await createClient();
+  // Stop call alerts on this device. Older database setups may not have this yet.
+  await supabase.rpc("chat_remove_push_subscription", { address: null }).then(() => undefined, () => undefined);
   const { error } = await supabase.auth.signOut({ scope: "local" });
 
   if (error) {

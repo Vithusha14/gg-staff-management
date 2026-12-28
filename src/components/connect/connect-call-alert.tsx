@@ -18,7 +18,9 @@ import {
   stopRingtone,
   useCallSound,
   useIncomingCallSignal,
+  type OpenConnect,
 } from "@/lib/connect/ringtone";
+import { syncCallAlerts, useCallPushRegistration } from "@/lib/connect/push-client";
 
 export function ConnectCallAlert({ userId, isStudent = false }: { userId: string; isStudent?: boolean }) {
   const pathname = usePathname();
@@ -49,10 +51,21 @@ export function ConnectCallAlert({ userId, isStudent = false }: { userId: string
 
   useEffect(() => (onConnect ? undefined : armCallAlerts()), [onConnect]);
 
+  useCallPushRegistration(userId);
+
   useEffect(() => {
     armCallSound();
-    const open = () => {
-      if (!window.location.pathname.startsWith("/workspace/team-chat")) router.push("/workspace/team-chat");
+    const open = (event: Event) => {
+      const { channelId, answer } = (event as CustomEvent<OpenConnect | undefined>).detail ?? {};
+      if (window.location.pathname.startsWith("/workspace/team-chat")) {
+        window.dispatchEvent(new CustomEvent<OpenConnect>("gg-connect-alert", { detail: { channelId, answer } }));
+        return;
+      }
+      const query = new URLSearchParams();
+      if (channelId) query.set("channel", channelId);
+      if (answer) query.set("answer", answer);
+      const search = query.toString();
+      router.push(`/workspace/team-chat${search ? `?${search}` : ""}`);
     };
     window.addEventListener("gg-connect-open", open);
     return () => window.removeEventListener("gg-connect-open", open);
@@ -137,7 +150,10 @@ export function ConnectCallAlert({ userId, isStudent = false }: { userId: string
               forgetCall(userId);
               void createClient().rpc("chat_end_call", { target: ongoing.id, everyone: false }).then(({ error }) => {
                 if (error) refreshOngoing();
-                else clearOngoing();
+                else {
+                  clearOngoing();
+                  syncCallAlerts(ongoing.id);
+                }
               });
             }}>{ongoing.kind === "meeting" ? "Leave" : "End"}</button>
           </div>

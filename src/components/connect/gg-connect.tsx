@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Bell,
+  BellOff,
+  BellRing,
   GraduationCap,
   Hash,
   Lock,
@@ -61,7 +63,9 @@ import {
   useCallAlertsPending,
   useCallSound,
   useIncomingCallSignal,
+  type OpenConnect,
 } from "@/lib/connect/ringtone";
+import { setCallPush, syncCallAlerts, testCallPush, useCallPush } from "@/lib/connect/push-client";
 
 const EMOJIS = ["👍", "✅", "❤️", "🎉", "👀", "😄"];
 const ONLINE_MS = 35000;
@@ -137,6 +141,8 @@ export function GgConnect({
   const { call: ongoing, refresh: refreshOngoing, clear: clearOngoing } = useOngoingCall(me.id, !setupNeeded && !live && !answering);
   const callSound = useCallSound();
   const alertsPending = useCallAlertsPending();
+  const callPush = useCallPush();
+  const [answerId, setAnswerId] = useState<string | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [searchHits, setSearchHits] = useState<{ id: string; channelId: string; body: string; senderId: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -591,6 +597,7 @@ export function GgConnect({
     const callId = live.id;
     let cancelled = false;
     let ringBase: number | null = null;
+    let missedSeen = 0;
     async function pull() {
       const { data, error: readError } = await supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", callId).maybeSingle();
       if (cancelled || readError) return;
@@ -625,6 +632,11 @@ export function GgConnect({
           if (cancelled) return;
           if (latest?.status === "ringing") await supabase.rpc("chat_end_call", { target: callId, everyone: true });
         }
+      }
+      const missedCount = call.participants.filter((person) => person.state === "missed").length;
+      if (missedCount > missedSeen) {
+        missedSeen = missedCount;
+        syncCallAlerts(callId);
       }
       if (call.status === "ended" || call.status === "missed" || call.status === "declined" || (mine && mine.state !== "joined")) {
         if (call.status === "missed" && call.startedBy === me.id && rang >= ringLimit - 2000) setNotice("No answer. The call was saved as missed.");
@@ -849,6 +861,7 @@ export function GgConnect({
     if (kind === "meeting") {
       await supabase.rpc("chat_set_meeting_details", { target: String(data), title: meeting?.title ?? channel.name ?? "Meeting", agenda: meeting?.agenda ?? "" });
     }
+    syncCallAlerts(String(data));
     setMeetingChatId(null);
     setStream(media);
     dismissIncomingCall(String(data));
@@ -945,6 +958,43 @@ export function GgConnect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me.id, setupNeeded]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      const requested = url.searchParams.get("answer");
+      if (!requested) return;
+      url.searchParams.delete("answer");
+      window.history.replaceState(window.history.state, "", url);
+      setAnswerId(requested);
+    }, 0);
+    const fromAlert = (event: Event) => {
+      const { channelId, answer } = (event as CustomEvent<OpenConnect>).detail ?? {};
+      if (channelId && knownChannels.current.has(channelId)) {
+        setChosenId(channelId);
+        setSection("chat");
+        setPane("thread");
+      }
+      if (answer) setAnswerId(answer);
+    };
+    window.addEventListener("gg-connect-alert", fromAlert);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("gg-connect-alert", fromAlert);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!answerId || ringing?.id !== answerId || resuming) return;
+    const call = ringing;
+    const timer = window.setTimeout(() => {
+      setAnswerId(null);
+      void acceptCall(call);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // Answers once when the Answer button on a call notification opened this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answerId, ringing?.id, resuming]);
+
   async function declineCall() {
     if (!incoming) return;
     const id = incoming.id;
@@ -969,6 +1019,7 @@ export function GgConnect({
     await flushCallRecordings();
     stopStream();
     await supabase.rpc("chat_end_call", { target: live.id, everyone });
+    syncCallAlerts(live.id);
     setLive(null);
     setHistoryTick((current) => current + 1);
     void refresh();
@@ -982,6 +1033,7 @@ export function GgConnect({
       refreshOngoing();
       return;
     }
+    syncCallAlerts(call.id);
     clearOngoing();
     setError(null);
     setNotice(call.kind === "meeting" ? "You left the meeting." : "Call ended.");
@@ -1063,6 +1115,50 @@ export function GgConnect({
           {alertsPending ? (
             <button type="button" onClick={requestCallAlerts} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)]">
               <Bell className="size-3.5" /> Enable call alerts
+            </button>
+          ) : null}
+          {!alertsPending && (callPush === "on" || callPush === "off") ? (
+            <button
+              type="button"
+              aria-pressed={callPush === "on"}
+              title={callPush === "on" ? "Calls ring on this device even when the portal is closed." : "Calls only ring while the portal is open."}
+              onClick={() => void setCallPush(callPush !== "on")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold"
+            >
+              {callPush === "on" ? <BellRing className="size-3.5" /> : <BellOff className="size-3.5" />}
+              {callPush === "on" ? "Call alerts on" : "Call alerts off"}
+            </button>
+          ) : null}
+          {callPush === "on" ? (
+            <button
+              type="button"
+              title="Send a sample call alert to this device"
+              onClick={() => void testCallPush().then((ok) => (ok ? setNotice("A test alert was sent to this device.") : setError("The test alert could not be sent. Turn call alerts off and on again.")))}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold"
+            >
+              Test alert
+            </button>
+          ) : null}
+          {callPush === "failed" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setNotice("Trying to turn on call alerts. If this stays, use a normal Chrome or Edge window and allow notifications.");
+                void setCallPush(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-amber-600"
+            >
+              <BellOff className="size-3.5" /> Retry call alerts
+            </button>
+          ) : null}
+          {callPush === "blocked" ? (
+            <button type="button" onClick={() => setNotice("Notifications are blocked for this site. Allow them in your browser's site settings, then refresh the page.")} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
+              <BellOff className="size-3.5" /> Call alerts blocked
+            </button>
+          ) : null}
+          {callPush === "install" ? (
+            <button type="button" onClick={() => setNotice("To get call alerts on iPhone or iPad, tap Share, choose Add to Home Screen, and open Global Guidance from there.")} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
+              <Bell className="size-3.5" /> Set up call alerts
             </button>
           ) : null}
           <button type="button" onClick={toggleCallSound} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">

@@ -220,16 +220,33 @@ export function brandedNotification(): BrandedOptions {
 let workerAlerts: Promise<ServiceWorkerRegistration | null> | null = null;
 const workerNotes = new Map<string, string>();
 
-function alertWorker() {
+export type OpenConnect = { channelId?: string | null; answer?: string | null };
+
+function onWorkerMessage(event: MessageEvent<OpenConnect & { type?: string }>) {
+  if (event.data?.type === "gg-connect-open") {
+    window.dispatchEvent(new CustomEvent<OpenConnect>("gg-connect-open", { detail: { channelId: event.data.channelId, answer: event.data.answer } }));
+  }
+}
+
+export function alertWorker() {
   if (!("serviceWorker" in navigator)) return Promise.resolve(null);
   workerAlerts ??= (async () => {
-    navigator.serviceWorker.addEventListener("message", (event: MessageEvent<{ type?: string }>) => {
-      if (event.data?.type === "gg-connect-open") window.dispatchEvent(new Event("gg-connect-open"));
-    });
-    await navigator.serviceWorker.register("/gg-call-alerts.js");
+    navigator.serviceWorker.removeEventListener("message", onWorkerMessage);
+    navigator.serviceWorker.addEventListener("message", onWorkerMessage);
+    await navigator.serviceWorker.register("/gg-call-alerts.js", { updateViaCache: "none" });
     return navigator.serviceWorker.ready;
-  })().catch(() => null);
+  })().catch(() => {
+    workerAlerts = null;
+    return null;
+  });
   return workerAlerts;
+}
+
+const pushState = globalThis as typeof globalThis & { __ggPushActive?: boolean };
+
+/** While push alerts are on, the service worker owns the browser notification. */
+export function setPushActive(active: boolean) {
+  pushState.__ggPushActive = active;
 }
 
 function showWorkerNotification(title: string, options: BrandedOptions, tag: string) {
@@ -243,8 +260,9 @@ function showWorkerNotification(title: string, options: BrandedOptions, tag: str
   }).catch(() => undefined);
 }
 
-export function showIncomingNotification(title: string, body: string, tag: string) {
+export function showIncomingNotification(title: string, body: string, tag: string, fallback = false) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  if (pushState.__ggPushActive && !fallback) return;
   const existing = ring.notes.get(tag);
   if (existing?.title === title && existing.body === body) return;
   const options: BrandedOptions = { ...brandedNotification(), body, tag, silent: true };
@@ -268,9 +286,12 @@ export function closeIncomingNotification(tag: string) {
   const note = ring.notes.get(tag);
   ring.notes.delete(tag);
   note?.close();
-  if (workerNotes.delete(tag) && workerAlerts) {
+  workerNotes.delete(tag);
+  if (workerAlerts) {
     void workerAlerts.then(async (registration) => {
-      (await registration?.getNotifications({ tag }))?.forEach((item) => item.close());
+      (await registration?.getNotifications({ tag }))?.forEach((item) => {
+        if ((item.data as { push?: string } | null)?.push !== "missed") item.close();
+      });
     }).catch(() => undefined);
   }
 }
@@ -349,6 +370,31 @@ export function useIncomingCallSignal(
   useEffect(() => {
     if (!id || !granted || !notify) return;
     showIncomingNotification(title, body, id);
+    if (!pushState.__ggPushActive) return;
+    let stopped = false;
+    // Covers a push that was skipped while the portal was in use, or could not be delivered.
+    const fallback = () => {
+      void alertWorker().then(async (registration) => {
+        if (stopped || (document.visibilityState === "visible" && document.hasFocus())) return;
+        const shown = await registration?.getNotifications({ tag: id });
+        if (!stopped && !shown?.length) showIncomingNotification(title, body, id, true);
+      }).catch(() => undefined);
+    };
+    const timer = window.setTimeout(fallback, 5000);
+    let later = 0;
+    const soon = () => {
+      window.clearTimeout(later);
+      later = window.setTimeout(fallback, 300);
+    };
+    window.addEventListener("blur", soon);
+    document.addEventListener("visibilitychange", soon);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      window.clearTimeout(later);
+      window.removeEventListener("blur", soon);
+      document.removeEventListener("visibilitychange", soon);
+    };
   }, [id, granted, notify, title, body]);
 
   useEffect(() => {

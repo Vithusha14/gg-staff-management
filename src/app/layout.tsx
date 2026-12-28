@@ -20,6 +20,7 @@ export const prefetch = "force-disabled";
 export const metadata: Metadata = {
   title: "Global Guidance Staff Management Portal",
   description: "Secure staff management portal for Global Guidance.",
+  appleWebApp: { capable: true, title: "Global Guidance" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
