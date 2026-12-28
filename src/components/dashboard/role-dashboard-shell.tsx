@@ -11,6 +11,7 @@ import {
   PortalNavigation,
 } from "@/components/dashboard/portal-navigation";
 import { ConnectCallAlert } from "@/components/connect/connect-call-alert";
+import { NotificationBadge } from "@/components/notifications/notification-badge";
 import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
@@ -105,7 +106,7 @@ export function RoleDashboardShell({
           {children}
         </main>
         {!isStudent ? <ReminderWatcher /> : null}
-        {!isStudent ? <ConnectCallAlert userId={profile.id} /> : null}
+        <ConnectCallAlert userId={profile.id} isStudent={isStudent} />
       </div>
     </div>
   );
@@ -186,11 +187,7 @@ async function RoleHeader({
                 className="relative flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
                 <Bell aria-hidden="true" className="size-4" />
-                {unread > 0 ? (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                    {unread > 99 ? "99+" : unread}
-                  </span>
-                ) : null}
+                <NotificationBadge userId={profile.id} initial={unread} />
               </Link>
 
               {!isStudent ? (

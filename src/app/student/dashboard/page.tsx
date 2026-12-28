@@ -105,10 +105,10 @@ export default async function StudentDashboardPage() {
               </p>
             )}
             <Link
-              href="/student/communication"
+              href="/workspace/team-chat"
               className="mt-4 inline-flex text-xs font-semibold text-sky-700 dark:text-sky-300"
             >
-              Message counsellor →
+              Message counsellor, HR or Admin →
             </Link>
           </section>
 

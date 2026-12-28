@@ -18,7 +18,7 @@ export async function markNotificationReadAction(
   _previousState: NotificationActionState,
   formData: FormData,
 ): Promise<NotificationActionState> {
-  const actor = await requireAnyRole(["admin", "hr_manager", "staff"]);
+  const actor = await requireAnyRole(["admin", "hr_manager", "staff", "student"]);
   const parsed = notificationIdSchema.safeParse({ id: formData.get("id") });
 
   if (!parsed.success) {
@@ -47,7 +47,7 @@ export async function markNotificationReadAction(
   }
 
   const routePrefix =
-    actor.role === "hr_manager" ? "hr" : actor.role === "admin" ? "admin" : "staff";
+    actor.role === "hr_manager" ? "hr" : actor.role;
   revalidatePath(`/${routePrefix}/notifications`);
   revalidatePath(`/${routePrefix}/dashboard`);
 

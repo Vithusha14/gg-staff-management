@@ -2,10 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  Bell,
+  BellOff,
+  BellRing,
+  GraduationCap,
   Hash,
   Lock,
   Megaphone,
+  MessageSquare,
   Phone,
+  PhoneOff,
   Pin,
   Plus,
   Search,
@@ -16,33 +22,50 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { CallEventCard, CallHistory, CallLogLine } from "@/components/connect/call-history";
+import { CallEventCard, CallLogLine, describeCall, isLiveCall, type LiveCallActions } from "@/components/connect/call-history";
+import { CallHistory } from "@/components/connect/call-history-page";
+import { MeetingChat, logMeetingEvent, type MeetingChatSummary } from "@/components/connect/meeting-chat";
+import { canTranscribeInBackground, pauseTranscription, transcribeCalls } from "@/lib/connect/transcription";
 import { CallRoom } from "@/components/connect/call-room";
 import { IncomingCallCard } from "@/components/connect/incoming-call-card";
 import { getPositionLabel } from "@/lib/positions/catalog";
 import { createClient } from "@/lib/supabase/client";
 import {
+  connectNames,
   parseBootstrap,
   parseDetail,
   parseMessages,
+  STUDENT_DESK_LABELS,
+  studentChannelRpc,
+  TEAM_FALLBACK_NAME,
   type ConnectBootstrap,
   type ConnectCall,
   type ConnectChannel,
   type ConnectDetail,
   type ConnectMessage,
   type ConnectPerson,
+  type ConnectStudent,
+  type StudentDesk,
 } from "@/lib/connect/types";
+import { flushCallRecordings } from "@/lib/connect/call-recorder";
+import { RING_TIMEOUT_MS, forgetCall, rememberCall, rememberedCall } from "@/lib/connect/call-session";
+import { callMedia, dropHandoff, pendingHandoff, takeHandoff } from "@/lib/connect/call-handoff";
+import { findOngoingCall, ongoingPeers, useOngoingCall } from "@/lib/connect/ongoing-call";
+import { dismissIncomingCall, liveTopic, restoreIncomingCall, useIncomingCall } from "@/lib/connect/incoming-calls";
 import {
   armCallSound,
+  askCallAlertsOnce,
   playMissedTone,
   previewCallSound,
   requestCallAlerts,
   setCallSoundEnabled,
-  showIncomingNotification,
-  startRingtone,
   stopRingtone,
+  useCallAlertsPending,
   useCallSound,
+  useIncomingCallSignal,
+  type OpenConnect,
 } from "@/lib/connect/ringtone";
+import { setCallPush, syncCallAlerts, testCallPush, useCallPush } from "@/lib/connect/push-client";
 
 const EMOJIS = ["👍", "✅", "❤️", "🎉", "👀", "😄"];
 const ONLINE_MS = 35000;
@@ -64,19 +87,23 @@ export function GgConnect({
   setupNeeded,
   loadError,
   initial,
+  initialChannelId = null,
 }: {
   me: { id: string; name: string; role: string };
   isAdmin: boolean;
   setupNeeded: boolean;
   loadError: string | null;
   initial: ConnectBootstrap | null;
+  initialChannelId?: string | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const isStudent = me.role === "student";
+  const fallbackName = isStudent ? TEAM_FALLBACK_NAME : "Employee";
   const [boot, setBoot] = useState<ConnectBootstrap | null>(initial);
-  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(initialChannelId);
   const [messages, setMessages] = useState<ConnectMessage[]>([]);
   const [detail, setDetail] = useState<ConnectDetail>({ members: [], pins: [] });
-  const [pane, setPane] = useState<"list" | "thread" | "info">("list");
+  const [pane, setPane] = useState<"list" | "thread" | "info">(initialChannelId || isStudent ? "thread" : "list");
   const [section, setSection] = useState<"chat" | "calls" | "teams">("chat");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -90,29 +117,98 @@ export function GgConnect({
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"channel" | "dm" | "group" | "meeting" | "team" | null>(null);
   const [live, setLive] = useState<LiveCall | null>(null);
-  const [incoming, setIncoming] = useState<ConnectCall | null>(() => ringingFor(initial?.calls, me.id));
   const [missed, setMissed] = useState<{ id: string; from: string; kind: ConnectCall["kind"] } | null>(null);
+  const [answering, setAnswering] = useState(false);
+  const namesRef = useRef<Record<string, string>>({});
+  const { call: ringing, refresh: refreshIncoming } = useIncomingCall(me.id, !setupNeeded, {
+    initial: ringingFor(initial?.calls, me.id),
+    onMissed: (call) => {
+      setMissed({ id: call.id, from: namesRef.current[call.startedBy] ?? (isStudent ? TEAM_FALLBACK_NAME : "Someone"), kind: call.kind });
+      setHistoryTick((current) => current + 1);
+    },
+  });
+  const [handoffId, setHandoffId] = useState<string | null>(() => (typeof window === "undefined" ? null : pendingHandoff(me.id)?.id ?? null));
+  const incoming = live || answering || (handoffId && ringing?.id === handoffId) ? null : ringing;
   const [historyTick, setHistoryTick] = useState(0);
   const [callScope, setCallScope] = useState<"pending" | "yours" | "everyone" | "missing">("pending");
+  const [recordsReady, setRecordsReady] = useState(false);
+  const [moreCalls, setMoreCalls] = useState(false);
+  const olderCalls = useRef<ConnectCall[]>([]);
+  const [meetingChats, setMeetingChats] = useState<MeetingChatSummary[]>([]);
+  const [meetingChatId, setMeetingChatId] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(true);
+  const rejoining = useRef(false);
+  const { call: ongoing, refresh: refreshOngoing, clear: clearOngoing } = useOngoingCall(me.id, !setupNeeded && !live && !answering);
   const callSound = useCallSound();
+  const alertsPending = useCallAlertsPending();
+  const callPush = useCallPush();
+  const [answerId, setAnswerId] = useState<string | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [searchHits, setSearchHits] = useState<{ id: string; channelId: string; body: string; senderId: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const typingTimer = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(null);
-  const namesRef = useRef<Record<string, string>>({});
-  const dismissedCalls = useRef(new Set<string>());
   const playedMissed = useRef<string | null>(null);
-  const notifiedCall = useRef<string | null>(null);
+  const refreshedCall = useRef<string | null>(null);
+  const knownChannels = useRef(new Set<string>());
 
   const people = useMemo(() => boot?.people ?? [], [boot]);
-  const names = useMemo(() => Object.fromEntries(people.map((person) => [person.id, person.name])), [people]);
+  const students = useMemo(() => boot?.students ?? [], [boot]);
+  const names = useMemo(() => {
+    const map = connectNames(boot);
+    map[me.id] = map[me.id] ?? me.name;
+    if (isStudent) {
+      for (const call of boot?.calls ?? []) {
+        for (const person of call.participants) map[person.userId] ??= TEAM_FALLBACK_NAME;
+        map[call.startedBy] ??= TEAM_FALLBACK_NAME;
+      }
+      for (const person of live?.participants ?? []) map[person.userId] ??= TEAM_FALLBACK_NAME;
+      for (const person of ongoing?.participants ?? []) map[person.userId] ??= TEAM_FALLBACK_NAME;
+    }
+    return map;
+  }, [boot, me.id, me.name, isStudent, live?.participants, ongoing?.participants]);
   const presence = useMemo(() => {
     const map: Record<string, string> = {};
     for (const row of boot?.presence ?? []) map[row.userId] = row.lastSeenAt;
     return { ...map, ...livePresence };
   }, [boot, livePresence]);
   const selectedId = chosenId ?? boot?.channels.find((channel) => channel.slug === "general")?.id ?? boot?.channels[0]?.id ?? null;
+
+  async function loadHistory() {
+    const paged = await supabase.rpc("chat_call_history_page", { before: null, page_size: 100 });
+    if (!paged.error && paged.data && typeof paged.data === "object") {
+      const payload = paged.data as { calls?: unknown; everyone?: boolean };
+      const calls = parseBootstrap({ calls: payload.calls }).calls;
+      setCallScope(payload.everyone ? "everyone" : "yours");
+      setRecordsReady(true);
+      if (!olderCalls.current.length) setMoreCalls(calls.length === 100);
+      const fresh = new Set(calls.map((call) => call.id));
+      return [...calls, ...olderCalls.current.filter((call) => !fresh.has(call.id))];
+    }
+    const history = await supabase.rpc("chat_call_history");
+    if (history.error || !history.data || typeof history.data !== "object") {
+      if (/chat_call_history|schema cache|PGRST202|42883/i.test(history.error?.message ?? "")) setCallScope("missing");
+      return null;
+    }
+    const payload = history.data as { calls?: unknown; everyone?: boolean };
+    setCallScope(payload.everyone ? "everyone" : "yours");
+    return parseBootstrap({ calls: payload.calls }).calls;
+  }
+
+  async function loadMoreCalls() {
+    const current = boot?.calls ?? [];
+    const oldest = current[current.length - 1]?.createdAt;
+    if (!oldest) return;
+    const { data, error: rpcError } = await supabase.rpc("chat_call_history_page", { before: oldest, page_size: 100 });
+    if (rpcError || !data) {
+      setError(rpcError?.message ?? "Older calls could not be loaded.");
+      return;
+    }
+    const calls = parseBootstrap({ calls: (data as { calls?: unknown }).calls }).calls;
+    olderCalls.current = [...olderCalls.current, ...calls];
+    setMoreCalls(calls.length === 100);
+    setBoot((value) => (value ? { ...value, calls: [...value.calls, ...calls] } : value));
+  }
 
   async function refresh() {
     const { data, error: rpcError } = await supabase.rpc("chat_bootstrap");
@@ -121,16 +217,62 @@ export function GgConnect({
       return;
     }
     const next = parseBootstrap(data);
-    const history = await supabase.rpc("chat_call_history");
-    if (!history.error && history.data && typeof history.data === "object") {
-      const payload = history.data as { calls?: unknown; everyone?: boolean };
-      next.calls = parseBootstrap({ calls: payload.calls }).calls;
-      setCallScope(payload.everyone ? "everyone" : "yours");
-    }
+    const history = await loadHistory();
+    if (history) next.calls = history;
     setBoot(next);
+    const visible = new Set(next.channels.map((channel) => channel.id));
+    const current = selectedIdRef.current;
+    if (current && !visible.has(current) && knownChannels.current.has(current)) {
+      setChosenId(null);
+      setMessages([]);
+      setDetail({ members: [], pins: [] });
+      setReplyTo(null);
+      setEditing(null);
+      setDraft("");
+      setPane(isStudent ? "thread" : "list");
+      setNotice("That conversation is no longer available to you.");
+    }
+    setSearchHits((hits) => (hits.some((hit) => !visible.has(hit.channelId)) ? hits.filter((hit) => visible.has(hit.channelId)) : hits));
+    refreshIncoming();
+    if (isStudent && current && visible.has(current)) {
+      const detailRes = await supabase.rpc("chat_channel_detail", { target: current });
+      if (!detailRes.error && selectedIdRef.current === current) setDetail(parseDetail(detailRes.data));
+    }
+  }
+
+  async function openStudent(student: ConnectStudent) {
+    if (student.channelId && boot?.channels.some((channel) => channel.id === student.channelId)) {
+      await openChannel(student.channelId);
+      return;
+    }
+    await openDesk(student.leadId, student.desk);
+  }
+
+  async function openDesk(leadId: string, desk?: StudentDesk) {
+    const existing = boot?.channels.find((channel) => channel.kind === "student" && channel.leadId === leadId && (channel.desk ?? "counsellor") === (desk ?? "counsellor"));
+    if (existing) {
+      await openChannel(existing.id);
+      return;
+    }
+    const rpc = studentChannelRpc(leadId, desk);
+    const { data, error: rpcError } = await supabase.rpc(rpc.name, rpc.args);
+    if (rpcError || !data) {
+      setError(rpcError?.message ?? "That student conversation could not be opened.");
+      void refresh();
+      return;
+    }
+    await refresh();
+    await openChannel(String(data));
+  }
+
+  function openMeetingChat(callId: string) {
+    setMeetingChatId(callId);
+    setSection("chat");
+    setPane("thread");
   }
 
   async function openChannel(channelId: string, mobile = true) {
+    setMeetingChatId(null);
     setChosenId(channelId);
     setSection("chat");
     if (mobile) setPane("thread");
@@ -141,8 +283,10 @@ export function GgConnect({
       supabase.rpc("chat_channel_detail", { target: channelId }),
       supabase.rpc("chat_mark_read", { target: channelId }),
     ]);
-    if (messageRes.error) setError(messageRes.error.message);
-    else setMessages(parseMessages(messageRes.data));
+    if (messageRes.error) {
+      setError(messageRes.error.message);
+      void refresh();
+    } else setMessages(parseMessages(messageRes.data));
     if (!detailRes.error) setDetail(parseDetail(detailRes.data));
     setBoot((current) =>
       current
@@ -154,6 +298,10 @@ export function GgConnect({
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+
+  useEffect(() => {
+    knownChannels.current = new Set((boot?.channels ?? []).map((channel) => channel.id));
+  }, [boot]);
 
   useEffect(() => {
     if (!selectedId || setupNeeded) return;
@@ -189,40 +337,81 @@ export function GgConnect({
   useEffect(() => {
     if (setupNeeded) return;
     let cancelled = false;
-    void supabase.rpc("chat_call_history").then(({ data, error }) => {
-      if (cancelled) return;
-      if (error || !data || typeof data !== "object") {
-        const message = error?.message ?? "";
-        if (/chat_call_history|schema cache|PGRST202|42883/i.test(message)) setCallScope("missing");
-        return;
-      }
-      const payload = data as { calls?: unknown; everyone?: boolean };
-      const calls = parseBootstrap({ calls: payload.calls }).calls;
-      setCallScope(payload.everyone ? "everyone" : "yours");
+    void Promise.resolve().then(loadHistory).then((calls) => {
+      if (cancelled || !calls) return;
       setBoot((current) => (current ? { ...current, calls } : current));
     });
     return () => {
       cancelled = true;
     };
+    // loadHistory only reads the signed-in user's calls.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupNeeded, supabase, historyTick]);
 
   useEffect(() => {
-    if (!incoming || live || !callSound) {
-      stopRingtone();
-      return;
-    }
-    startRingtone();
-    return () => stopRingtone();
-  }, [incoming, live, callSound]);
+    if (setupNeeded || isStudent) return;
+    let cancelled = false;
+    const load = () => {
+      void supabase.rpc("chat_meeting_chats").then(({ data, error: rpcError }) => {
+        if (!cancelled && !rpcError && Array.isArray(data)) setMeetingChats(data as MeetingChatSummary[]);
+      });
+    };
+    load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 30_000);
+    window.addEventListener("gg-meeting-chat-changed", load);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("gg-meeting-chat-changed", load);
+    };
+  }, [setupNeeded, isStudent, supabase, historyTick, live?.id]);
+
+  const inCall = Boolean(live);
+  useEffect(() => {
+    pauseTranscription(inCall);
+    return () => pauseTranscription(false);
+  }, [inCall]);
+  useEffect(() => {
+    if (!recordsReady || isStudent || inCall || !canTranscribeInBackground()) return;
+    const first = window.setTimeout(() => transcribeCalls(), 8000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") transcribeCalls();
+    }, 120_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [recordsReady, isStudent, inCall]);
 
   useEffect(() => {
-    if (!incoming || live || notifiedCall.current === incoming.id) return;
-    const from = names[incoming.startedBy];
-    if (!from) return;
-    notifiedCall.current = incoming.id;
-    const label = incoming.kind === "video" ? "Incoming video call" : incoming.kind === "meeting" ? "Incoming meeting" : "Incoming audio call";
-    showIncomingNotification(label, `${from} is calling you in GG Connect.`, incoming.id);
-  }, [incoming, live, names]);
+    let timer = 0;
+    const changed = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setHistoryTick((current) => current + 1), 1500);
+    };
+    window.addEventListener("gg-call-records-changed", changed);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("gg-call-records-changed", changed);
+    };
+  }, []);
+
+  const callerName = incoming ? names[incoming.startedBy] ?? (isStudent ? TEAM_FALLBACK_NAME : "Someone") : "";
+  useIncomingCallSignal(incoming, callerName);
+
+  useEffect(() => {
+    if (live || answering) stopRingtone();
+  }, [live, answering]);
+
+  useEffect(() => {
+    if (!incoming || refreshedCall.current === incoming.id) return;
+    refreshedCall.current = incoming.id;
+    if (!names[incoming.startedBy] || !knownChannels.current.has(incoming.channelId)) void refresh();
+    // refresh only reloads the signed-in user's GG Connect data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming, names]);
 
   useEffect(() => {
     if (!missed || !callSound || playedMissed.current === missed.id) return;
@@ -232,35 +421,26 @@ export function GgConnect({
 
   useEffect(() => {
     if (setupNeeded) return;
-    let cancelled = false;
-    void supabase
-      .from("chat_call_participants")
-      .select("call_id")
-      .eq("user_id", me.id)
-      .eq("state", "ringing")
-      .limit(1)
-      .then(async ({ data: rows }) => {
-        const callId = rows?.[0]?.call_id;
-        if (!callId || cancelled || dismissedCalls.current.has(String(callId))) return;
-        const { data } = await supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", callId).maybeSingle();
-        if (!data || cancelled) return;
-        const { data: participants } = await supabase.from("chat_call_participants").select("user_id, state").eq("call_id", callId);
-        const call = toCall(data, participants ?? []);
-        if (call.status !== "ringing" && call.status !== "active") return;
-        if (cancelled || dismissedCalls.current.has(call.id)) return;
-        setIncoming((current) => current ?? call);
-      });
     const beat = () => {
-      void supabase.from("chat_presence").upsert({ user_id: me.id, last_seen_at: new Date().toISOString() });
+      void supabase.from("chat_presence").upsert({ user_id: me.id, last_seen_at: new Date().toISOString() }).then(() => undefined);
     };
-    beat();
-    const timer = window.setInterval(beat, 20000);
+    const canBeat = !isStudent || (initial?.students.length ?? 0) > 0;
+    if (canBeat) beat();
+    const timer = window.setInterval(() => {
+      if (canBeat) beat();
+    }, 20000);
+    // Reassignment is not broadcast, so access is rechecked periodically.
+    const accessTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30000);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
     const channel = supabase
-      .channel(`gg-connect-${me.id}`)
+      .channel(liveTopic(`gg-connect-${me.id}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => {
         const current = selectedIdRef.current;
         if (current) void supabase.rpc("chat_messages", { target: current, before: null }).then(({ data }) => {
-          if (data) setMessages(parseMessages(data));
+          if (data && selectedIdRef.current === current) setMessages(parseMessages(data));
         });
         void refresh();
       })
@@ -274,15 +454,16 @@ export function GgConnect({
         const row = payload.new as { call_id?: string; state?: string };
         if (!row.call_id) return;
         void supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", row.call_id).maybeSingle().then(async ({ data }) => {
-          if (!data) return;
+          if (!data) {
+            void refresh();
+            return;
+          }
           const { data: participants } = await supabase.from("chat_call_participants").select("user_id, state, joined_at, left_at").eq("call_id", row.call_id);
           const call = toCall(data, participants ?? []);
-          if (row.state === "ringing" && (call.status === "ringing" || call.status === "active") && !dismissedCalls.current.has(call.id)) setIncoming(call);
           if (row.state === "missed") {
-            setMissed({ id: call.id, from: namesRef.current[call.startedBy] ?? "Someone", kind: call.kind });
+            setMissed((current) => (current?.id === call.id ? current : { id: call.id, from: namesRef.current[call.startedBy] ?? (isStudent ? TEAM_FALLBACK_NAME : "Someone"), kind: call.kind }));
           }
-          if (row.state === "declined" || call.status === "ended" || call.status === "missed" || call.status === "declined") {
-            setIncoming((current) => (current?.id === call.id ? null : current));
+          if (row.state === "declined" || row.state === "left" || call.status === "ended" || call.status === "missed" || call.status === "declined") {
             setHistoryTick((current) => current + 1);
           }
           setLive((current) => (current && current.id === call.id ? { ...current, startedAt: call.startedAt, participants: call.participants, kind: call.kind } : current));
@@ -290,25 +471,177 @@ export function GgConnect({
       })
       .subscribe();
     return () => {
-      cancelled = true;
       window.clearInterval(timer);
+      window.clearInterval(accessTimer);
+      window.removeEventListener("focus", onFocus);
       void supabase.removeChannel(channel);
     };
     // The subscription follows the signed-in user for the life of the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me.id, setupNeeded]);
 
+  async function rejoinCall(target: ConnectCall) {
+    if (rejoining.current || live) return;
+    rejoining.current = true;
+    setAnswering(true);
+    try {
+      await openLiveCall(target);
+    } finally {
+      rejoining.current = false;
+      setAnswering(false);
+    }
+  }
+
+  async function openLiveCall(target: ConnectCall) {
+    const call = await findOngoingCall(me.id);
+    if (call === undefined) {
+      setError("The call could not be checked. Try again.");
+      return;
+    }
+    if (!call || call.id !== target.id) {
+      forgetCall(me.id);
+      clearOngoing();
+      setNotice("That call has already ended.");
+      setHistoryTick((current) => current + 1);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("This browser does not support calls.");
+      return;
+    }
+    rememberCall(me.id, call.id);
+    void supabase.rpc("chat_call_heartbeat", { target: call.id }).then(() => undefined);
+    let media: MediaStream;
+    try {
+      media = await navigator.mediaDevices.getUserMedia(callMedia(call.kind === "video"));
+    } catch {
+      try {
+        media = await navigator.mediaDevices.getUserMedia(callMedia(false));
+      } catch (cause) {
+        setError(mediaError(cause, "audio"));
+        return;
+      }
+    }
+    media.getAudioTracks().forEach((track) => {
+      track.enabled = true;
+    });
+    setError(null);
+    dismissIncomingCall(call.id);
+    if (call.kind === "meeting") logMeetingEvent(call.id, "reconnected");
+    setStream(media);
+    setSection("chat");
+    setPane("thread");
+    setChosenId(call.channelId);
+    setLive({
+      id: call.id,
+      kind: call.kind,
+      channelId: call.channelId,
+      startedBy: call.startedBy,
+      startedAt: call.startedAt,
+      placeCall: call.startedBy === me.id,
+      openedAt: call.createdAt,
+      participants: call.participants,
+    });
+  }
+
+  useEffect(() => {
+    if (setupNeeded) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const saved = rememberedCall(me.id);
+        if (saved) await supabase.rpc("chat_call_heartbeat", { target: saved });
+        await supabase.rpc("chat_close_stale_calls");
+        if (cancelled) return;
+        setHistoryTick((current) => current + 1);
+        if (!saved) return;
+        const call = await findOngoingCall(me.id);
+        if (cancelled || call === undefined) return;
+        if (!call || call.id !== saved) {
+          forgetCall(me.id);
+          return;
+        }
+        await rejoinCall(call);
+      } finally {
+        if (!cancelled) setResuming(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      setResuming(true);
+    };
+    // A call left open by a page refresh is picked up once when the page loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.id, setupNeeded]);
+
+  const ongoingKey = ongoing ? `${ongoing.id}:${ongoing.status}` : null;
+  const lastOngoing = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastOngoing.current === ongoingKey) return;
+    lastOngoing.current = ongoingKey;
+    setHistoryTick((current) => current + 1);
+  }, [ongoingKey]);
+
+  const streamRef = useRef<MediaStream | null>(null);
+  useEffect(() => {
+    streamRef.current = stream;
+  }, [stream]);
+  useEffect(() => () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    setStream(null);
+    setLive(null);
+  }, []);
+
   useEffect(() => {
     if (!live?.id || setupNeeded) return;
     const callId = live.id;
     let cancelled = false;
+    let ringBase: number | null = null;
+    let missedSeen = 0;
     async function pull() {
-      const { data } = await supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", callId).maybeSingle();
-      if (!data || cancelled) return;
+      const { data, error: readError } = await supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", callId).maybeSingle();
+      if (cancelled || readError) return;
+      if (!data) {
+        forgetCall(me.id);
+        setStream((current) => {
+          current?.getTracks().forEach((track) => track.stop());
+          return null;
+        });
+        setLive(null);
+        setHistoryTick((current) => current + 1);
+        void refresh();
+        return;
+      }
       const { data: participants } = await supabase.from("chat_call_participants").select("user_id, state, joined_at, left_at").eq("call_id", callId);
       if (cancelled) return;
       const call = toCall(data, participants ?? []);
-      if (call.status === "ended" || call.status === "missed" || call.status === "declined") {
+      const mine = call.participants.find((person) => person.userId === me.id);
+      const ringLimit = RING_TIMEOUT_MS[call.kind === "meeting" ? "meeting" : "call"];
+      if (ringBase === null) {
+        const age = Date.now() - new Date(call.createdAt).getTime();
+        // A large gap usually means the device clock is off.
+        ringBase = Date.now() - (age > 0 && age < ringLimit ? age : 0);
+      }
+      const rang = Date.now() - ringBase;
+      if (call.startedBy === me.id && mine?.state === "joined" && (call.status === "ringing" || call.status === "active") && rang > ringLimit && call.participants.some((person) => person.state === "ringing")) {
+        await supabase.rpc("chat_call_heartbeat", { target: callId });
+        if (cancelled) return;
+        // Older database setups have no ring timeout, so the caller ends the call.
+        if (call.status === "ringing" && rang > ringLimit + 5000) {
+          const { data: latest } = await supabase.from("chat_calls").select("status").eq("id", callId).maybeSingle();
+          if (cancelled) return;
+          if (latest?.status === "ringing") await supabase.rpc("chat_end_call", { target: callId, everyone: true });
+        }
+      }
+      const missedCount = call.participants.filter((person) => person.state === "missed").length;
+      if (missedCount > missedSeen) {
+        missedSeen = missedCount;
+        syncCallAlerts(callId);
+      }
+      if (call.status === "ended" || call.status === "missed" || call.status === "declined" || (mine && mine.state !== "joined")) {
+        if (call.status === "missed" && call.startedBy === me.id && rang >= ringLimit - 2000) setNotice("No answer. The call was saved as missed.");
+        forgetCall(me.id);
+        await flushCallRecordings();
         setStream((current) => {
           current?.getTracks().forEach((track) => track.stop());
           return null;
@@ -321,27 +654,36 @@ export function GgConnect({
     }
     void pull();
     const timer = window.setInterval(() => void pull(), 1500);
+    const heartbeat = () => {
+      rememberCall(me.id, callId);
+      void supabase.rpc("chat_call_heartbeat", { target: callId }).then(() => undefined);
+    };
+    heartbeat();
+    const beatTimer = window.setInterval(heartbeat, 10000);
     const channel = supabase
-      .channel(`gg-live-call-${callId}`)
+      .channel(liveTopic(`gg-live-call-${callId}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_call_participants", filter: `call_id=eq.${callId}` }, () => void pull())
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_calls", filter: `id=eq.${callId}` }, () => void pull())
       .subscribe();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.clearInterval(beatTimer);
       void supabase.removeChannel(channel);
     };
+    // refresh only reads the signed-in user's latest access.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live?.id, setupNeeded, supabase]);
 
   useEffect(() => {
     if (!selectedId || setupNeeded) return;
     const channel = supabase
-      .channel(`gg-typing-${selectedId}`)
+      .channel(liveTopic(`gg-typing-${selectedId}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_typing", filter: `channel_id=eq.${selectedId}` }, () => {
         void supabase.from("chat_typing").select("user_id, updated_at").eq("channel_id", selectedId).then(({ data }) => {
           const fresh = (data ?? [])
             .filter((row) => row.user_id !== me.id && Date.now() - new Date(String(row.updated_at)).getTime() < 4000)
-            .map((row) => names[String(row.user_id)] ?? "Someone");
+            .map((row) => names[String(row.user_id)] ?? (isStudent ? TEAM_FALLBACK_NAME : "Someone"));
           setTyping(fresh);
         });
       })
@@ -349,7 +691,7 @@ export function GgConnect({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [selectedId, setupNeeded, supabase, me.id, names]);
+  }, [selectedId, setupNeeded, supabase, me.id, names, isStudent]);
 
   const channels = boot?.channels ?? [];
   const selected = channels.find((channel) => channel.id === selectedId) ?? null;
@@ -360,6 +702,23 @@ export function GgConnect({
   const channelList = filtered.filter((channel) => channel.kind === "channel");
   const directList = filtered.filter((channel) => channel.kind === "dm");
   const groupList = filtered.filter((channel) => channel.kind === "group");
+  const shownMeetingChats = meetingChats.filter((chat) => chat.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const studentList = isStudent ? [] : students.filter((student) => student.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const titleOf = (channel: ConnectChannel) => {
+    if (!isStudent || channel.kind !== "student") return channelTitle(channel, names);
+    if (channel.desk === "hr" || channel.desk === "admin") {
+      const label = STUDENT_DESK_LABELS[channel.desk];
+      return channel.peerId && names[channel.peerId] ? `${label} · ${names[channel.peerId]}` : `${label} team`;
+    }
+    return names[channel.peerId ?? ""] ?? TEAM_FALLBACK_NAME;
+  };
+  const studentDesks = isStudent ? students[0]?.desks ?? [] : [];
+  const selectedContacts = selected?.contactIds ?? people.map((person) => person.id);
+  const deskLabel = STUDENT_DESK_LABELS[selected?.desk ?? "counsellor"];
+  const showDeskTabs = selected?.kind === "student" && Boolean(selected.leadId && selected.desk) && (isStudent ? studentDesks.length > 1 : isAdmin);
+  const deskTabs: StudentDesk[] = isStudent
+    ? studentDesks.map((item) => item.desk)
+    : (["admin", "counsellor", "hr"] as StudentDesk[]).filter((desk) => desk !== "hr" || people.some((person) => person.role === "hr_manager"));
 
   async function send(text: string) {
     if (!selected) return;
@@ -373,6 +732,7 @@ export function GgConnect({
     setBusy(false);
     if (rpcError) {
       setError(rpcError.message);
+      void refresh();
       return;
     }
     setDraft("");
@@ -392,7 +752,7 @@ export function GgConnect({
     if (!selected) return;
     if (typingTimer.current) window.clearTimeout(typingTimer.current);
     typingTimer.current = window.setTimeout(() => {
-      void supabase.from("chat_typing").upsert({ channel_id: selected.id, user_id: me.id, updated_at: new Date().toISOString() });
+      void supabase.from("chat_typing").upsert({ channel_id: selected.id, user_id: me.id, updated_at: new Date().toISOString() }).then(() => undefined);
     }, 400);
   }
 
@@ -449,9 +809,15 @@ export function GgConnect({
     setStream(null);
   }
 
-  async function startCall(kind: "audio" | "video" | "meeting", channel: ConnectChannel, invitees: string[]) {
+  async function startCall(kind: "audio" | "video" | "meeting", channel: ConnectChannel, invitees: string[], meeting?: { title: string; agenda: string }) {
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("This browser does not support calls.");
+      return;
+    }
+    requestCallAlerts();
+    if (ongoing) {
+      setError("You already have a call in progress. Rejoin it or end it before starting another.");
+      refreshOngoing();
       return;
     }
     let media: MediaStream;
@@ -469,15 +835,36 @@ export function GgConnect({
     media.getAudioTracks().forEach((track) => {
       track.enabled = true;
     });
-    const { data, error: rpcError } = await supabase.rpc("chat_start_call", { target: channel.id, call_kind: kind, invitees });
+    // The database chooses who rings on a student conversation.
+    const requested = channel.kind === "student" ? [] : invitees;
+    const args = { target: channel.id, call_kind: kind, invitees: requested };
+    let { data, error: rpcError } = await supabase.rpc("chat_start_call", args);
+    if (rpcError && /current call|already a call/i.test(rpcError.message)) {
+      await supabase.rpc("chat_close_stale_calls");
+      ({ data, error: rpcError } = await supabase.rpc("chat_start_call", args));
+    }
     if (rpcError || !data) {
       media.getTracks().forEach((track) => track.stop());
+      if (rpcError && /current call/i.test(rpcError.message)) {
+        const { data: waiting } = await supabase.from("chat_call_participants").select("call_id").eq("user_id", me.id).eq("state", "ringing");
+        (waiting ?? []).forEach((row) => restoreIncomingCall(String(row.call_id)));
+        refreshOngoing();
+        refreshIncoming();
+        setHistoryTick((current) => current + 1);
+        setError("You already have a call in progress. Rejoin it or end it before starting another.");
+        return;
+      }
+      if (rpcError && /already a call/i.test(rpcError.message)) setHistoryTick((current) => current + 1);
       setError(rpcError?.message ?? "The call could not be started.");
       return;
     }
+    if (kind === "meeting") {
+      await supabase.rpc("chat_set_meeting_details", { target: String(data), title: meeting?.title ?? channel.name ?? "Meeting", agenda: meeting?.agenda ?? "" });
+    }
+    syncCallAlerts(String(data));
+    setMeetingChatId(null);
     setStream(media);
-    dismissedCalls.current.add(String(data));
-    setIncoming(null);
+    dismissIncomingCall(String(data));
     setLive({
       id: String(data),
       kind,
@@ -490,54 +877,131 @@ export function GgConnect({
     });
   }
 
-  async function acceptCall() {
-    if (!incoming) return;
+  async function acceptCall(target?: Pick<ConnectCall, "id" | "channelId" | "startedBy" | "kind" | "createdAt">, prepared?: Promise<MediaStream>) {
+    const call = target ?? incoming;
+    if (!call || live || answering) return false;
+    if (ongoing && ongoing.id !== call.id) {
+      setError("End your current call before answering another.");
+      return false;
+    }
+    stopRingtone();
+    dismissIncomingCall(call.id);
+    setAnswering(true);
+    const fail = (message: string, retry: boolean) => {
+      setError(message);
+      setAnswering(false);
+      if (retry) restoreIncomingCall(call.id);
+      return true;
+    };
     let media: MediaStream;
     try {
-      media = await navigator.mediaDevices.getUserMedia(callMedia(incoming.kind === "video"));
+      media = await (prepared ?? navigator.mediaDevices.getUserMedia(callMedia(call.kind === "video")));
     } catch (cause) {
-      setError(mediaError(cause, incoming.kind === "video" ? "video" : "audio"));
-      return;
+      if (call.kind !== "video") return fail(mediaError(cause, "audio"), true);
+      try {
+        media = await navigator.mediaDevices.getUserMedia(callMedia(false));
+        setNotice("Your camera is unavailable, so you joined this video call with audio only.");
+      } catch (audioCause) {
+        return fail(mediaError(audioCause, "audio"), true);
+      }
     }
     if (media.getAudioTracks().length === 0) {
       media.getTracks().forEach((track) => track.stop());
-      setError("The microphone did not start, so the other person would not hear you. Allow the microphone and accept again.");
-      return;
+      return fail("The microphone did not start, so the other person would not hear you. Allow the microphone and accept again.", true);
     }
     media.getAudioTracks().forEach((track) => {
       track.enabled = true;
     });
-    const { error: rpcError } = await supabase.rpc("chat_respond_call", { target: incoming.id, accept: true });
+    const { error: rpcError } = await supabase.rpc("chat_respond_call", { target: call.id, accept: true });
     if (rpcError) {
       media.getTracks().forEach((track) => track.stop());
-      setError(rpcError.message);
-      return;
+      return fail(rpcError.message, false);
     }
-    const { data: callRow } = await supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", incoming.id).maybeSingle();
-    const { data: joined } = await supabase.from("chat_call_participants").select("user_id, state, joined_at, left_at").eq("call_id", incoming.id);
-    dismissedCalls.current.add(incoming.id);
+    const [{ data: callRow }, { data: joined }] = await Promise.all([
+      supabase.from("chat_calls").select("started_at").eq("id", call.id).maybeSingle(),
+      supabase.from("chat_call_participants").select("user_id, state").eq("call_id", call.id),
+    ]);
+    stopRingtone();
+    setMeetingChatId(null);
     setStream(media);
+    setSection("chat");
+    setPane("thread");
+    if (knownChannels.current.has(call.channelId)) setChosenId(call.channelId);
     setLive({
-      id: incoming.id,
-      kind: incoming.kind,
-      channelId: incoming.channelId,
-      startedBy: incoming.startedBy,
-      startedAt: callRow?.started_at ? String(callRow.started_at) : incoming.startedAt ?? new Date().toISOString(),
+      id: call.id,
+      kind: call.kind,
+      channelId: call.channelId,
+      startedBy: call.startedBy,
+      startedAt: callRow?.started_at ? String(callRow.started_at) : new Date().toISOString(),
       placeCall: false,
-      openedAt: incoming.createdAt,
+      openedAt: call.createdAt,
       participants: joined
         ? joined.map((person) => ({ userId: String(person.user_id), state: String(person.state) }))
-        : incoming.participants.map((person) => (person.userId === me.id ? { ...person, state: "joined" } : person)),
+        : [{ userId: me.id, state: "joined" }, { userId: call.startedBy, state: "joined" }],
     });
-    setIncoming(null);
+    setAnswering(false);
+    return true;
   }
+
+  useEffect(() => {
+    if (setupNeeded || !pendingHandoff(me.id)) return;
+    const timer = window.setTimeout(() => {
+      const handoff = takeHandoff(me.id);
+      if (!handoff) return;
+      void acceptCall(handoff.call, handoff.media).then((started) => {
+        if (!started) dropHandoff(handoff);
+        setHandoffId(null);
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // A call accepted from another portal page is answered once here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.id, setupNeeded]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      const requested = url.searchParams.get("answer");
+      if (!requested) return;
+      url.searchParams.delete("answer");
+      window.history.replaceState(window.history.state, "", url);
+      setAnswerId(requested);
+    }, 0);
+    const fromAlert = (event: Event) => {
+      const { channelId, answer } = (event as CustomEvent<OpenConnect>).detail ?? {};
+      if (channelId && knownChannels.current.has(channelId)) {
+        setChosenId(channelId);
+        setSection("chat");
+        setPane("thread");
+      }
+      if (answer) setAnswerId(answer);
+    };
+    window.addEventListener("gg-connect-alert", fromAlert);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("gg-connect-alert", fromAlert);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!answerId || ringing?.id !== answerId || resuming) return;
+    const call = ringing;
+    const timer = window.setTimeout(() => {
+      setAnswerId(null);
+      void acceptCall(call);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // Answers once when the Answer button on a call notification opened this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answerId, ringing?.id, resuming]);
 
   async function declineCall() {
     if (!incoming) return;
-    dismissedCalls.current.add(incoming.id);
-    await supabase.rpc("chat_respond_call", { target: incoming.id, accept: false });
-    setIncoming(null);
+    const id = incoming.id;
     stopRingtone();
+    dismissIncomingCall(id);
+    await supabase.rpc("chat_respond_call", { target: id, accept: false });
+    setHistoryTick((current) => current + 1);
   }
 
   function toggleCallSound() {
@@ -551,12 +1015,42 @@ export function GgConnect({
 
   async function finishCall(everyone: boolean) {
     if (!live) return;
+    forgetCall(me.id);
+    await flushCallRecordings();
     stopStream();
     await supabase.rpc("chat_end_call", { target: live.id, everyone });
+    syncCallAlerts(live.id);
     setLive(null);
     setHistoryTick((current) => current + 1);
     void refresh();
   }
+
+  async function endOngoingCall(call: ConnectCall) {
+    forgetCall(me.id);
+    const { error: rpcError } = await supabase.rpc("chat_end_call", { target: call.id, everyone: false });
+    if (rpcError) {
+      setError(rpcError.message);
+      refreshOngoing();
+      return;
+    }
+    syncCallAlerts(call.id);
+    clearOngoing();
+    setError(null);
+    setNotice(call.kind === "meeting" ? "You left the meeting." : "Call ended.");
+    setHistoryTick((current) => current + 1);
+    void refresh();
+  }
+
+  const liveActions: LiveCallActions = {
+    onRejoin: (call) => void rejoinCall(call),
+    onEnd: (call) => void endOngoingCall(call),
+    onAnswer: (call) => void acceptCall(call),
+    onMeetingChat: isStudent ? undefined : (call) => openMeetingChat(call.id),
+  };
+  const roles: Record<string, string> = {};
+  for (const person of people) if (person.role) roles[person.id] = person.role;
+  for (const student of students) if (student.userId) roles[student.userId] ??= "student";
+  roles[me.id] = me.role;
 
   async function run(call: () => PromiseLike<{ error: { message: string } | null; data?: unknown }>, success: string) {
     setBusy(true);
@@ -588,26 +1082,85 @@ export function GgConnect({
     return Boolean(seen && now - new Date(seen).getTime() < ONLINE_MS);
   };
   const joinedPeers = (live?.participants ?? []).filter((person) => person.userId !== me.id && person.state === "joined").map((person) => person.userId);
+  const storedCalls = boot?.calls ?? [];
+  const calls = ongoing
+    ? storedCalls.some((call) => call.id === ongoing.id)
+      ? storedCalls.map((call) => (call.id === ongoing.id ? { ...call, ...ongoing } : call))
+      : [ongoing, ...storedCalls]
+    : storedCalls;
+  const ongoingFacts = ongoing ? describeCall(ongoing, me.id, names, now) : null;
+  const ongoingWith = ongoing ? ongoingPeers(ongoing, me.id).map((id) => names[id] ?? fallbackName).join(", ") : "";
+  const ongoingChannel = ongoing ? channels.find((channel) => channel.id === ongoing.channelId) : undefined;
   const threadItems = [
     ...messages.map((message) => ({ kind: "message" as const, at: message.createdAt, message, call: null as ConnectCall | null })),
-    ...(boot?.calls ?? []).filter((call) => call.channelId === selectedId).map((call) => ({ kind: "call" as const, at: call.createdAt, message: null as ConnectMessage | null, call })),
+    ...calls.filter((call) => call.channelId === selectedId).map((call) => ({ kind: "call" as const, at: call.createdAt, message: null as ConnectMessage | null, call })),
   ].sort((left, right) => new Date(left.at).getTime() - new Date(right.at).getTime());
 
   return (
-    <div className="text-[var(--text-primary)]">
+    <div className="text-[var(--text-primary)]" onClickCapture={askCallAlertsOnce}>
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">Workspace</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">{isStudent ? "Student portal" : "Workspace"}</p>
           <h1 className="text-2xl font-bold">GG Connect</h1>
           <div className="mt-2 flex gap-1">
-            {(["chat", "calls", "teams"] as const).map((item) => (
+            {(isStudent ? (["chat", "calls"] as const) : (["chat", "calls", "teams"] as const)).map((item) => (
               <button key={item} type="button" onClick={() => { setSection(item); setPane("list"); }} className={`rounded-full px-3 py-1 text-xs font-semibold ${section === item ? "bg-[var(--accent)] text-white" : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"}`}>
                 {item === "chat" ? "Chat" : item === "calls" ? "Calls" : "Teams"}
+                {item === "calls" && calls.some(isLiveCall) ? <span aria-label="Call in progress" className="ml-1.5 inline-block size-2 animate-pulse rounded-full bg-emerald-500" /> : null}
               </button>
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {alertsPending ? (
+            <button type="button" onClick={requestCallAlerts} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)]">
+              <Bell className="size-3.5" /> Enable call alerts
+            </button>
+          ) : null}
+          {!alertsPending && (callPush === "on" || callPush === "off") ? (
+            <button
+              type="button"
+              aria-pressed={callPush === "on"}
+              title={callPush === "on" ? "Calls ring on this device even when the portal is closed." : "Calls only ring while the portal is open."}
+              onClick={() => void setCallPush(callPush !== "on")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold"
+            >
+              {callPush === "on" ? <BellRing className="size-3.5" /> : <BellOff className="size-3.5" />}
+              {callPush === "on" ? "Call alerts on" : "Call alerts off"}
+            </button>
+          ) : null}
+          {callPush === "on" ? (
+            <button
+              type="button"
+              title="Send a sample call alert to this device"
+              onClick={() => void testCallPush().then((ok) => (ok ? setNotice("A test alert was sent to this device.") : setError("The test alert could not be sent. Turn call alerts off and on again.")))}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold"
+            >
+              Test alert
+            </button>
+          ) : null}
+          {callPush === "failed" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setNotice("Trying to turn on call alerts. If this stays, use a normal Chrome or Edge window and allow notifications.");
+                void setCallPush(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-amber-600"
+            >
+              <BellOff className="size-3.5" /> Retry call alerts
+            </button>
+          ) : null}
+          {callPush === "blocked" ? (
+            <button type="button" onClick={() => setNotice("Notifications are blocked for this site. Allow them in your browser's site settings, then refresh the page.")} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
+              <BellOff className="size-3.5" /> Call alerts blocked
+            </button>
+          ) : null}
+          {callPush === "install" ? (
+            <button type="button" onClick={() => setNotice("To get call alerts on iPhone or iPad, tap Share, choose Add to Home Screen, and open Global Guidance from there.")} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
+              <Bell className="size-3.5" /> Set up call alerts
+            </button>
+          ) : null}
           <button type="button" onClick={toggleCallSound} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
             {callSound ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
             {callSound ? "Call sound on" : "Call sound off"}
@@ -622,9 +1175,42 @@ export function GgConnect({
           <button type="button" onClick={() => setMissed(null)} className="rounded-full border border-current px-3 py-1.5 text-sm font-semibold">Dismiss</button>
         </div>
       ) : null}
-      {incoming && !live ? (
+      {ongoing && ongoingFacts && !live && !resuming ? (
+        <section aria-label="Call in progress" className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-400 bg-emerald-50 px-4 py-3 dark:border-emerald-500/50 dark:bg-emerald-500/10">
+          <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+            <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/40" />
+            {ongoing.kind === "audio" ? <Phone className="size-4" /> : <Video className="size-4" />}
+          </span>
+          <div className="min-w-[12rem] flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+              {ongoing.status === "ringing" ? "Calling" : `${ongoingFacts.kindLabel} call in progress`}
+            </p>
+            <p className="truncate text-sm font-semibold">{ongoingWith || (ongoingChannel ? titleOf(ongoingChannel) : ongoingFacts.person)}</p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {ongoingFacts.direction} · Started {ongoingFacts.start} · {ongoingFacts.minutes}
+              {ongoingChannel?.kind === "student" && ongoingChannel.desk
+                ? ` · ${STUDENT_DESK_LABELS[ongoingChannel.desk]} chat`
+                : ongoingChannel && ongoingChannel.kind !== "dm" ? ` · ${titleOf(ongoingChannel)}` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void rejoinCall(ongoing)} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white">
+              <Phone className="size-3.5" /> Rejoin call
+            </button>
+            <button type="button" onClick={() => void endOngoingCall(ongoing)} className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white">
+              <PhoneOff className="size-3.5" /> {ongoing.kind === "meeting" ? "Leave meeting" : "End call"}
+            </button>
+          </div>
+        </section>
+      ) : null}
+      {answering ? (
+        <p role="status" className="mb-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-sm font-semibold">
+          Connecting your call...
+        </p>
+      ) : null}
+      {incoming ? (
         <IncomingCallCard
-          name={names[incoming.startedBy] ?? "Someone"}
+          name={callerName}
           kind={incoming.kind}
           soundOn={callSound}
           when={new Date(incoming.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
@@ -637,7 +1223,11 @@ export function GgConnect({
       {section === "calls" && !(live && stream) ? (
         <div className="h-[calc(100dvh-12rem)] min-h-[28rem] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)]">
           <CallHistory
-            calls={boot?.calls ?? []}
+            calls={calls}
+            liveActions={liveActions}
+            roles={roles}
+            isStudent={isStudent}
+            onNewMeeting={isStudent ? undefined : () => setDialog("meeting")}
             meId={me.id}
             names={names}
             now={now}
@@ -645,11 +1235,19 @@ export function GgConnect({
             needsSql={isAdmin && callScope === "missing"}
             onOpen={(channelId) => { setSection("chat"); void openChannel(channelId); }}
             onCallBack={(call) => void callBack(call)}
+            isAdmin={isAdmin}
+            recordsReady={recordsReady}
+            onMore={moreCalls ? () => void loadMoreCalls() : null}
+            onChanged={() => {
+              olderCalls.current = [];
+              setHistoryTick((current) => current + 1);
+            }}
           />
         </div>
       ) : null}
 
-      <div className={`${section === "calls" && !(live && stream) ? "hidden" : "grid"} h-[calc(100dvh-8.5rem)] min-h-[36rem] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] md:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_18rem]`}>
+      <div className={`${section === "calls" && !(live && stream) ? "hidden" : "grid"} h-[calc(100dvh-8.5rem)] min-h-[36rem] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] ${isStudent ? "xl:grid-cols-[minmax(0,1fr)_18rem]" : meetingChatId && !live ? "md:grid-cols-[17rem_minmax(0,1fr)]" : "md:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_18rem]"}`}>
+        {isStudent ? null : (
         <aside className={`${pane === "list" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] md:flex md:border-r`}>
           <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-3">
             <span className="flex size-8 items-center justify-center rounded-lg bg-[var(--accent)] text-xs font-bold text-white">GG</span>
@@ -662,6 +1260,7 @@ export function GgConnect({
             {(["chat", "calls", "teams"] as const).map((item) => (
               <button key={item} type="button" onClick={() => { setSection(item); setPane("list"); }} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${section === item ? "bg-[var(--accent)] text-white" : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"}`}>
                 {item === "chat" ? "Chat" : item === "calls" ? "Calls" : "Teams"}
+                {item === "calls" && calls.some(isLiveCall) ? <span aria-label="Call in progress" className="ml-1.5 inline-block size-2 animate-pulse rounded-full bg-emerald-500" /> : null}
               </button>
             ))}
           </div>
@@ -672,21 +1271,74 @@ export function GgConnect({
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-3">
             {section === "chat" ? (
               <>
+                {calls.some(isLiveCall) ? (
+                  <ChannelGroup title="Live calls">
+                    {calls.filter(isLiveCall).map((call) => {
+                      const facts = describeCall(call, me.id, names, now);
+                      return (
+                        <button key={call.id} type="button" onClick={() => (channels.some((channel) => channel.id === call.channelId) ? void openChannel(call.channelId) : setSection("calls"))} className="flex w-full items-center gap-2 rounded-lg bg-emerald-500/10 px-2 py-1.5 text-left">
+                          <span className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold">{facts.person}</span>
+                            <span className="block truncate text-[11px] text-[var(--text-secondary)]">{facts.kindLabel} · {facts.minutes}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </ChannelGroup>
+                ) : null}
                 <ChannelGroup title="Channels" action={isAdmin ? () => setDialog("channel") : undefined}>
                   {channelList.map((channel) => (
-                    <ChannelButton key={channel.id} channel={channel} active={channel.id === selectedId} names={names} onClick={() => void openChannel(channel.id)} />
+                    <ChannelButton key={channel.id} channel={channel} active={!meetingChatId && channel.id === selectedId} names={names} onClick={() => void openChannel(channel.id)} />
                   ))}
                 </ChannelGroup>
                 <ChannelGroup title="Direct messages" action={() => setDialog("dm")}>
                   {directList.map((channel) => (
-                    <ChannelButton key={channel.id} channel={channel} active={channel.id === selectedId} names={names} online={channel.peerId ? online(channel.peerId) : false} onClick={() => void openChannel(channel.id)} />
+                    <ChannelButton key={channel.id} channel={channel} active={!meetingChatId && channel.id === selectedId} names={names} online={channel.peerId ? online(channel.peerId) : false} onClick={() => void openChannel(channel.id)} />
                   ))}
                 </ChannelGroup>
                 <ChannelGroup title="Groups" action={() => setDialog("group")}>
                   {groupList.map((channel) => (
-                    <ChannelButton key={channel.id} channel={channel} active={channel.id === selectedId} names={names} onClick={() => void openChannel(channel.id)} />
+                    <ChannelButton key={channel.id} channel={channel} active={!meetingChatId && channel.id === selectedId} names={names} onClick={() => void openChannel(channel.id)} />
                   ))}
+                  {shownMeetingChats.length ? (
+                    <div className="mt-2 space-y-0.5 border-l border-[var(--border)] pl-2">
+                      <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Meeting chats</p>
+                      {shownMeetingChats.map((chat) => (
+                        <button key={chat.id} type="button" onClick={() => openMeetingChat(chat.id)} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${meetingChatId === chat.id ? "bg-[var(--accent)]/15" : "hover:bg-[var(--bg-elevated)]"}`}>
+                          <MessageSquare className="size-3.5 shrink-0 text-[var(--accent)]" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm">{chat.title}</span>
+                            <span className="block truncate text-[10px] text-[var(--text-muted)]">
+                              {new Date(chat.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · {chat.messages} {chat.messages === 1 ? "message" : "messages"}
+                            </span>
+                          </span>
+                          {chat.status === "active" || chat.status === "ringing" ? <span aria-label="Meeting in progress" className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-500" /> : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </ChannelGroup>
+                {students.length > 0 || isAdmin || me.role === "staff" || me.role === "hr_manager" ? (
+                  <ChannelGroup title="Students">
+                    {studentList.map((student) => {
+                      const channel = channels.find((item) => item.id === student.channelId);
+                      return (
+                        <ChannelButton
+                          key={student.leadId}
+                          channel={channel ?? { id: student.leadId, kind: "student", visibility: "private", slug: null, name: student.name, description: null, unread: 0, peerId: student.userId, memberRole: "member", leadId: student.leadId }}
+                          active={!meetingChatId && Boolean((channel && channel.id === selectedId) || (selected?.kind === "student" && selected.leadId === student.leadId))}
+                          names={names}
+                          online={student.userId ? online(student.userId) : false}
+                          onClick={() => void openStudent(student)}
+                        />
+                      );
+                    })}
+                    {studentList.length === 0 ? (
+                      <p className="px-2 py-1 text-xs text-[var(--text-muted)]">{query.trim() ? "No matching students." : "No students with portal access yet."}</p>
+                    ) : null}
+                  </ChannelGroup>
+                ) : null}
               </>
             ) : null}
             {section === "calls" ? (
@@ -732,8 +1384,9 @@ export function GgConnect({
             </div>
           ) : null}
         </aside>
+        )}
 
-        <main className={`${pane === "thread" || section === "calls" ? "flex" : "hidden"} min-h-0 min-w-0 flex-col md:flex`}>
+        <main className={`${(isStudent ? pane !== "info" || Boolean(live) : pane === "thread") || section === "calls" ? "flex" : "hidden"} min-h-0 min-w-0 flex-col ${isStudent ? "xl:flex" : "md:flex"}`}>
           {live && stream ? (
             <CallRoom
               callId={live.id}
@@ -741,27 +1394,65 @@ export function GgConnect({
               me={me.id}
               placeCall={live.placeCall}
               peerIds={joinedPeers}
-              party={(live.participants ?? []).filter((person) => person.userId !== me.id)}
+              party={(live.participants ?? []).filter((person) => person.userId !== me.id && !(channels.some((channel) => channel.id === live.channelId && channel.kind === "student") && (person.state === "left" || person.state === "declined")))}
               names={names}
               localStream={stream}
               outgoing={live.placeCall}
               openedAt={live.openedAt}
               startedAt={live.startedAt}
+              recordingEnabled={recordsReady}
               onLeave={() => void finishCall(false)}
               onEndForEveryone={live.kind === "meeting" && live.startedBy === me.id ? () => void finishCall(true) : null}
             />
+          ) : meetingChatId ? (
+            <MeetingChat key={meetingChatId} callId={meetingChatId} meId={me.id} names={names} onClose={() => { setMeetingChatId(null); setPane("list"); }} />
           ) : selected ? (
             <>
-              <header className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-3">
-                <button type="button" className="text-xs font-semibold text-[var(--accent)] md:hidden" onClick={() => setPane("list")}>Back</button>
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-sm font-bold">{channelTitle(selected, names)}</h2>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">{selected.description || (typing.length ? `${typing.join(", ")} typing…` : `${detail.members.length || "-"} members`)}</p>
+              {showDeskTabs ? (
+                <div role="tablist" aria-label="Student conversations" className="flex flex-wrap gap-1.5 border-b border-[var(--border)] px-3 py-2">
+                  {deskTabs.map((desk) => {
+                    const leadId = selected.leadId!;
+                    const target = channels.find((channel) => channel.kind === "student" && channel.leadId === leadId && channel.desk === desk);
+                    const active = selected.desk === desk;
+                    return (
+                      <button
+                        key={desk}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => { if (!active) void openDesk(leadId, desk); }}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${active ? "bg-[var(--accent)] text-white" : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"}`}
+                      >
+                        {isStudent ? STUDENT_DESK_LABELS[desk] : `${STUDENT_DESK_LABELS[desk]} chat`}
+                        {target && calls.some((call) => call.channelId === target.id && isLiveCall(call)) ? <span aria-label="Call in progress" className="size-2 animate-pulse rounded-full bg-emerald-500" /> : null}
+                        {!active && target?.unread && (isStudent || desk === "admin") ? <span className="rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-bold text-white">{target.unread}</span> : null}
+                      </button>
+                    );
+                  })}
                 </div>
-                {selected.kind === "dm" && selected.peerId ? (
+              ) : null}
+              <header className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-3">
+                {isStudent ? null : <button type="button" className="text-xs font-semibold text-[var(--accent)] md:hidden" onClick={() => setPane("list")}>Back</button>}
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-sm font-bold">{titleOf(selected)}</h2>
+                  <p className="truncate text-[11px] text-[var(--text-muted)]">
+                    {selected.kind === "student"
+                      ? typing.length
+                        ? `${typing.join(", ")} typing…`
+                        : isStudent
+                          ? selectedContacts.some((id) => online(id))
+                            ? "Online"
+                            : selected.desk === "hr" || selected.desk === "admin"
+                              ? `Chat or call ${deskLabel}`
+                              : selected.peerId ? "Your counsellor" : "Your support team"
+                          : selected.desk ? `Student conversation · ${deskLabel}` : "Student conversation"
+                      : selected.description || (typing.length ? `${typing.join(", ")} typing…` : `${detail.members.length || "-"} members`)}
+                  </p>
+                </div>
+                {(selected.kind === "dm" && selected.peerId) || (selected.kind === "student" && (isStudent ? selectedContacts.length > 0 : Boolean(selected.peerId))) ? (
                   <>
-                    <IconButton label="Audio call" onClick={() => void startCall("audio", selected, [selected.peerId!])}><Phone className="size-4" /></IconButton>
-                    <IconButton label="Video call" onClick={() => void startCall("video", selected, [selected.peerId!])}><Video className="size-4" /></IconButton>
+                    <IconButton label="Audio call" onClick={() => void startCall("audio", selected, selected.peerId ? [selected.peerId] : selectedContacts)}><Phone className="size-4" /></IconButton>
+                    <IconButton label="Video call" onClick={() => void startCall("video", selected, selected.peerId ? [selected.peerId] : selectedContacts)}><Video className="size-4" /></IconButton>
                   </>
                 ) : null}
                 {selected.kind === "group" ? (
@@ -775,14 +1466,14 @@ export function GgConnect({
                 {threadItems.length === 0 ? <p className="py-8 text-center text-sm text-[var(--text-muted)]">No messages yet. Say hello when you are ready.</p> : null}
                 {threadItems.map((item) => {
                   if (item.kind === "call" && item.call) {
-                    return <CallEventCard key={item.call.id} call={item.call} meId={me.id} names={names} now={now} onCallBack={(call) => void callBack(call)} />;
+                    return <CallEventCard key={item.call.id} call={item.call} meId={me.id} names={names} now={now} onCallBack={(call) => void callBack(call)} liveActions={liveActions} />;
                   }
                   const message = item.message;
                   if (!message) return null;
                   return (
                   <article key={message.id} className="group rounded-xl px-2 py-1.5 hover:bg-[var(--bg-elevated)]">
                     <div className="flex items-baseline gap-2">
-                      <p className="text-sm font-semibold">{names[message.senderId] ?? "Employee"}</p>
+                      <p className="text-sm font-semibold">{names[message.senderId] ?? fallbackName}</p>
                       <time className="text-[11px] text-[var(--text-muted)]" dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
                       {message.editedAt && !message.deletedAt ? <span className="text-[11px] text-[var(--text-muted)]">edited</span> : null}
                     </div>
@@ -818,17 +1509,19 @@ export function GgConnect({
                 <div className="flex items-end gap-2">
                   <button type="button" aria-label="Attach file" onClick={() => fileRef.current?.click()} className="rounded-lg border border-[var(--border)] p-2"><Plus className="size-4" /></button>
                   <input ref={fileRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attach(file); event.target.value = ""; }} />
-                  <textarea value={draft} onChange={(event) => onType(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void onSubmit(event); } }} rows={2} placeholder={`Message ${channelTitle(selected, names)}`} className="min-h-11 flex-1 resize-none rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm outline-none" />
+                  <textarea value={draft} onChange={(event) => onType(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void onSubmit(event); } }} rows={2} placeholder={`Message ${titleOf(selected)}`} className="min-h-11 flex-1 resize-none rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm outline-none" />
                   <button type="submit" disabled={busy} className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"><Send className="size-4" /> Send</button>
                 </div>
               </form>
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-6 text-sm text-[var(--text-muted)]">Choose a channel or direct message.</div>
+            <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-[var(--text-muted)]">
+              {isStudent ? "Your conversation will be available once your student account is linked." : "Choose a channel or direct message."}
+            </div>
           )}
         </main>
 
-        <aside className={`${section === "calls" ? "hidden" : pane === "info" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] ${section === "calls" ? "" : "xl:flex xl:border-l"}`}>
+        <aside className={`${section === "calls" || (meetingChatId && !live) ? "hidden" : pane === "info" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] ${section === "calls" || (meetingChatId && !live) ? "" : "xl:flex xl:border-l"}`}>
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <h2 className="text-sm font-bold">Details</h2>
             <button type="button" className="text-xs font-semibold text-[var(--accent)] xl:hidden" onClick={() => setPane("thread")}>Close</button>
@@ -837,16 +1530,16 @@ export function GgConnect({
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Conversation</p>
-                <p className="mt-1 font-semibold">{channelTitle(selected, names)}</p>
-                <p className="text-xs text-[var(--text-secondary)]">{selected.visibility} · {selected.kind}</p>
+                <p className="mt-1 font-semibold">{titleOf(selected)}</p>
+                <p className="text-xs text-[var(--text-secondary)]">{selected.kind === "student" ? "Private student conversation" : `${selected.visibility} · ${selected.kind}`}</p>
                 {selected.description ? <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{selected.description}</p> : null}
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Members</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{isStudent ? "Your contact" : "Members"}</p>
                 <ul className="mt-2 space-y-1.5">
                   {detail.members.map((member) => (
                     <li key={member.userId} className="flex items-center justify-between gap-2">
-                      <span className="truncate">{names[member.userId] ?? "Employee"}{member.role === "admin" ? " · admin" : ""}</span>
+                      <span className="truncate">{names[member.userId] ?? fallbackName}{member.role === "admin" ? " · admin" : ""}</span>
                       <span className={`size-2 rounded-full ${online(member.userId) ? "bg-emerald-500" : "bg-slate-300"}`} title={online(member.userId) ? "Online" : "Offline"} />
                     </li>
                   ))}
@@ -869,7 +1562,7 @@ export function GgConnect({
         </aside>
       </div>
 
-      {dialog ? (
+      {dialog && !isStudent ? (
         <Dialog title={dialogTitle(dialog)} onClose={() => setDialog(null)}>
           {dialog === "dm" ? <PersonPicker people={people.filter((person) => person.id !== me.id)} onPick={(person) => void run(async () => { const result = await supabase.rpc("chat_open_dm", { other: person.id }); if (!result.error && result.data) await openChannel(String(result.data), false); return result; }, `Conversation with ${person.name} is open.`)} /> : null}
           {dialog === "channel" ? <ChannelForm onSubmit={(input) => void run(() => supabase.rpc("chat_create_channel", input), "Channel created.")} /> : null}
@@ -877,7 +1570,7 @@ export function GgConnect({
             <GroupForm
               people={people.filter((person) => person.id !== me.id)}
               meeting={dialog === "meeting"}
-              onSubmit={(title, ids) => void (async () => {
+              onSubmit={(title, ids, agenda) => void (async () => {
                 const created = await supabase.rpc("chat_create_group", { title, members: ids });
                 if (created.error || !created.data) {
                   setError(created.error?.message ?? "The group could not be created.");
@@ -887,8 +1580,8 @@ export function GgConnect({
                 await refresh();
                 const channel: ConnectChannel = { id: channelId, kind: "group", visibility: "private", slug: null, name: title, description: null, unread: 0, peerId: null, memberRole: "admin" };
                 setDialog(null);
-                await openChannel(channelId, false);
-                if (dialog === "meeting") await startCall("meeting", channel, ids.slice(0, 3));
+                await openChannel(channelId, dialog === "meeting");
+                if (dialog === "meeting") await startCall("meeting", channel, ids.slice(0, 3), { title, agenda });
               })()}
             />
           ) : null}
@@ -906,6 +1599,10 @@ export function GgConnect({
     }
     setSection("chat");
     await openChannel(channel.id, false);
+    if (channel.kind === "student") {
+      await startCall(call.kind === "video" ? "video" : "audio", channel, channel.peerId ? [channel.peerId] : channel.contactIds ?? []);
+      return;
+    }
     const invitees = call.participants.map((person) => person.userId).filter((userId) => userId !== me.id).slice(0, 3);
     if (invitees.length === 0) return;
     await startCall(call.kind === "meeting" ? "meeting" : call.kind === "video" ? "video" : "audio", channel, call.kind === "meeting" ? invitees : invitees.slice(0, 1));
@@ -952,7 +1649,7 @@ function ChannelGroup({ title, action, children }: { title: string; action?: () 
 }
 
 function ChannelButton({ channel, active, names, online, onClick }: { channel: ConnectChannel; active: boolean; names: Record<string, string>; online?: boolean; onClick: () => void }) {
-  const Icon = channel.visibility === "announcement" ? Megaphone : channel.visibility === "private" || channel.kind !== "channel" ? Lock : Hash;
+  const Icon = channel.kind === "student" ? GraduationCap : channel.visibility === "announcement" ? Megaphone : channel.visibility === "private" || channel.kind !== "channel" ? Lock : Hash;
   return (
     <button type="button" onClick={onClick} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${active ? "bg-[var(--bg-elevated)] font-semibold" : "hover:bg-[var(--bg-elevated)]"}`}>
       <Icon className="size-3.5 shrink-0 text-[var(--text-muted)]" />
@@ -965,6 +1662,7 @@ function ChannelButton({ channel, active, names, online, onClick }: { channel: C
 
 function channelTitle(channel: ConnectChannel, names: Record<string, string>) {
   if (channel.kind === "dm") return names[channel.peerId ?? ""] ?? channel.name ?? "Direct message";
+  if (channel.kind === "student") return channel.name ?? names[channel.peerId ?? ""] ?? "Student";
   if (channel.kind === "channel") return `#${channel.slug ?? channel.name ?? "channel"}`;
   return channel.name ?? "Group";
 }
@@ -1093,12 +1791,19 @@ function ChannelForm({ onSubmit }: { onSubmit: (input: { title: string; channel_
   );
 }
 
-function GroupForm({ people, meeting, onSubmit }: { people: ConnectPerson[]; meeting: boolean; onSubmit: (title: string, ids: string[]) => void }) {
+function GroupForm({ people, meeting, onSubmit }: { people: ConnectPerson[]; meeting: boolean; onSubmit: (title: string, ids: string[], agenda: string) => void }) {
   const [title, setTitle] = useState(meeting ? "Meeting" : "");
+  const [agenda, setAgenda] = useState("");
   const [ids, setIds] = useState<string[]>([]);
   return (
-    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); onSubmit(title, ids); }}>
+    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); onSubmit(title, ids, agenda); }}>
       <Field label="Name" value={title} onChange={setTitle} />
+      {meeting ? (
+        <label className="block text-xs font-semibold">
+          Agenda
+          <textarea value={agenda} maxLength={2000} rows={2} onChange={(event) => setAgenda(event.target.value)} placeholder="What is this meeting about?" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm font-normal" />
+        </label>
+      ) : null}
       <p className="text-xs text-[var(--text-muted)]">{meeting ? "Choose up to 3 people. The meeting connects directly between browsers." : "Choose the people in this group."}</p>
       <ul className="max-h-52 space-y-1 overflow-y-auto">
         {people.map((person) => (
@@ -1207,13 +1912,6 @@ async function openFile(supabase: ReturnType<typeof createClient>, path: string)
   const { data, error } = await supabase.storage.from("gg-connect-files").createSignedUrl(path, 60);
   if (error || !data?.signedUrl) return;
   window.open(data.signedUrl, "_blank", "noopener");
-}
-
-function callMedia(video: boolean): MediaStreamConstraints {
-  return {
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    video,
-  };
 }
 
 function mediaError(cause: unknown, kind: "audio" | "video") {

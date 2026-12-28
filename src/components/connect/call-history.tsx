@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
+import { MessageSquare, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Video } from "lucide-react";
 import type { ConnectCall, ConnectCallParticipant } from "@/lib/connect/types";
 
 export type CallFacts = {
@@ -42,134 +41,83 @@ export function describeCall(call: ConnectCall, meId: string, names: Record<stri
   };
 }
 
-export function CallHistory({
-  calls,
-  meId,
-  names,
-  onOpen,
-  onCallBack,
-  now,
-  everyone,
-  needsSql,
-}: {
-  calls: ConnectCall[];
-  meId: string;
-  names: Record<string, string>;
-  onOpen: (channelId: string) => void;
-  onCallBack: (call: ConnectCall) => void;
-  now: number;
-  everyone: boolean;
-  needsSql: boolean;
-}) {
-  const [filter, setFilter] = useState<"all" | "incoming" | "outgoing" | "missed" | "staff">("all");
-  const rows = calls
-    .map((call) => ({ call, facts: describeCall(call, meId, names, now) }))
-    .filter((row) => {
-      if (filter === "incoming") return row.facts.relation === "incoming";
-      if (filter === "outgoing") return row.facts.relation === "outgoing";
-      if (filter === "staff") return row.facts.relation === "staff";
-      if (filter === "missed") return row.facts.missed;
-      return true;
-    });
-  const incoming = calls.filter((call) => describeCall(call, meId, names, now).relation === "incoming").length;
-  const outgoing = calls.filter((call) => describeCall(call, meId, names, now).relation === "outgoing").length;
-  const missed = calls.filter((call) => describeCall(call, meId, names, now).missed).length;
-  const staff = calls.length - incoming - outgoing;
+export type LiveCallActions = {
+  onRejoin: (call: ConnectCall) => void;
+  onEnd: (call: ConnectCall) => void;
+  onAnswer?: (call: ConnectCall) => void;
+  onMeetingChat?: (call: ConnectCall) => void;
+};
 
+export function isLiveCall(call: ConnectCall) {
+  return call.status === "active" || call.status === "ringing";
+}
+
+export function LiveBadge({ call }: { call: ConnectCall }) {
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <header className="border-b border-[var(--border)] px-4 py-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">Calls</p>
-        <h2 className="text-lg font-bold">{everyone ? "All staff calls" : "Your calls"}</h2>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          {outgoing} outgoing · {incoming} incoming · {missed} missed{everyone ? ` · ${staff} other staff calls` : ""}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-1">
-          {(everyone ? (["all", "incoming", "outgoing", "missed", "staff"] as const) : (["all", "incoming", "outgoing", "missed"] as const)).map((item) => (
-            <button key={item} type="button" onClick={() => setFilter(item)} className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${filter === item ? "bg-[var(--accent)] text-white" : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"}`}>
-              {item}
-            </button>
-          ))}
-        </div>
-        {needsSql ? (
-          <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">
-            Run supabase/migrations/20261219100000_gg_connect_call_history.sql so the admin list includes every staff call, with each person’s join and leave time.
-          </p>
-        ) : null}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {rows.length === 0 ? (
-          <p className="px-4 py-8 text-sm text-[var(--text-muted)]">
-            {calls.length === 0
-              ? "No calls yet. Each finished call shows the date, start time, end time, incoming or outgoing, and the minutes."
-              : "Nothing in this filter."}
-          </p>
-        ) : null}
-        <ul>
-          {rows.map(({ call, facts }) => (
-            <li key={call.id} className="border-b border-[var(--border)] px-4 py-4">
-              <div className="flex items-start gap-3">
-                <span className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full ${facts.missed ? "bg-rose-600 text-white" : "bg-[var(--accent)] text-white"}`}>
-                  <DirectionIcon direction={facts.direction} missed={facts.missed} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-sm font-semibold">{facts.person}</p>
-                    <p className={`text-sm font-semibold ${facts.missed ? "text-rose-600" : ""}`}>{facts.minutes}</p>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)]">{facts.missed ? "Missed" : facts.direction} · {facts.kindLabel}</p>
-                  <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                    <Fact label="Date" value={facts.date} />
-                    <Fact label="Start time" value={facts.start} />
-                    <Fact label="End time" value={facts.end} />
-                    <Fact label="Minutes" value={facts.minutes} />
-                  </dl>
-                  <p className="mt-2 text-xs text-[var(--text-muted)]">From {facts.from} to {facts.to}</p>
-                  {call.participants.length > 0 ? (
-                    <ul className="mt-2 space-y-1">
-                      {call.participants.map((person) => (
-                        <li key={person.userId} className="text-xs text-[var(--text-secondary)]">
-                          {names[person.userId] ?? "Employee"} · {person.state} · {participantSpan(person)}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  <div className="mt-3 flex gap-2">
-                    <button type="button" className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold" onClick={() => onOpen(call.channelId)}>Open chat</button>
-                    <button type="button" className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white" onClick={() => onCallBack(call)}>
-                      {call.kind === "video" ? <Video className="size-3.5" /> : <Phone className="size-3.5" />} Call back
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+      <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+      {call.status === "ringing" ? "Ringing" : "Live"}
+    </span>
   );
 }
 
-export function CallEventCard({ call, meId, names, now, onCallBack }: { call: ConnectCall; meId: string; names: Record<string, string>; now: number; onCallBack: (call: ConnectCall) => void }) {
-  const facts = describeCall(call, meId, names, now);
+export function LiveButtons({ call, meId, actions }: { call: ConnectCall; meId: string; actions?: LiveCallActions }) {
+  const state = call.participants.find((person) => person.userId === meId)?.state;
+  if (!actions) return null;
+  if (state === "ringing" && actions.onAnswer) {
+    const answer = actions.onAnswer;
+    return (
+      <button type="button" onClick={() => answer(call)} className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">
+        <Phone className="size-3.5" /> Answer
+      </button>
+    );
+  }
+  if (state !== "joined") return null;
   return (
-    <article className={`rounded-2xl border px-3 py-3 ${facts.missed ? "border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10" : "border-[var(--border)] bg-[var(--bg-elevated)]"}`}>
-      <div className="flex items-start gap-3">
-        <span className={`mt-0.5 flex size-9 items-center justify-center rounded-full ${facts.missed ? "bg-rose-600 text-white" : "bg-[var(--accent)] text-white"}`}>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={() => actions.onRejoin(call)} className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">
+        {call.kind === "video" ? <Video className="size-3.5" /> : <Phone className="size-3.5" />} Rejoin
+      </button>
+      <button type="button" onClick={() => actions.onEnd(call)} className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">
+        <PhoneOff className="size-3.5" /> {call.kind === "meeting" ? "Leave" : "End"}
+      </button>
+    </div>
+  );
+}
+
+export function CallEventCard({ call, meId, names, now, onCallBack, liveActions }: { call: ConnectCall; meId: string; names: Record<string, string>; now: number; onCallBack: (call: ConnectCall) => void; liveActions?: LiveCallActions }) {
+  const facts = describeCall(call, meId, names, now);
+  const live = isLiveCall(call);
+  return (
+    <article className={`rounded-2xl border px-3 py-3 ${facts.missed ? "border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10" : live ? "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-500/10" : "border-[var(--border)] bg-[var(--bg-elevated)]"}`}>
+      <div className="flex flex-wrap items-start gap-3">
+        <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${facts.missed ? "bg-rose-600 text-white" : live ? "bg-emerald-600 text-white" : "bg-[var(--accent)] text-white"}`}>
           <DirectionIcon direction={facts.direction} missed={facts.missed} />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{facts.missed ? "Missed" : facts.direction} {facts.kindLabel.toLowerCase()} call · {facts.person}</p>
+        <div className="min-w-[12rem] flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            <span>{call.kind === "meeting" ? `${facts.missed ? "Missed meeting" : "Meeting"}${call.title ? ` · ${call.title}` : ""} · ${facts.person}` : `${facts.missed ? "Missed" : facts.direction} ${facts.kindLabel.toLowerCase()} call · ${facts.person}`}</span>
+            {live ? <LiveBadge call={call} /> : null}
+          </p>
           <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             <Fact label="Date" value={facts.date} />
             <Fact label="Start time" value={facts.start} />
             <Fact label="End time" value={facts.end} />
             <Fact label="Minutes" value={facts.minutes} />
           </dl>
+          {call.kind === "meeting" && liveActions?.onMeetingChat && call.participants.some((person) => person.userId === meId && person.joinedAt) ? (
+            <button type="button" onClick={() => liveActions.onMeetingChat?.(call)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]">
+              <MessageSquare className="size-3.5" /> Open meeting chat
+            </button>
+          ) : null}
         </div>
-        <button type="button" onClick={() => onCallBack(call)} className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
-          {call.kind === "video" ? <Video className="size-3.5" /> : <Phone className="size-3.5" />} Call
-        </button>
+        {live ? (
+          <LiveButtons call={call} meId={meId} actions={liveActions} />
+        ) : (
+          <button type="button" onClick={() => onCallBack(call)} className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold">
+            {call.kind === "video" ? <Video className="size-3.5" /> : <Phone className="size-3.5" />} Call
+          </button>
+        )}
       </div>
     </article>
   );
@@ -178,8 +126,11 @@ export function CallEventCard({ call, meId, names, now, onCallBack }: { call: Co
 export function CallLogLine({ call, meId, names, now }: { call: ConnectCall; meId: string; names: Record<string, string>; now: number }) {
   const facts = describeCall(call, meId, names, now);
   return (
-    <div className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs">
-      <p className={`font-semibold ${facts.missed ? "text-rose-600" : ""}`}>{facts.missed ? "Missed" : facts.direction} · {facts.kindLabel}</p>
+    <div className={`rounded-xl border px-3 py-2 text-xs ${isLiveCall(call) ? "border-emerald-500/60" : "border-[var(--border)]"}`}>
+      <p className={`flex items-center gap-1.5 font-semibold ${facts.missed ? "text-rose-600" : ""}`}>
+        {facts.missed ? "Missed" : facts.direction} · {facts.kindLabel}
+        {isLiveCall(call) ? <LiveBadge call={call} /> : null}
+      </p>
       <p className="truncate">{facts.person}</p>
       <p className="text-[var(--text-muted)]">Date {facts.date}</p>
       <p className="text-[var(--text-muted)]">Start {facts.start} · End {facts.end}</p>
@@ -188,7 +139,7 @@ export function CallLogLine({ call, meId, names, now }: { call: ConnectCall; meI
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+export function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-[var(--bg-card)] px-2 py-1.5">
       <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</dt>
@@ -197,7 +148,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function DirectionIcon({ direction, missed }: { direction: "Incoming" | "Outgoing" | "Staff"; missed: boolean }) {
+export function DirectionIcon({ direction, missed }: { direction: "Incoming" | "Outgoing" | "Staff"; missed: boolean }) {
   if (missed) return <PhoneMissed className="size-4" />;
   if (direction === "Incoming") return <PhoneIncoming className="size-4" />;
   return <PhoneOutgoing className="size-4" />;
@@ -210,11 +161,13 @@ function othersLabel(call: ConnectCall, exceptId: string, names: Record<string, 
   return "Employee";
 }
 
-function participantSpan(person: ConnectCallParticipant) {
+export function participantSpan(person: ConnectCallParticipant, answeredAt: string | null) {
   if (!person.joinedAt) return "Did not join";
-  const start = formatClock(person.joinedAt);
+  if (!answeredAt) return "Not answered";
+  const from = Math.max(new Date(person.joinedAt).getTime(), new Date(answeredAt).getTime());
+  const start = formatClock(new Date(from).toISOString());
   if (!person.leftAt) return `Joined ${start}`;
-  const seconds = Math.max(0, Math.round((new Date(person.leftAt).getTime() - new Date(person.joinedAt).getTime()) / 1000));
+  const seconds = Math.max(0, Math.round((new Date(person.leftAt).getTime() - from) / 1000));
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   const length = minutes < 1 ? `${rest} sec` : rest === 0 ? `${minutes} min` : `${minutes} min ${rest} sec`;
@@ -241,9 +194,8 @@ function formatClock(iso: string) {
 function formatMinutes(call: ConnectCall, connected: boolean, now: number) {
   if (call.status === "ringing") return "Ringing";
   if (!connected) {
-    if (!call.endedAt) return call.status === "active" ? "In progress" : "Missed";
-    const rang = Math.max(0, Math.round((new Date(call.endedAt).getTime() - new Date(call.createdAt).getTime()) / 60000));
-    return rang < 1 ? "Missed · under 1 min" : `Missed · rang ${rang} min`;
+    if (!call.endedAt && call.status === "active") return "In progress";
+    return call.status === "declined" ? "Declined" : "Missed";
   }
   const end = call.endedAt ? new Date(call.endedAt).getTime() : now;
   const totalSeconds = Math.max(0, Math.round((end - new Date(call.startedAt as string).getTime()) / 1000));

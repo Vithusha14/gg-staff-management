@@ -215,7 +215,7 @@ const studentGroups: NavigationGroup[] = [
       { label: "My Interests", href: "/student/interests", icon: Heart },
       { label: "My Applications", href: "/student/applications", icon: BookOpenCheck },
       { label: "My Documents", href: "/student/documents", icon: FileText },
-      { label: "Communication", href: "/student/communication", icon: MessageSquare },
+      { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
       { label: "Follow-ups", href: "/student/follow-ups", icon: CalendarClock },
       { label: "Notifications", href: "/student/notifications", icon: Bell },
       { label: "My Profile", href: "/student/profile", icon: ContactRound },

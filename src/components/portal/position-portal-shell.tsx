@@ -11,6 +11,7 @@ import {
   PositionPortalNavigation,
 } from "@/components/portal/position-navigation";
 import { ConnectCallAlert } from "@/components/connect/connect-call-alert";
+import { NotificationBadge } from "@/components/notifications/notification-badge";
 import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
@@ -138,11 +139,7 @@ async function PositionHeader({
                 className="relative flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
               >
                 <Bell className="size-4" aria-hidden />
-                {unread > 0 ? (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                    {unread > 99 ? "99+" : unread}
-                  </span>
-                ) : null}
+                <NotificationBadge userId={profile.id} initial={unread} />
               </Link>
 
               <Link

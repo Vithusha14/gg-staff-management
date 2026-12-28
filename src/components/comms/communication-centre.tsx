@@ -1,18 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  GraduationCap,
-  History,
-  Mail,
-  MessageCircle,
-  MessageSquare,
-  Phone,
-} from "lucide-react";
-import { CommunicationsHub } from "@/components/comms/communications-hub";
+import Link from "next/link";
+import { useState } from "react";
+import { History, Mail, MessageCircle, MessagesSquare, Phone } from "lucide-react";
 import { EmailPanel } from "@/components/comms/email-panel";
 import { HistoryPanel } from "@/components/comms/history-panel";
-import { LeadChatPanel } from "@/components/comms/lead-chat-panel";
 import { VoiceCallsPanel } from "@/components/comms/voice-calls-panel";
 import { WhatsAppPanel } from "@/components/comms/whatsapp-panel";
 import type {
@@ -20,79 +12,48 @@ import type {
   CommEmailTemplate,
   CommHistoryItem,
   CommLead,
-  HubChannel,
   HubMailAccount,
-  HubMessage,
-  HubTeammate,
 } from "@/lib/comms/load-hub";
 
-type CentreTab =
-  | "leadchat"
-  | "whatsapp"
-  | "voice"
-  | "email"
-  | "history"
-  | "team";
+type CentreTab = "whatsapp" | "voice" | "email" | "history";
 
 const TABS: Array<{ id: CentreTab; label: string; icon: typeof Mail }> = [
-  { id: "leadchat", label: "Lead Chat", icon: GraduationCap },
   { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
   { id: "voice", label: "Voice Calls", icon: Phone },
   { id: "email", label: "Email", icon: Mail },
   { id: "history", label: "History", icon: History },
-  { id: "team", label: "Team", icon: MessageSquare },
 ];
 
 export function CommunicationCentre({
   roleLabel,
-  currentUserId,
   currentUserName,
-  channels,
-  messages,
-  teammates,
   mailAccounts,
   leads,
   emailMessages,
   templates,
   history,
-  setupNeeded,
   gmailConfigured,
   initialTab,
   gmailFlash,
-  initialLeadId,
+  connectHref = "/workspace/team-chat",
 }: {
   roleLabel: string;
-  currentUserId: string;
   currentUserName: string;
-  channels: HubChannel[];
-  messages: HubMessage[];
-  teammates: HubTeammate[];
   mailAccounts: HubMailAccount[];
   leads: CommLead[];
   emailMessages: CommEmailMessage[];
   templates: CommEmailTemplate[];
   history: CommHistoryItem[];
-  setupNeeded?: boolean;
   gmailConfigured: boolean;
   initialTab?: string | null;
   gmailFlash?: string | null;
-  initialLeadId?: string | null;
+  connectHref?: string;
 }) {
-  const startTab = useMemo<CentreTab>(() => {
-    if (
-      initialTab === "leadchat" ||
-      initialTab === "whatsapp" ||
-      initialTab === "voice" ||
-      initialTab === "email" ||
-      initialTab === "history" ||
-      initialTab === "team"
-    ) {
-      return initialTab;
-    }
-    return "leadchat";
-  }, [initialTab]);
-
-  const [tab, setTab] = useState<CentreTab>(startTab);
+  const [tab, setTab] = useState<CentreTab>(() => {
+    const match = TABS.find((t) => t.id === initialTab);
+    if (match) return match.id;
+    return gmailFlash ? "email" : "whatsapp";
+  });
 
   return (
     <div className="space-y-4">
@@ -101,12 +62,19 @@ export function CommunicationCentre({
           Communication Centre
         </h1>
         <p className="mt-1 max-w-3xl text-sm font-medium text-[var(--text-secondary)]">
-          Lead portal chat, WhatsApp, email, calls, and team channels - in one place.
+          WhatsApp, email, and calls in one place. Student and team chat live in GG Connect.
         </p>
         <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
           {roleLabel} · {currentUserName}
         </p>
         <div className="mt-4 flex flex-wrap gap-1 border-b border-[var(--border)]">
+          <Link
+            href={connectHref}
+            className="inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+          >
+            <MessagesSquare className="size-4" aria-hidden />
+            Open GG Connect
+          </Link>
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -125,13 +93,6 @@ export function CommunicationCentre({
         </div>
       </header>
 
-      {tab === "leadchat" ? (
-        <LeadChatPanel
-          leads={leads}
-          currentUserId={currentUserId}
-          initialLeadId={initialLeadId}
-        />
-      ) : null}
       {tab === "whatsapp" ? <WhatsAppPanel leads={leads} /> : null}
       {tab === "voice" ? <VoiceCallsPanel /> : null}
       {tab === "email" ? (
@@ -146,19 +107,6 @@ export function CommunicationCentre({
         />
       ) : null}
       {tab === "history" ? <HistoryPanel items={history} /> : null}
-      {tab === "team" ? (
-        <CommunicationsHub
-          roleLabel={roleLabel}
-          currentUserId={currentUserId}
-          currentUserName={currentUserName}
-          channels={channels}
-          messages={messages}
-          teammates={teammates}
-          mailAccounts={mailAccounts}
-          setupNeeded={setupNeeded}
-          embedded
-        />
-      ) : null}
     </div>
   );
 }

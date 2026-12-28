@@ -1,17 +1,49 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Mic, MicOff, MonitorUp, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
+import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
+import { MeetingChat, logMeetingEvent } from "@/components/connect/meeting-chat";
 import { initials } from "@/components/connect/incoming-call-card";
 import { createClient } from "@/lib/supabase/client";
 import type { IceServer } from "@/lib/connect/ice";
+import { liveTopic } from "@/lib/connect/incoming-calls";
+import { CallRecorder } from "@/lib/connect/call-recorder";
+import { RING_TIMEOUT_MS } from "@/lib/connect/call-session";
+
+type VideoMode = "off" | "camera" | "screen";
+
+type SignalPayload = RTCSessionDescriptionInit & RTCIceCandidateInit & {
+  sid?: string;
+  to?: string;
+  gen?: string;
+  control?: "hello" | "media";
+  video?: VideoMode;
+  reply?: boolean;
+  canRecord?: boolean;
+};
 
 type SignalRow = {
+  id?: string;
   sender_id: string;
   recipient_id: string;
   kind: "offer" | "answer" | "ice" | "hangup";
-  payload: RTCSessionDescriptionInit | RTCIceCandidateInit;
+  payload: SignalPayload;
 };
+
+type Link = {
+  pc: RTCPeerConnection;
+  remote: string;
+  gen: string;
+  video: RTCRtpTransceiver | null;
+  described: boolean;
+  held: RTCIceCandidateInit[];
+  pending: RTCIceCandidateInit[];
+  createdAt: number;
+};
+
+function token() {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function CallRoom({
   callId,
@@ -25,6 +57,7 @@ export function CallRoom({
   outgoing = true,
   openedAt,
   startedAt,
+  recordingEnabled = false,
   onLeave,
   onEndForEveryone,
 }: {
@@ -39,14 +72,19 @@ export function CallRoom({
   outgoing?: boolean;
   openedAt?: string;
   startedAt: string | null;
+  recordingEnabled?: boolean;
   onLeave: () => void;
   onEndForEveryone: (() => void) | null;
 }) {
-  const [remotes, setRemotes] = useState<Record<string, MediaStream>>({});
+  const [remoteVideo, setRemoteVideo] = useState<Record<string, MediaStream>>({});
+  const [remoteAudio, setRemoteAudio] = useState<Record<string, MediaStream>>({});
+  const [remoteModes, setRemoteModes] = useState<Record<string, VideoMode>>({});
+  const [cannotRecord, setCannotRecord] = useState<Record<string, boolean>>({});
   const [states, setStates] = useState<Record<string, string>>({});
-  const [muted, setMuted] = useState(false);
-  const [cameraOn, setCameraOn] = useState(kind === "video");
-  const [sharing, setSharing] = useState(false);
+  const [muted, setMuted] = useState(() => localStream.getAudioTracks().some((track) => !track.enabled));
+  const [cameraOn, setCameraOn] = useState(() => kind === "video" && localStream.getVideoTracks().some((track) => track.enabled));
+  const [screen, setScreen] = useState<MediaStream | null>(null);
+  const [cameraVersion, setCameraVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [turnConfigured, setTurnConfigured] = useState<boolean | null>(null);
   const [iceReady, setIceReady] = useState(false);
@@ -54,17 +92,37 @@ export function CallRoom({
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [hearing, setHearing] = useState(false);
   const peerKey = peerIds.join(",");
-  const localVideoRef = useRef<HTMLVideoElement>(null);
-  const pcs = useRef(new Map<string, RTCPeerConnection>());
+  const links = useRef(new Map<string, Link>());
   const iceServers = useRef<IceServer[]>([{ urls: "stun:stun.l.google.com:19302" }]);
-  const streamRef = useRef(localStream);
-  const offered = useRef(new Set<string>());
-  const remoteStreams = useRef(new Map<string, MediaStream>());
   const audioNodes = useRef(new Map<string, HTMLAudioElement>());
+  const screenRef = useRef<MediaStreamTrack | null>(null);
+  const cameraRef = useRef(cameraOn);
+  const [ringFrom] = useState(() => {
+    const age = openedAt ? Date.now() - new Date(openedAt).getTime() : 0;
+    return Date.now() - (age > 0 && age < RING_TIMEOUT_MS.meeting ? age : 0);
+  });
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatUnread, setChatUnread] = useState(0);
+  const peersRef = useRef<string[]>(peerIds);
+  const controlRef = useRef<{ greet: (peerId: string) => void; announce: () => void } | null>(null);
+  const recorderRef = useRef<CallRecorder | null>(null);
+  const sharing = screen !== null;
 
+  function localVideoTrack() {
+    if (screenRef.current) return screenRef.current;
+    return cameraRef.current ? localStream.getVideoTracks()[0] ?? null : null;
+  }
+
+  function localMode(): VideoMode {
+    if (screenRef.current) return "screen";
+    return cameraRef.current && localStream.getVideoTracks().length > 0 ? "camera" : "off";
+  }
+
+  const mediaRef = useRef({ localVideoTrack, localMode });
   useEffect(() => {
-    streamRef.current = localStream;
-  }, [localStream]);
+    mediaRef.current = { localVideoTrack, localMode };
+    peersRef.current = peerKey ? peerKey.split(",") : [];
+  });
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -72,135 +130,239 @@ export function CallRoom({
   }, []);
 
   useEffect(() => {
-    if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
-  }, [localStream, cameraOn, sharing]);
-
-  useEffect(() => {
     const supabase = createClient();
+    const sid = token();
     let cancelled = false;
-    const pending = new Map<string, RTCIceCandidateInit[]>();
+    const seen = new Set<string>();
+    const chains = new Map<string, Promise<void>>();
+    const outbox = new Map<string, Promise<void>>();
+    const remoteSids = new Map<string, string>();
+    const greeted = new Set<string>();
+    const orphans = new Map<string, RTCIceCandidateInit[]>();
+    const connections = links.current;
+    let configReady = false;
+    const early: SignalRow[] = [];
+    let cursor: string | null = null;
 
-    function rememberState(peerId: string, pc: RTCPeerConnection) {
-      setStates((current) => ({ ...current, [peerId]: pc.connectionState }));
-    }
+    const initiates = (peerId: string) => (kind === "meeting" ? me < peerId : placeCall);
 
-    function attachRemote(peerId: string, track: MediaStreamTrack, stream?: MediaStream) {
-      const remote = stream ?? remoteStreams.current.get(peerId) ?? new MediaStream();
-      if (!remote.getTracks().some((item) => item.id === track.id)) remote.addTrack(track);
-      track.enabled = true;
-      remoteStreams.current.set(peerId, remote);
-      setRemotes((current) => ({ ...current, [peerId]: remote }));
-      if (track.kind === "audio") setHearing(true);
-    }
-
-    function ensurePc(peerId: string) {
-      const existing = pcs.current.get(peerId);
-      if (existing) return existing;
-      const pc = new RTCPeerConnection({ iceServers: iceServers.current });
-      pcs.current.set(peerId, pc);
-      streamRef.current.getTracks().forEach((track) => pc.addTrack(track, streamRef.current));
-      pc.onicecandidate = (event) => {
-        if (!event.candidate) return;
-        void supabase.from("chat_signals").insert({
+    function send(peerId: string, signal: SignalRow["kind"], payload: object) {
+      const previous = outbox.get(peerId) ?? Promise.resolve();
+      const next = previous.then(async () => {
+        if (cancelled) return;
+        const { error: insertError } = await supabase.from("chat_signals").insert({
           call_id: callId,
           sender_id: me,
           recipient_id: peerId,
-          kind: "ice",
-          payload: event.candidate.toJSON(),
+          kind: signal,
+          payload: { ...payload, sid },
         });
-      };
-      pc.ontrack = (event) => {
-        attachRemote(peerId, event.track, event.streams[0]);
-      };
-      pc.onconnectionstatechange = () => rememberState(peerId, pc);
-      return pc;
+        if (insertError && !cancelled && signal !== "ice") setError(insertError.message);
+      });
+      outbox.set(peerId, next.catch(() => undefined));
+      return next;
     }
 
-    async function flush(peerId: string, pc: RTCPeerConnection) {
-      const queued = pending.get(peerId) ?? [];
-      pending.set(peerId, []);
-      for (const candidate of queued) {
+    // Control messages travel as tagged ICE rows, which need no extra signal type.
+    function control(peerId: string, payload: Partial<SignalPayload>) {
+      return send(peerId, "ice", payload);
+    }
+
+    function hello(peerId: string, reply = false) {
+      greeted.add(peerId);
+      void control(peerId, { control: "hello", reply, video: mediaRef.current.localMode(), canRecord: CallRecorder.supported() });
+    }
+
+    function drop(peerId: string) {
+      const link = connections.get(peerId);
+      if (!link) return;
+      connections.delete(peerId);
+      link.pc.onicecandidate = null;
+      link.pc.ontrack = null;
+      link.pc.onconnectionstatechange = null;
+      link.pc.close();
+      setRemoteVideo((current) => omit(current, peerId));
+      setRemoteAudio((current) => omit(current, peerId));
+      setStates((current) => ({ ...current, [peerId]: "connecting" }));
+    }
+
+    function open(peerId: string, remote: string, gen: string) {
+      drop(peerId);
+      const pc = new RTCPeerConnection({ iceServers: iceServers.current });
+      const link: Link = { pc, remote, gen, video: null, described: false, held: [], pending: orphans.get(gen) ?? [], createdAt: Date.now() };
+      orphans.delete(gen);
+      connections.set(peerId, link);
+      pc.onicecandidate = (event) => {
+        if (!event.candidate || cancelled || connections.get(peerId) !== link) return;
+        const candidate = event.candidate.toJSON();
+        if (link.described) void send(peerId, "ice", { ...candidate, to: remote, gen });
+        else link.held.push(candidate);
+      };
+      pc.ontrack = (event) => {
+        if (cancelled || connections.get(peerId) !== link) return;
+        const stream = new MediaStream([event.track]);
+        if (event.track.kind === "audio") {
+          setRemoteAudio((current) => ({ ...current, [peerId]: stream }));
+          recorderRef.current?.addTrack(event.track, peerId);
+        } else {
+          setRemoteVideo((current) => ({ ...current, [peerId]: stream }));
+        }
+      };
+      pc.onconnectionstatechange = () => {
+        if (cancelled || connections.get(peerId) !== link) return;
+        setStates((current) => ({ ...current, [peerId]: pc.connectionState }));
+        if (pc.connectionState === "connected") {
+          setError(null);
+          void control(peerId, { control: "media", to: remote, video: mediaRef.current.localMode() });
+        }
+      };
+      return link;
+    }
+
+    async function describe(peerId: string, link: Link, signal: "offer" | "answer") {
+      const description = link.pc.localDescription;
+      if (!description) return;
+      const sent = send(peerId, signal, { type: description.type, sdp: description.sdp, to: link.remote, gen: link.gen });
+      link.described = true;
+      for (const candidate of link.held.splice(0)) void send(peerId, "ice", { ...candidate, to: link.remote, gen: link.gen });
+      await sent;
+    }
+
+    async function connect(peerId: string, remote: string) {
+      const link = open(peerId, remote, token());
+      const audio = localStream.getAudioTracks()[0];
+      if (audio) link.pc.addTransceiver(audio, { direction: "sendrecv", streams: [localStream] });
+      // A video lane is always opened so screen sharing works without renegotiating.
+      link.video = link.pc.addTransceiver("video", { direction: "sendrecv", streams: [localStream] });
+      await link.video.sender.replaceTrack(mediaRef.current.localVideoTrack());
+      const offer = await link.pc.createOffer();
+      await link.pc.setLocalDescription(offer);
+      await describe(peerId, link, "offer");
+    }
+
+    async function flush(link: Link) {
+      for (const candidate of link.pending.splice(0)) {
         try {
-          await pc.addIceCandidate(candidate);
+          await link.pc.addIceCandidate(candidate);
         } catch {
           // A late candidate after the peer closes is safe to ignore.
         }
       }
     }
 
-    async function offerTo(peerId: string) {
-      if (offered.current.has(peerId) || peerId === me) return;
-      offered.current.add(peerId);
-      const pc = ensurePc(peerId);
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      const { error: insertError } = await supabase.from("chat_signals").insert({
-        call_id: callId,
-        sender_id: me,
-        recipient_id: peerId,
-        kind: "offer",
-        payload: pc.localDescription,
-      });
-      if (insertError) setError(insertError.message);
-    }
-
-    const shouldOffer = (peerId: string) => (kind === "meeting" ? me < peerId : placeCall);
-    const seen = new Set<string>();
-    const chains = new Map<string, Promise<void>>();
-
-    async function applySignal(row: SignalRow & { id?: string }) {
-      if (!row || row.sender_id === me || (row.recipient_id && row.recipient_id !== me)) return;
+    async function applySignal(row: SignalRow) {
+      if (cancelled || !row || row.sender_id === me || (row.recipient_id && row.recipient_id !== me)) return;
       if (row.id) {
         if (seen.has(row.id)) return;
         seen.add(row.id);
       }
-      const pc = ensurePc(row.sender_id);
-      if (row.kind === "offer") {
-        if (pc.signalingState !== "stable" && pc.signalingState !== "have-remote-offer") return;
-        await pc.setRemoteDescription(row.payload as RTCSessionDescriptionInit);
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        await supabase.from("chat_signals").insert({
-          call_id: callId,
-          sender_id: me,
-          recipient_id: row.sender_id,
-          kind: "answer",
-          payload: pc.localDescription,
-        });
-        await flush(row.sender_id, pc);
-      } else if (row.kind === "answer") {
-        if (!pc.currentRemoteDescription) {
-          await pc.setRemoteDescription(row.payload as RTCSessionDescriptionInit);
+      const peerId = row.sender_id;
+      const payload = row.payload ?? ({} as SignalPayload);
+      if (!payload.sid) return;
+      const link = connections.get(peerId);
+
+      if (payload.control === "hello") {
+        const known = remoteSids.get(peerId);
+        remoteSids.set(peerId, payload.sid);
+        if (payload.video) setRemoteModes((current) => ({ ...current, [peerId]: payload.video! }));
+        if (typeof payload.canRecord === "boolean") setCannotRecord((current) => ({ ...current, [peerId]: !payload.canRecord }));
+        if (initiates(peerId)) {
+          if (!link || link.remote !== payload.sid || link.pc.connectionState === "failed") await connect(peerId, payload.sid);
+        } else {
+          if (link && link.remote !== payload.sid) drop(peerId);
+          if (!payload.reply || known !== payload.sid) hello(peerId, true);
         }
-        await flush(row.sender_id, pc);
+        return;
+      }
+      if (payload.to !== sid) return;
+      if (payload.control === "media") {
+        if (payload.video) setRemoteModes((current) => ({ ...current, [peerId]: payload.video! }));
+        return;
+      }
+
+      if (row.kind === "offer") {
+        if (!payload.gen || link?.gen === payload.gen) return;
+        remoteSids.set(peerId, payload.sid);
+        const next = open(peerId, payload.sid, payload.gen);
+        await next.pc.setRemoteDescription({ type: "offer", sdp: payload.sdp });
+        for (const transceiver of next.pc.getTransceivers()) {
+          transceiver.direction = "sendrecv";
+          transceiver.sender.setStreams?.(localStream);
+          if (transceiver.receiver.track.kind === "audio") {
+            await transceiver.sender.replaceTrack(localStream.getAudioTracks()[0] ?? null);
+          } else {
+            next.video = transceiver;
+            await transceiver.sender.replaceTrack(mediaRef.current.localVideoTrack());
+          }
+        }
+        const answer = await next.pc.createAnswer();
+        await next.pc.setLocalDescription(answer);
+        await describe(peerId, next, "answer");
+        await flush(next);
+        return;
+      }
+
+      if (!link || link.gen !== payload.gen) {
+        if (row.kind === "ice" && payload.gen && payload.candidate) {
+          orphans.set(payload.gen, [...(orphans.get(payload.gen) ?? []), candidateOf(payload)]);
+        }
+        return;
+      }
+      if (row.kind === "answer") {
+        if (link.pc.signalingState === "have-local-offer") {
+          await link.pc.setRemoteDescription({ type: "answer", sdp: payload.sdp });
+        }
+        if (link.pc.remoteDescription) await flush(link);
       } else if (row.kind === "ice") {
-        const candidate = row.payload as RTCIceCandidateInit;
-        if (pc.remoteDescription) await pc.addIceCandidate(candidate);
-        else pending.set(row.sender_id, [...(pending.get(row.sender_id) ?? []), candidate]);
+        link.pending.push(candidateOf(payload));
+        if (link.pc.remoteDescription) await flush(link);
       }
     }
 
-    function queueSignal(row: SignalRow & { id?: string }) {
+    function queueSignal(row: SignalRow) {
+      if (cancelled || !row?.sender_id || row.sender_id === me || row.recipient_id !== me) return;
+      if (row.id && seen.has(row.id)) return;
+      if (!configReady) {
+        early.push(row);
+        return;
+      }
       const peerId = row.sender_id;
       const previous = chains.get(peerId) ?? Promise.resolve();
       const next = previous.then(() => applySignal(row)).catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : "The call connection failed.");
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "The call connection failed.");
       });
       chains.set(peerId, next);
     }
 
-    let replay = 0;
+    async function loadSignals() {
+      let request = supabase
+        .from("chat_signals")
+        .select("id, sender_id, recipient_id, kind, payload, created_at")
+        .eq("call_id", callId)
+        .eq("recipient_id", me)
+        .order("created_at", { ascending: true });
+      if (cursor) request = request.gte("created_at", cursor);
+      const { data } = await request;
+      const rows = (data ?? []) as (SignalRow & { created_at: string })[];
+      for (const row of rows) {
+        cursor = row.created_at;
+        queueSignal(row);
+      }
+    }
+
     const channel = supabase
-      .channel(`gg-call-${callId}`)
+      .channel(liveTopic(`gg-call-${callId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "chat_signals", filter: `call_id=eq.${callId}` },
         (payload) => {
-          queueSignal(payload.new as SignalRow & { id?: string });
+          queueSignal(payload.new as SignalRow);
         },
       )
       .subscribe();
 
+    let replay = 0;
+    let tick = 0;
     void (async () => {
       try {
         const response = await fetch("/api/connect/ice");
@@ -209,102 +371,137 @@ export function CallRoom({
         if (cancelled) return;
         iceServers.current = body.iceServers ?? iceServers.current;
         setTurnConfigured(Boolean(body.turnConfigured));
-        const { data: waiting } = await supabase
-          .from("chat_signals")
-          .select("id, sender_id, recipient_id, kind, payload")
-          .eq("call_id", callId)
-          .order("created_at", { ascending: true });
+      } catch {
         if (cancelled) return;
-        for (const row of waiting ?? []) queueSignal(row as SignalRow & { id?: string });
-        setIceReady(true);
-        for (const peerId of peerIds) {
-          if (shouldOffer(peerId)) await offerTo(peerId);
-        }
-        replay = window.setInterval(() => {
-          if (cancelled) return;
-          void supabase
-            .from("chat_signals")
-            .select("id, sender_id, recipient_id, kind, payload")
-            .eq("call_id", callId)
-            .order("created_at", { ascending: true })
-            .then(({ data }) => {
-              for (const row of data ?? []) queueSignal(row as SignalRow & { id?: string });
-            });
-        }, 1000);
-        window.setTimeout(() => window.clearInterval(replay), 20000);
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "The call could not start.");
+        setTurnConfigured(false);
       }
+      // Signals from before this page opened belong to an earlier session.
+      const { data: latest } = await supabase
+        .from("chat_signals")
+        .select("id, created_at")
+        .eq("call_id", callId)
+        .eq("recipient_id", me)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (cancelled) return;
+      if (latest) {
+        cursor = String(latest.created_at);
+        seen.add(String(latest.id));
+      }
+      configReady = true;
+      for (const row of early.splice(0)) queueSignal(row);
+      controlRef.current = {
+        greet: (peerId) => {
+          if (peerId !== me && !greeted.has(peerId)) hello(peerId);
+        },
+        announce: () => {
+          for (const [peerId, link] of connections) {
+            void control(peerId, { control: "media", to: link.remote, video: mediaRef.current.localMode() });
+          }
+        },
+      };
+      setIceReady(true);
+      replay = window.setInterval(() => {
+        if (cancelled) return;
+        tick += 1;
+        const peers = peersRef.current.filter((peerId) => peerId !== me);
+        const unsettled = peers.filter((peerId) => connections.get(peerId)?.pc.connectionState !== "connected");
+        if (unsettled.length > 0 || tick % 3 === 0) void loadSignals();
+        if (tick % 3 !== 0) return;
+        for (const peerId of unsettled) {
+          const link = connections.get(peerId);
+          const state = link?.pc.connectionState;
+          const stuck = !link || state === "failed" || state === "closed"
+            || (state === "new" && Date.now() - link.createdAt > 8000)
+            || ((state === "connecting" || state === "disconnected") && Date.now() - link.createdAt > 20000);
+          if (!stuck) continue;
+          if (initiates(peerId) && link) {
+            hello(peerId);
+            const remote = remoteSids.get(peerId) ?? link.remote;
+            const previous = chains.get(peerId) ?? Promise.resolve();
+            chains.set(peerId, previous.then(() => (connections.get(peerId) === link ? connect(peerId, remote) : undefined)).catch(() => undefined));
+          } else {
+            hello(peerId);
+          }
+        }
+      }, 1500);
     })();
 
-    const connections = pcs.current;
-    const sentOffers = offered.current;
     return () => {
       cancelled = true;
+      controlRef.current = null;
       window.clearInterval(replay);
       void supabase.removeChannel(channel);
-      connections.forEach((pc) => pc.close());
+      connections.forEach((link) => link.pc.close());
       connections.clear();
-      sentOffers.clear();
+      setIceReady(false);
     };
-    // The peer list is handled below so this subscription is not torn down on every join.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [callId, kind, me, placeCall]);
+  }, [callId, me, kind, placeCall, localStream]);
 
   useEffect(() => {
-    const supabase = createClient();
     if (!iceReady) return;
-    let cancelled = false;
-    async function negotiate() {
-      const peers = peerKey ? peerKey.split(",") : [];
-      for (const peerId of peers) {
-        if (cancelled || peerId === me || offered.current.has(peerId)) continue;
-        const initiate = kind === "meeting" ? me < peerId : placeCall;
-        if (!initiate) continue;
-        const pc = pcs.current.get(peerId);
-        if (pc) continue;
-        const created = new RTCPeerConnection({ iceServers: iceServers.current });
-        pcs.current.set(peerId, created);
-        streamRef.current.getTracks().forEach((track) => created.addTrack(track, streamRef.current));
-        created.onicecandidate = (event) => {
-          if (!event.candidate) return;
-          void supabase.from("chat_signals").insert({
-            call_id: callId,
-            sender_id: me,
-            recipient_id: peerId,
-            kind: "ice",
-            payload: event.candidate.toJSON(),
+    for (const peerId of peerKey ? peerKey.split(",") : []) controlRef.current?.greet(peerId);
+  }, [peerKey, iceReady]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      for (const { pc } of links.current.values()) {
+        if (pc.connectionState !== "connected") continue;
+        void pc.getStats().then((stats) => {
+          stats.forEach((report: { type: string; kind?: string; bytesReceived?: number }) => {
+            if (report.type === "inbound-rtp" && report.kind === "audio" && (report.bytesReceived ?? 0) > 0) setHearing(true);
           });
-        };
-        created.ontrack = (event) => {
-          const remote = event.streams[0] ?? remoteStreams.current.get(peerId) ?? new MediaStream();
-          if (!remote.getTracks().some((item) => item.id === event.track.id)) remote.addTrack(event.track);
-          event.track.enabled = true;
-          remoteStreams.current.set(peerId, remote);
-          setRemotes((current) => ({ ...current, [peerId]: remote }));
-          if (event.track.kind === "audio") setHearing(true);
-        };
-        created.onconnectionstatechange = () => {
-          setStates((current) => ({ ...current, [peerId]: created.connectionState }));
-        };
-        offered.current.add(peerId);
-        const offer = await created.createOffer();
-        await created.setLocalDescription(offer);
-        await supabase.from("chat_signals").insert({
-          call_id: callId,
-          sender_id: me,
-          recipient_id: peerId,
-          kind: "offer",
-          payload: created.localDescription,
         });
       }
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const inProgress = Boolean(startedAt) && peerIds.length > 0;
+  // If the usual recorder's browser cannot record, the next participant does.
+  const recordsCall = recordingEnabled && inProgress && (kind === "meeting"
+    ? peerIds.every((peerId) => me < peerId || cannotRecord[peerId])
+    : placeCall || peerIds.every((peerId) => cannotRecord[peerId]));
+
+  useEffect(() => {
+    if (!recordsCall || !CallRecorder.supported()) return;
+    let recorder: CallRecorder;
+    try {
+      recorder = new CallRecorder(callId, me, setError);
+    } catch {
+      return;
     }
-    void negotiate();
+    recorderRef.current = recorder;
+    localStream.getAudioTracks().forEach((track) => recorder.addTrack(track, me));
+    for (const [peerId, { pc }] of links.current) {
+      pc.getReceivers().forEach((receiver) => recorder.addTrack(receiver.track, peerId));
+    }
+    const resume = () => recorder.resume();
+    window.addEventListener("pointerdown", resume);
     return () => {
-      cancelled = true;
+      window.removeEventListener("pointerdown", resume);
+      recorderRef.current = null;
+      void recorder.stop();
     };
-    // peerKey changes only when someone joins or leaves, so the offer is not cancelled on every render.
-  }, [peerKey, callId, kind, me, placeCall, iceReady]);
+  }, [recordsCall, callId, me, localStream]);
+
+  const logEvent = (event: Parameters<typeof logMeetingEvent>[1]) => {
+    if (kind === "meeting") logMeetingEvent(callId, event);
+  };
+
+  useEffect(() => () => {
+    screenRef.current?.stop();
+    screenRef.current = null;
+  }, []);
+
+  async function syncVideo() {
+    const track = localVideoTrack();
+    await Promise.all([...links.current.values()].map(async (link) => {
+      if (link.video && link.pc.signalingState !== "closed") await link.video.sender.replaceTrack(track);
+    }));
+    controlRef.current?.announce();
+  }
 
   async function toggleMute() {
     const next = !muted;
@@ -312,63 +509,78 @@ export function CallRoom({
       track.enabled = !next;
     });
     setMuted(next);
+    logEvent(next ? "muted" : "unmuted");
+  }
+
+  async function startCamera(constraints: MediaTrackConstraints | boolean) {
+    const previous = localStream.getVideoTracks()[0];
+    if (previous) {
+      localStream.removeTrack(previous);
+      previous.stop();
+    }
+    const camera = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+    const track = camera.getVideoTracks()[0];
+    if (!track) return;
+    localStream.addTrack(track);
+    cameraRef.current = true;
+    setCameraOn(true);
+    setCameraVersion((value) => value + 1);
+    await syncVideo();
   }
 
   async function toggleCamera() {
     if (cameraOn) {
       localStream.getVideoTracks().forEach((track) => {
-        track.enabled = false;
+        localStream.removeTrack(track);
+        track.stop();
       });
+      cameraRef.current = false;
       setCameraOn(false);
+      logEvent("camera_off");
+      await syncVideo();
       return;
     }
     try {
-      const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      const track = camera.getVideoTracks()[0];
-      if (!track) return;
-      const existing = localStream.getVideoTracks()[0];
-      if (existing) {
-        localStream.removeTrack(existing);
-        existing.stop();
-      }
-      localStream.addTrack(track);
-      await Promise.all(
-        [...pcs.current.values()].map(async (pc) => {
-          const sender = pc.getSenders().find((item) => item.track?.kind === "video");
-          if (sender) await sender.replaceTrack(track);
-          else pc.addTrack(track, localStream);
-        }),
-      );
-      setCameraOn(true);
+      await startCamera(true);
+      logEvent("camera_on");
     } catch (cause) {
       setError(permissionMessage(cause, "camera"));
     }
   }
 
+  async function stopSharing() {
+    const track = screenRef.current;
+    if (!track) return;
+    screenRef.current = null;
+    track.onended = null;
+    track.stop();
+    setScreen(null);
+    logEvent("screen_off");
+    await syncVideo();
+  }
+
   async function shareScreen() {
+    if (screenRef.current) {
+      await stopSharing();
+      return;
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setError("Screen sharing is not supported in this browser. Use a desktop browser to share your screen.");
+      return;
+    }
     try {
-      const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
       const track = display.getVideoTracks()[0];
       if (!track) return;
-      await Promise.all(
-        [...pcs.current.values()].map(async (pc) => {
-          const sender = pc.getSenders().find((item) => item.track?.kind === "video");
-          if (sender) await sender.replaceTrack(track);
-          else pc.addTrack(track, display);
-        }),
-      );
-      setSharing(true);
-      track.onended = () => {
-        setSharing(false);
-        const camera = localStream.getVideoTracks()[0];
-        void Promise.all(
-          [...pcs.current.values()].map(async (pc) => {
-            const sender = pc.getSenders().find((item) => item.track?.kind === "video");
-            if (sender) await sender.replaceTrack(camera ?? null);
-          }),
-        );
-      };
+      track.contentHint = "detail";
+      screenRef.current = track;
+      track.onended = () => void stopSharing();
+      setScreen(display);
+      logEvent("screen_on");
+      setError(null);
+      await syncVideo();
     } catch (cause) {
+      if (cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "AbortError")) return;
       setError(permissionMessage(cause, "screen"));
     }
   }
@@ -384,40 +596,23 @@ export function CallRoom({
       const current = localStream.getVideoTracks()[0]?.getSettings().deviceId;
       const index = Math.max(0, cameras.findIndex((device) => device.deviceId === current));
       const next = cameras[(index + 1) % cameras.length];
-      const camera = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: next.deviceId } },
-        audio: false,
-      });
-      const track = camera.getVideoTracks()[0];
-      if (!track) return;
-      const previous = localStream.getVideoTracks()[0];
-      if (previous) {
-        localStream.removeTrack(previous);
-        previous.stop();
-      }
-      localStream.addTrack(track);
-      await Promise.all(
-        [...pcs.current.values()].map(async (pc) => {
-          const sender = pc.getSenders().find((item) => item.track?.kind === "video");
-          if (sender) await sender.replaceTrack(track);
-        }),
-      );
-      setCameraOn(true);
+      await startCamera({ deviceId: { exact: next.deviceId } });
     } catch (cause) {
       setError(permissionMessage(cause, "camera"));
     }
   }
 
-  const clockStart = openedAt ?? startedAt;
-  const elapsedMs = (startedAt ?? clockStart) ? now - new Date((startedAt ?? clockStart) as string).getTime() : 0;
-  const elapsed = (startedAt ?? clockStart) ? formatDuration(elapsedMs) : "Calling";
-  const minuteLabel = formatMinutes(elapsedMs);
-  const connection = Object.values(states);
+  const clockStart = startedAt ?? openedAt;
+  // Call time begins when the call is answered.
+  const elapsedMs = startedAt ? now - new Date(startedAt).getTime() : 0;
+  const elapsed = startedAt ? formatDuration(elapsedMs) : "Calling";
+  const minuteLabel = startedAt ? formatMinutes(elapsedMs) : "-";
+  const connection = peerIds.map((peerId) => states[peerId]).filter(Boolean);
   const connectionLabel = connection.includes("connected")
     ? "Connected"
     : connection.includes("failed")
-      ? "Connection failed"
-      : connection.includes("connecting")
+      ? "Reconnecting"
+      : peerIds.length > 0
         ? "Connecting"
         : "Waiting";
   const others = party.length > 0 ? party : peerIds.map((userId) => ({ userId, state: "joined" }));
@@ -426,33 +621,38 @@ export function CallRoom({
   const kindLabel = kind === "meeting" ? "Group meeting" : kind === "video" ? "Video call" : "Audio call";
   const waiting = others.filter((person) => person.state !== "joined");
   const stillRinging = peerIds.length === 0 && waiting.length > 0;
+  const presenter = peerIds.find((peerId) => remoteModes[peerId] === "screen" && remoteVideo[peerId]);
 
   async function playRemoteAudio() {
     const nodes = [...audioNodes.current.values()];
     const results = await Promise.all(nodes.map((node) => node.play().then(() => true).catch(() => false)));
-    if (results.length > 0 && results.every(Boolean)) {
-      setSoundBlocked(false);
-      setHearing(true);
-    }
+    if (results.length > 0 && results.every(Boolean)) setSoundBlocked(false);
   }
 
   return (
     <section className="relative flex h-full min-h-[24rem] flex-col bg-[#07101f] text-white">
       <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-200">{outgoing ? "Outgoing" : "Incoming"} {kindLabel.toLowerCase()}</p>
+          <p className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-200">
+            {outgoing ? "Outgoing" : "Incoming"} {kindLabel.toLowerCase()}
+            {recordingEnabled && inProgress ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] tracking-wide text-rose-100">
+                <span className="size-1.5 animate-pulse rounded-full bg-rose-400" /> Recording
+              </span>
+            ) : null}
+          </p>
           <p className="truncate text-base font-semibold">{otherNames.length > 0 ? `With ${withLabel}` : "Waiting for someone to join"}</p>
           <p className="text-xs text-sky-200">{stillRinging ? "Ringing" : connectionLabel}</p>
         </div>
         <p className="shrink-0 text-right text-xs text-slate-300">
           <span className="block text-lg font-semibold text-white">{elapsed}</span>
-          {minuteLabel}
+          {startedAt ? minuteLabel : null}
         </p>
       </header>
       <dl className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs sm:grid-cols-4">
         <div><dt className="text-slate-400">Direction</dt><dd className="font-semibold">{outgoing ? "Outgoing" : "Incoming"}</dd></div>
         <div><dt className="text-slate-400">Date</dt><dd className="font-semibold">{clockStart ? formatCallDate(clockStart) : "-"}</dd></div>
-        <div><dt className="text-slate-400">Start time</dt><dd className="font-semibold">{clockStart ? formatClock(clockStart) : "-"}</dd></div>
+        <div><dt className="text-slate-400">Start time</dt><dd className="font-semibold">{startedAt ? formatClock(startedAt) : "-"}</dd></div>
         <div><dt className="text-slate-400">Minutes</dt><dd className="font-semibold">{minuteLabel}</dd></div>
       </dl>
       {turnConfigured === false ? (
@@ -465,14 +665,17 @@ export function CallRoom({
         <button type="button" onClick={() => void playRemoteAudio()} className="bg-sky-500 px-4 py-2 text-left text-sm font-semibold text-white">
           Tap here to hear the call. The browser blocked the sound.
         </button>
-      ) : hearing ? (
+      ) : hearing && connection.includes("connected") ? (
         <p className="bg-emerald-500/15 px-4 py-2 text-xs text-emerald-100">Call audio is on. You should hear the other person now.</p>
+      ) : connection.includes("failed") ? (
+        <p className="bg-rose-500/20 px-4 py-2 text-xs text-rose-100">The connection dropped. Trying to reconnect…</p>
       ) : peerIds.length > 0 ? (
         <p className="px-4 py-2 text-xs text-slate-300">Connecting call audio…</p>
       ) : null}
-      <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 sm:grid-cols-2">
+      <div className="relative flex min-h-0 flex-1">
+      <div className={`grid min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto p-4 ${chatOpen ? "xl:grid-cols-2" : "sm:grid-cols-2"}`}>
         {stillRinging ? (
-          <div className="flex min-h-56 flex-col items-center justify-center gap-4 rounded-3xl bg-white/5 sm:col-span-2">
+          <div className="col-span-full flex min-h-56 flex-col items-center justify-center gap-4 rounded-3xl bg-white/5 p-4">
             <span className="relative flex size-24 items-center justify-center">
               <span className="absolute inset-0 animate-ping rounded-full bg-sky-400/30" />
               <span className="relative flex size-20 items-center justify-center rounded-full bg-sky-500 text-2xl font-bold">{initials(otherNames[0] ?? "Employee")}</span>
@@ -483,14 +686,44 @@ export function CallRoom({
                 {kind === "video" ? <Video className="size-4" /> : <Phone className="size-4" />}
                 Calling · waiting for them to accept
               </p>
+              {!startedAt && openedAt ? (
+                <p className="mt-1 text-xs text-slate-400">
+                  Rings for {Math.max(0, Math.ceil((RING_TIMEOUT_MS[kind === "meeting" ? "meeting" : "call"] - (now - ringFrom)) / 1000))} more seconds
+                </p>
+              ) : null}
             </div>
           </div>
         ) : null}
-        <VideoTile label="You" stream={cameraOn || sharing ? localStream : null} muted emptyLabel={kind === "audio" ? "Audio" : "Camera off"} />
-        {peerIds.map((peerId) => (
-          <RemoteTile key={peerId} label={names[peerId] ?? "Employee"} stream={remotes[peerId] ?? null} state={states[peerId]} />
-        ))}
+        {presenter ? (
+          <VideoTile label={`${names[presenter] ?? "Employee"}'s screen`} stream={remoteVideo[presenter]} contain wide />
+        ) : null}
+        <VideoTile
+          label={sharing ? "You are sharing your screen" : "You"}
+          stream={screen ?? (cameraOn ? localStream : null)}
+          version={cameraVersion}
+          contain={sharing}
+          emptyLabel={kind === "audio" ? "Audio" : "Camera off"}
+        />
+        {peerIds.filter((peerId) => peerId !== presenter).map((peerId) => {
+          const mode = remoteModes[peerId] ?? "off";
+          const label = names[peerId] ?? "Employee";
+          return (
+            <VideoTile
+              key={peerId}
+              label={`${label}${states[peerId] ? ` · ${states[peerId]}` : ""}`}
+              stream={mode !== "off" ? remoteVideo[peerId] ?? null : null}
+              contain={mode === "screen"}
+              emptyLabel={label}
+            />
+          );
+        })}
         {peerIds.length === 0 && !stillRinging ? <p className="text-sm text-slate-300">Waiting for the other person to accept.</p> : null}
+      </div>
+      {kind === "meeting" ? (
+        <aside className={`${chatOpen ? "flex" : "hidden"} absolute inset-0 z-10 min-h-0 flex-col bg-[var(--bg-card)] text-[var(--text-primary)] lg:static lg:w-64 lg:shrink-0 lg:border-l lg:border-white/10 xl:w-72`}>
+          <MeetingChat callId={callId} meId={me} names={names} open={chatOpen} onUnread={setChatUnread} onClose={() => setChatOpen(false)} compact />
+        </aside>
+      ) : null}
       </div>
       <footer className="flex flex-wrap items-center justify-center gap-2 border-t border-white/10 px-4 py-3">
         <CallButton label={muted ? "Unmute" : "Mute"} onClick={() => void toggleMute()}>
@@ -501,12 +734,17 @@ export function CallRoom({
             {cameraOn ? <Video className="size-4" /> : <VideoOff className="size-4" />}
           </CallButton>
         ) : null}
-        <CallButton label="Share screen" onClick={() => void shareScreen()}>
-          <MonitorUp className="size-4" />
+        <CallButton label={sharing ? "Stop sharing" : "Share screen"} onClick={() => void shareScreen()}>
+          {sharing ? <MonitorX className="size-4" /> : <MonitorUp className="size-4" />}
         </CallButton>
         {kind !== "audio" ? (
           <CallButton label="Switch camera" onClick={() => void switchCamera()}>
             <Video className="size-4" />
+          </CallButton>
+        ) : null}
+        {kind === "meeting" ? (
+          <CallButton label={chatUnread && !chatOpen ? `Meeting chat · ${chatUnread}` : "Meeting chat"} onClick={() => setChatOpen((value) => !value)}>
+            <MessageSquare className="size-4" />
           </CallButton>
         ) : null}
         <button type="button" onClick={onLeave} className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-sm font-semibold">
@@ -519,7 +757,7 @@ export function CallRoom({
         ) : null}
       </footer>
       <div className="pointer-events-none absolute h-px w-px overflow-hidden opacity-0" aria-hidden="true">
-        {Object.entries(remotes).map(([peerId, stream]) => (
+        {Object.entries(remoteAudio).map(([peerId, stream]) => (
           <RemoteAudio
             key={peerId}
             stream={stream}
@@ -528,44 +766,53 @@ export function CallRoom({
               else audioNodes.current.delete(peerId);
             }}
             onBlocked={() => setSoundBlocked(true)}
-            onPlaying={() => {
-              setSoundBlocked(false);
-              setHearing(true);
-            }}
+            onPlaying={() => setSoundBlocked(false)}
           />
         ))}
       </div>
-      <video ref={localVideoRef} autoPlay playsInline muted className="hidden" />
     </section>
   );
 }
 
-function VideoTile({ label, stream, muted, emptyLabel = "Camera off" }: { label: string; stream: MediaStream | null; muted?: boolean; emptyLabel?: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
-  }, [stream]);
-  return (
-    <div className="relative min-h-40 overflow-hidden rounded-2xl bg-slate-900">
-      {stream ? <video ref={ref} autoPlay playsInline muted={muted} className="h-full w-full object-cover" /> : <div className="flex h-full min-h-40 items-center justify-center text-sm text-slate-400">{emptyLabel}</div>}
-      <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-xs">{label}</span>
-    </div>
-  );
+function candidateOf(payload: SignalPayload): RTCIceCandidateInit {
+  return {
+    candidate: payload.candidate,
+    sdpMid: payload.sdpMid,
+    sdpMLineIndex: payload.sdpMLineIndex,
+    usernameFragment: payload.usernameFragment,
+  };
 }
 
-function RemoteTile({ label, stream, state }: { label: string; stream: MediaStream | null; state?: string }) {
+function omit<T>(record: Record<string, T>, key: string) {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
+function VideoTile({ label, stream, version = 0, contain = false, wide = false, emptyLabel = "Camera off" }: {
+  label: string;
+  stream: MediaStream | null;
+  version?: number;
+  contain?: boolean;
+  wide?: boolean;
+  emptyLabel?: string;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
-  }, [stream]);
-  const hasVideo = stream?.getVideoTracks().some((track) => track.enabled) ?? false;
+    const node = ref.current;
+    if (!node) return;
+    node.srcObject = stream;
+    if (stream) void node.play().catch(() => undefined);
+  }, [stream, version]);
   return (
-    <div className="relative min-h-40 overflow-hidden rounded-2xl bg-slate-900">
-      {stream ? <video ref={ref} autoPlay playsInline muted className="h-full w-full object-cover" /> : null}
-      {!hasVideo ? <div className="flex h-full min-h-40 items-center justify-center text-sm text-slate-300">{label}</div> : null}
-      <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-xs">
-        {label}{state ? ` · ${state}` : ""}
-      </span>
+    <div className={`relative min-h-40 overflow-hidden rounded-2xl bg-slate-900 ${wide ? "col-span-full" : ""}`}>
+      {stream ? (
+        <video ref={ref} autoPlay playsInline muted className={`h-full w-full ${contain ? "object-contain" : "object-cover"} ${wide ? "max-h-[60vh]" : "max-h-80"}`} />
+      ) : (
+        <div className="flex h-full min-h-40 items-center justify-center text-sm text-slate-400">{emptyLabel}</div>
+      )}
+      <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-xs">{label}</span>
     </div>
   );
 }
@@ -589,8 +836,21 @@ function RemoteAudio({
     node.srcObject = stream;
     node.muted = false;
     node.volume = 1;
-    void node.play().then(onPlaying).catch(onBlocked);
-    return () => onNode(null);
+    const play = () => {
+      if (!node.paused) return;
+      void node.play().then(onPlaying).catch((cause: unknown) => {
+        if (cause instanceof DOMException && cause.name === "NotAllowedError") onBlocked();
+      });
+    };
+    play();
+    const tracks = stream.getAudioTracks();
+    tracks.forEach((track) => track.addEventListener("unmute", play));
+    window.addEventListener("pointerdown", play);
+    return () => {
+      tracks.forEach((track) => track.removeEventListener("unmute", play));
+      window.removeEventListener("pointerdown", play);
+      onNode(null);
+    };
     // Playback is retried from the call screen if the browser blocks the first attempt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream]);

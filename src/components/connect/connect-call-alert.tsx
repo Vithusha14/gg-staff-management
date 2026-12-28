@@ -1,177 +1,213 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { PhoneMissed } from "lucide-react";
+import { handOffCall } from "@/lib/connect/call-handoff";
 import { IncomingCallCard } from "@/components/connect/incoming-call-card";
 import { createClient } from "@/lib/supabase/client";
-import { parseBootstrap, type ConnectCall } from "@/lib/connect/types";
+import { connectNames, parseBootstrap, TEAM_FALLBACK_NAME } from "@/lib/connect/types";
+import { forgetCall, rememberCall } from "@/lib/connect/call-session";
+import { ongoingPeers, useOngoingCall } from "@/lib/connect/ongoing-call";
+import { dismissIncomingCall, useIncomingCall } from "@/lib/connect/incoming-calls";
 import {
+  armCallAlerts,
   armCallSound,
   playMissedTone,
-  requestCallAlerts,
-  showIncomingNotification,
-  startRingtone,
   stopRingtone,
   useCallSound,
+  useIncomingCallSignal,
+  type OpenConnect,
 } from "@/lib/connect/ringtone";
+import { syncCallAlerts, useCallPushRegistration } from "@/lib/connect/push-client";
 
-export function ConnectCallAlert({ userId }: { userId: string }) {
+export function ConnectCallAlert({ userId, isStudent = false }: { userId: string; isStudent?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const onConnect = pathname.startsWith("/workspace/team-chat");
-  const [incoming, setIncoming] = useState<ConnectCall | null>(null);
-  const [caller, setCaller] = useState("Someone");
+  const fallback = isStudent ? TEAM_FALLBACK_NAME : "Someone";
+  const [names, setNames] = useState<Record<string, string>>({});
+  const namesRef = useRef<Record<string, string>>({});
   const [missed, setMissed] = useState<{ id: string; from: string; kind: string } | null>(null);
   const soundOn = useCallSound();
+  const { call: incoming } = useIncomingCall(userId, !onConnect, {
+    onMissed: (call) => setMissed({ id: call.id, from: namesRef.current[call.startedBy] ?? fallback, kind: call.kind }),
+  });
+  const [accepting, setAccepting] = useState<string | null>(null);
+  const [nameWait, setNameWait] = useState<string | null>(null);
+  const waiting = incoming && incoming.id !== accepting ? incoming : null;
+  const caller = waiting ? names[waiting.startedBy] ?? fallback : "";
+  const callerKnown = Boolean(waiting && (names[waiting.startedBy] || nameWait === waiting.id));
+  useIncomingCallSignal(waiting, caller, callerKnown);
+
+  const waitingId = waiting?.id ?? null;
+  useEffect(() => {
+    if (!waitingId) return;
+    router.prefetch("/workspace/team-chat");
+    const timer = window.setTimeout(() => setNameWait(waitingId), 1500);
+    return () => window.clearTimeout(timer);
+  }, [waitingId, router]);
+
+  useEffect(() => (onConnect ? undefined : armCallAlerts()), [onConnect]);
+
+  useCallPushRegistration(userId);
 
   useEffect(() => {
     armCallSound();
-    const open = () => {
-      if (!window.location.pathname.startsWith("/workspace/team-chat")) router.push("/workspace/team-chat");
+    const open = (event: Event) => {
+      const { channelId, answer } = (event as CustomEvent<OpenConnect | undefined>).detail ?? {};
+      if (window.location.pathname.startsWith("/workspace/team-chat")) {
+        window.dispatchEvent(new CustomEvent<OpenConnect>("gg-connect-alert", { detail: { channelId, answer } }));
+        return;
+      }
+      const query = new URLSearchParams();
+      if (channelId) query.set("channel", channelId);
+      if (answer) query.set("answer", answer);
+      const search = query.toString();
+      router.push(`/workspace/team-chat${search ? `?${search}` : ""}`);
     };
     window.addEventListener("gg-connect-open", open);
     return () => window.removeEventListener("gg-connect-open", open);
   }, [router]);
 
+  const callerId = incoming?.startedBy ?? null;
+  const channelId = incoming?.channelId ?? null;
   useEffect(() => {
-    if (onConnect) {
-      stopRingtone();
-      return;
-    }
+    if (!callerId || !channelId || namesRef.current[callerId]) return;
     const supabase = createClient();
     let cancelled = false;
-    const dismissed = new Set<string>();
-
-    async function show(call: ConnectCall) {
-      if (cancelled || dismissed.has(call.id)) return;
-      if (call.participants.some((person) => person.userId === userId && person.state !== "ringing")) return;
-      if (call.status !== "ringing" && call.status !== "active") return;
-      const { data } = await supabase.rpc("chat_bootstrap");
-      const people = data ? parseBootstrap(data).people : [];
-      if (cancelled || dismissed.has(call.id)) return;
-      const name = people.find((person) => person.id === call.startedBy)?.name ?? "Someone";
-      setCaller(name);
-      setIncoming(call);
-      showIncomingNotification(
-        call.kind === "video" ? "Incoming video call" : call.kind === "meeting" ? "Incoming meeting" : "Incoming audio call",
-        `${name} is calling you in GG Connect.`,
-        call.id,
-      );
-    }
-
+    const remember = (found: Record<string, string>) => {
+      if (cancelled) return;
+      namesRef.current = { ...namesRef.current, ...found };
+      setNames(namesRef.current);
+    };
     void supabase
-      .from("chat_call_participants")
-      .select("call_id")
+      .from("notifications")
+      .select("title")
       .eq("user_id", userId)
-      .eq("state", "ringing")
+      .eq("created_by", callerId)
+      .eq("notification_type", `gg_connect_call:${channelId}`)
+      .order("created_at", { ascending: false })
       .limit(1)
-      .then(async ({ data }) => {
-        const callId = data?.[0]?.call_id;
-        if (!callId || cancelled) return;
-        const loaded = await readCall(supabase, String(callId));
-        if (loaded) await show(loaded);
+      .maybeSingle()
+      .then(({ data }) => {
+        const match = /^(.*) (?:is calling · (?:audio|video)|invited you to a meeting)$/.exec(String(data?.title ?? ""));
+        if (match && !namesRef.current[callerId]) remember({ [callerId]: match[1] });
       });
-
-    const channel = supabase
-      .channel(`gg-call-alert-${userId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "chat_call_participants", filter: `user_id=eq.${userId}` }, (payload) => {
-        const row = payload.new as { call_id?: string; state?: string };
-        if (!row.call_id) return;
-        void readCall(supabase, row.call_id).then(async (call) => {
-          if (!call || cancelled) return;
-          if (row.state === "ringing") await show(call);
-          if (row.state === "missed") {
-            dismissed.add(call.id);
-            setIncoming((current) => (current?.id === call.id ? null : current));
-            const { data } = await supabase.rpc("chat_bootstrap");
-            const people = data ? parseBootstrap(data).people : [];
-            const from = people.find((person) => person.id === call.startedBy)?.name ?? "Someone";
-            setMissed({ id: call.id, from, kind: call.kind });
-          }
-          if (row.state === "declined" || call.status === "ended" || call.status === "declined") {
-            dismissed.add(call.id);
-            setIncoming((current) => (current?.id === call.id ? null : current));
-          }
-        });
-      })
-      .subscribe();
-
+    void supabase.rpc("chat_bootstrap").then(({ data }) => {
+      if (data) remember(connectNames(parseBootstrap(data)));
+    });
     return () => {
       cancelled = true;
-      stopRingtone();
-      void supabase.removeChannel(channel);
     };
-  }, [onConnect, userId]);
-
-  useEffect(() => {
-    if (onConnect || !incoming || !soundOn) {
-      stopRingtone();
-      return;
-    }
-    startRingtone();
-    return () => stopRingtone();
-  }, [incoming, onConnect, soundOn]);
+  }, [callerId, channelId, userId]);
 
   useEffect(() => {
     if (!missed || !soundOn || onConnect) return;
     playMissedTone();
   }, [missed, onConnect, soundOn]);
 
+  const { call: ongoing, refresh: refreshOngoing, clear: clearOngoing } = useOngoingCall(userId, !onConnect);
+  const ongoingId = ongoing?.id ?? null;
+  useEffect(() => {
+    if (!ongoingId) return;
+    let cancelled = false;
+    void createClient().rpc("chat_bootstrap").then(({ data }) => {
+      if (cancelled || !data) return;
+      namesRef.current = { ...namesRef.current, ...connectNames(parseBootstrap(data)) };
+      setNames(namesRef.current);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ongoingId]);
+
   if (onConnect) return null;
+
+  const ongoingWith = ongoing ? ongoingPeers(ongoing, userId).map((id) => names[id] ?? fallback).join(", ") : "";
 
   return (
     <>
-      {incoming ? (
+      {ongoing ? (
+        <section aria-label="Call in progress" className="fixed bottom-4 left-1/2 z-[60] flex w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-center gap-3 rounded-2xl border border-sky-400/25 bg-[#07101f] px-4 py-3 text-sm text-white shadow-xl">
+          <span className="relative shrink-0">
+            <Image src="/brand/gg-mark-dark.png" alt="Global Guidance" width={40} height={40} className="size-10 rounded-full" />
+            <span className="absolute bottom-0 right-0 size-3 animate-pulse rounded-full border-2 border-[#07101f] bg-emerald-400" />
+          </span>
+          <div className="min-w-[8rem] flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-300">
+              {ongoing.status === "ringing" ? "Calling" : `${ongoing.kind === "video" ? "Video" : ongoing.kind === "meeting" ? "Meeting" : "Audio"} call in progress`}
+            </p>
+            <p className="truncate font-semibold">{ongoingWith || fallback}</p>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold" onClick={() => {
+              rememberCall(userId, ongoing.id);
+              router.push(`/workspace/team-chat?channel=${ongoing.channelId}`);
+            }}>Return to call</button>
+            <button type="button" className="rounded-full bg-rose-600 px-3 py-1.5 text-xs font-semibold" onClick={() => {
+              forgetCall(userId);
+              void createClient().rpc("chat_end_call", { target: ongoing.id, everyone: false }).then(({ error }) => {
+                if (error) refreshOngoing();
+                else {
+                  clearOngoing();
+                  syncCallAlerts(ongoing.id);
+                }
+              });
+            }}>{ongoing.kind === "meeting" ? "Leave" : "End"}</button>
+          </div>
+        </section>
+      ) : null}
+      {waiting ? (
         <IncomingCallCard
           name={caller}
-          kind={incoming.kind}
+          kind={waiting.kind}
           soundOn={soundOn}
-          when={new Date(incoming.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-          acceptLabel="Open to answer"
+          when={new Date(waiting.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+          acceptLabel="Accept"
           onDecline={() => {
-            const supabase = createClient();
-            void supabase.rpc("chat_respond_call", { target: incoming.id, accept: false });
-            setIncoming(null);
             stopRingtone();
+            dismissIncomingCall(waiting.id);
+            const supabase = createClient();
+            void supabase.rpc("chat_respond_call", { target: waiting.id, accept: false }).then(() => undefined);
           }}
           onAccept={() => {
-            requestCallAlerts();
             stopRingtone();
-            router.push("/workspace/team-chat");
+            if (!ongoing) {
+              handOffCall(userId, waiting);
+              setAccepting(waiting.id);
+            }
+            router.push(`/workspace/team-chat?channel=${waiting.channelId}`);
           }}
         />
       ) : null}
+      {accepting && incoming?.id === accepting ? (
+        <p role="status" className="fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-sky-400/25 bg-[#07101f] px-4 py-2 text-sm font-semibold text-white shadow-xl">
+          Connecting your call...
+        </p>
+      ) : null}
       {missed ? (
-        <div className="fixed bottom-4 right-4 z-[60] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-[var(--text-primary)] shadow-xl">
-          <p className="text-sm font-semibold">Missed {missed.kind === "video" ? "video" : missed.kind === "meeting" ? "meeting" : "audio"} call</p>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">{missed.from} called you. {soundOn ? "A short missed-call sound played." : "Turn call sound on in GG Connect to hear the next one."}</p>
+        <div role="status" className="fixed bottom-4 right-4 z-[60] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-sky-400/25 bg-[#07101f] p-4 text-white shadow-xl">
+          <div className="flex items-start gap-3">
+            <span className="relative shrink-0">
+              <Image src="/brand/gg-mark-dark.png" alt="Global Guidance" width={44} height={44} className="size-11 rounded-full" />
+              <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-[#07101f] bg-rose-600">
+                <PhoneMissed className="size-2.5" aria-hidden />
+              </span>
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-300">Missed {missed.kind === "video" ? "video call" : missed.kind === "meeting" ? "meeting" : "audio call"}</p>
+              <p className="truncate text-sm font-bold">{missed.from}</p>
+              <p className="mt-0.5 text-xs text-slate-300">{soundOn ? "This call was not answered." : "Turn call sound on in GG Connect to hear the next one."}</p>
+            </div>
+          </div>
           <div className="mt-3 flex gap-2">
-            <button type="button" className="rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white" onClick={() => { setMissed(null); router.push("/workspace/team-chat"); }}>Open GG Connect</button>
-            <button type="button" className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-semibold" onClick={() => setMissed(null)}>Dismiss</button>
+            <button type="button" className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white" onClick={() => { setMissed(null); router.push("/workspace/team-chat"); }}>Open GG Connect</button>
+            <button type="button" className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold" onClick={() => setMissed(null)}>Dismiss</button>
           </div>
         </div>
       ) : null}
     </>
   );
-}
-
-async function readCall(supabase: ReturnType<typeof createClient>, callId: string): Promise<ConnectCall | null> {
-  const { data } = await supabase
-    .from("chat_calls")
-    .select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at")
-    .eq("id", callId)
-    .maybeSingle();
-  if (!data) return null;
-  const { data: participants } = await supabase.from("chat_call_participants").select("user_id, state").eq("call_id", callId);
-  return {
-    id: String(data.id),
-    channelId: String(data.channel_id),
-    kind: data.kind as ConnectCall["kind"],
-    status: data.status as ConnectCall["status"],
-    startedBy: String(data.started_by),
-    startedAt: data.started_at ? String(data.started_at) : null,
-    endedAt: data.ended_at ? String(data.ended_at) : null,
-    createdAt: String(data.created_at),
-    participants: (participants ?? []).map((person) => ({ userId: String(person.user_id), state: String(person.state) })),
-  };
 }
