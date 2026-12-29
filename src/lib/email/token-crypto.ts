@@ -7,10 +7,10 @@ function keyBytes(): Buffer | null {
   return createHash("sha256").update(secret).digest();
 }
 
-/** Encrypt OAuth tokens at rest. Returns plaintext prefix when no key is configured (dev only). */
+/** Encrypt OAuth tokens at rest. */
 export function encryptToken(plain: string): string {
   const key = keyBytes();
-  if (!key) return `plain:${plain}`;
+  if (!key) throw new Error("EMAIL_TOKEN_ENCRYPTION_KEY is not set.");
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const enc = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
@@ -20,15 +20,18 @@ export function encryptToken(plain: string): string {
 
 export function decryptToken(stored: string): string | null {
   if (!stored) return null;
-  if (stored.startsWith("plain:")) return stored.slice("plain:".length);
   const key = keyBytes();
   if (!key || !stored.startsWith("v1:")) return null;
   const parts = stored.split(":");
   if (parts.length !== 4) return null;
-  const iv = Buffer.from(parts[1]!, "base64url");
-  const tag = Buffer.from(parts[2]!, "base64url");
-  const data = Buffer.from(parts[3]!, "base64url");
-  const decipher = createDecipheriv("aes-256-gcm", key, iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  try {
+    const iv = Buffer.from(parts[1]!, "base64url");
+    const tag = Buffer.from(parts[2]!, "base64url");
+    const data = Buffer.from(parts[3]!, "base64url");
+    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
 }

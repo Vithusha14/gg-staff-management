@@ -24,6 +24,7 @@ import {
   Heart,
   LayoutDashboard,
   ListTodo,
+  Mail,
   MessageSquare,
   MessageSquareText,
   MessagesSquare,
@@ -122,6 +123,7 @@ const adminGroups: NavigationGroup[] = [
     label: "Collaboration",
     items: [
       { label: "Communication Centre", href: "/admin/communications", icon: MessageSquare },
+      { label: "Email", href: "/admin/communications/email", icon: Mail },
       { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
     ],
   },
@@ -150,6 +152,7 @@ const hrGroups: NavigationGroup[] = [
       // Same personal-work ratio as Staff: overview → comms → tasks → EOD, then team tools
       { label: "HR Overview", href: "/hr/dashboard", icon: LayoutDashboard },
       { label: "Communication Centre", href: "/hr/communications", icon: MessageSquare },
+      { label: "Email", href: "/hr/communications/email", icon: Mail },
       { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
       { label: "My Tasks", href: "/hr/my-tasks", icon: ListTodo },
       { label: "End of Day Report", href: "/hr/end-of-day-report", icon: FileClock },
@@ -184,6 +187,7 @@ const staffGroups: NavigationGroup[] = [
     items: [
       { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
       { label: "Communication Centre", href: "/staff/communications", icon: MessageSquare },
+      { label: "Email", href: "/staff/communications/email", icon: Mail },
       { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
       { label: "My Attendance", href: "/staff/attendance", icon: CalendarCheck },
       { label: "My Tasks", href: "/staff/task-board", icon: ListTodo },

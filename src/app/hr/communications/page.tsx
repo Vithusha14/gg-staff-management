@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CommunicationCentre } from "@/components/comms/communication-centre";
 import { requireRole } from "@/lib/auth/server";
-import { connectHrefForLead, legacyChatRedirect, loadCommunicationsHubData } from "@/lib/comms/load-hub";
+import { commRoleLabel, connectHrefForLead, legacyChatRedirect, loadCommunicationsHubData } from "@/lib/comms/load-hub";
 
 export const instant = false;
 
@@ -20,11 +20,11 @@ export default async function HrCommunicationsPage({
   const lead = typeof params.lead === "string" ? params.lead : null;
   const moved = legacyChatRedirect(tab, lead);
   if (moved) redirect(moved);
-  const data = await loadCommunicationsHubData(profile.id, "hr_manager");
+  const data = await loadCommunicationsHubData(profile.id, profile.role, { email: profile.email });
 
   return (
     <CommunicationCentre
-      roleLabel="HR"
+      roleLabel={commRoleLabel(profile)}
       currentUserName={profile.fullName}
       initialTab={tab}
       gmailFlash={gmailFlash}
