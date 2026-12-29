@@ -17,7 +17,7 @@ MAIL_SMTP_PORT=465
 MAIL_WEBMAIL_URL=https://mail.global-guidance.com:2096
 ```
 
-Admins can open **Email → Staff mailboxes** to view connected company mailboxes of staff and HR managers. This access is view only: reading an email does not mark it as read. Gmail accounts and other admins' mailboxes are excluded. Staff see a notice about admin viewing before and after they connect.
+Admins can open **Email → Staff mailboxes** to view connected company mailboxes of staff and HR managers. This access is view only: reading an email does not mark it as read. Gmail accounts and other admins' mailboxes are excluded.
 
 Connecting a company mailbox is refused until `supabase/migrations/20261228109000_mail_token_privacy.sql` has been run.
 

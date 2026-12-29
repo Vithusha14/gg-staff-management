@@ -57,7 +57,6 @@ export type MailSetup = {
   blocked: boolean;
   suggestedEmail: string;
   /** Admins may read this user's company mailbox. */
-  adminVisible: boolean;
   /** Where an admin can view staff company mailboxes. */
   staffMailHref: string | null;
 };

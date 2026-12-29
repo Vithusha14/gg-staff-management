@@ -116,23 +116,25 @@ export function hoursLabel(settings: MonitoringSettings) {
 export function agreementText(settings: MonitoringSettings) {
   return [
     settings.followShift
-      ? "Global Guidance monitors your work from the time you open the portal until you check out. Monitoring pauses while you are on leave or on a break and stops after you check out."
-      : `Global Guidance monitors work activity during working hours: ${hoursLabel(settings)}. Monitoring pauses while you are on leave or on a break and stops after you check out.`,
-    "While the portal is open, it records which portal page you are on, whether you are active, idle, or on another tab or app, the types of records you change, and the browser and type of device you are using.",
-    ...(settings.desktopEnabled
-      ? ["When the GG Work Monitor is installed on your work computer, it records the app you are using, its window or browser tab title, the website name, and how long you use it. Full website addresses are not saved, and titles of private browsing windows and password managers are left out."]
-      : []),
+      ? "When: Monitoring runs while you work in the portal and stops when you check out. It pauses during breaks and leave."
+      : `When: Monitoring runs during working hours (${hoursLabel(settings)}). It pauses during breaks and leave and stops after check out.`,
+    settings.desktopEnabled
+      ? "Work activity: Your portal activity, and the apps and websites you use on your work computer, are recorded."
+      : "Work activity: Your activity in the portal is recorded.",
     ...(settings.screenshotsEnabled
-      ? [
-          "When you open the portal you are asked to share your screen. Admins can watch your shared screen live at any time while monitoring is running, without a separate notice each time. The live picture is not saved as a recording.",
-          `Screenshots of your shared screen are saved every ${settings.screenshotMinutes} minutes. Your shared screen and screenshots can include other websites and apps that are open on that screen.`,
-          "Screenshots are skipped and the live view is hidden while you are viewing your email, personal documents, salary pages, profile, or settings in the portal.",
-        ]
+      ? ["Screen: Your shared screen is monitored live, and screenshots are saved from time to time."]
       : []),
-    "Monitoring does not record what you type or your passwords.",
-    `Only admins can see this information, and the portal logs when an admin opens ${settings.screenshotsEnabled ? "your activity, screenshots or live screen" : "your activity"}. Monitoring history is kept until an admin deletes it.`,
-    "A monitoring indicator stays on the portal while you are monitored. You can review or withdraw this agreement from it at any time.",
+    settings.screenshotsEnabled
+      ? "Privacy: What you type and your passwords are never recorded. Private portal pages such as email and salary are hidden."
+      : "Privacy: What you type and your passwords are never recorded.",
+    "Your choice: Records are kept for company review. You can review or withdraw this agreement at any time.",
   ];
+}
+
+/** Splits an agreement line written as "Title: text". */
+export function agreementPoint(line: string) {
+  const at = line.indexOf(": ");
+  return at > 0 && at < 24 ? { title: line.slice(0, at), text: line.slice(at + 2) } : { title: "", text: line };
 }
 
 export const MONITORING_PRIVATE_APPS = /(1password|keepass|bitwarden|lastpass|dashlane|nordpass|proton ?pass|enpass|roboform|keeper ?(password|security)|password manager)/i;

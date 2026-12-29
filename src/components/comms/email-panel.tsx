@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Archive, ArrowLeft, ChevronLeft, ChevronRight, Eye, FileText, Forward, Inbox, Loader2, Mail, MailOpen, Paperclip,
+  Archive, ArrowLeft, ChevronLeft, ChevronRight, FileText, Forward, Inbox, Loader2, Mail, MailOpen, Paperclip,
   PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Star, Trash2, Undo2, Unplug,
 } from "lucide-react";
 import { disconnectMailAccountAction, getGmailConnectUrlAction } from "@/app/email-actions";
@@ -124,9 +124,6 @@ export function EmailPanel({
               <button type="button" disabled={pending} onClick={() => void disconnect(account)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-rose-600"><Unplug className="size-3.5" /> Disconnect</button>
             </div>
           </div>
-          {mailSetup.adminVisible && account.provider === "imap" ? (
-            <p className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]"><Eye className="size-3.5 shrink-0" /> Admins can view this company mailbox. They can&apos;t send or delete emails from it.</p>
-          ) : null}
           <Mailbox
             key={`${account.id}-${version}`}
             account={account}

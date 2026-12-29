@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { CheckCircle2, Download, Eye, FileText, Loader2, MonitorUp, PauseCircle, X } from "lucide-react";
+import { Activity, Check, CheckCircle2, Clock, Download, FileText, Hand, Loader2, Monitor, MonitorUp, PauseCircle, ShieldCheck, X } from "lucide-react";
 import { useMailConfirm } from "@/components/comms/mail-confirm";
 import { shareLive, snapshot } from "@/lib/monitoring/live-client";
 import {
-  HEARTBEAT_MS, IDLE_AFTER_MS, MONITORING_REFRESH_EVENT, describeDevice, isMonitoredPath, isPrivatePage, monitoringPage, withinWorkHours,
+  HEARTBEAT_MS, IDLE_AFTER_MS, MONITORING_REFRESH_EVENT, agreementPoint, describeDevice, isMonitoredPath, isPrivatePage, monitoringPage, withinWorkHours,
   type ActivityState, type MonitoringStatus,
 } from "@/lib/monitoring/policy";
 
@@ -14,6 +14,13 @@ const PRIVATE_KEY = "gg-monitoring-private";
 const SHARE_KEY = "gg-monitoring-share";
 const SHOT_KEY = "gg-monitoring-last-shot";
 const TAB = Math.random().toString(36).slice(2);
+const POINT_ICONS: Record<string, typeof Clock> = {
+  When: Clock,
+  "Work activity": Activity,
+  Screen: Monitor,
+  Privacy: ShieldCheck,
+  "Your choice": Hand,
+};
 
 async function call<T>(url: string, body?: unknown) {
   const response = await fetch(url, {
@@ -354,7 +361,7 @@ function Agent({ pathname }: { pathname: string }) {
   async function withdraw() {
     const ok = await confirm({
       title: "Withdraw this agreement?",
-      message: "Monitoring will stop now. Records already collected are kept until an admin deletes them.",
+      message: "Monitoring will stop now. Records already collected are kept.",
       confirmLabel: "Withdraw",
       icon: PauseCircle,
       danger: true,
@@ -400,8 +407,10 @@ function Agent({ pathname }: { pathname: string }) {
   const covered = sharing || elsewhere;
   const prompt = running && shareable && !covered && !skipped && !busy && panel !== "agreement";
   const windows = describeDevice(navigator.userAgent).os === "Windows";
-  const primary = "inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white disabled:opacity-50";
-  const secondary = "inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]";
+  const primary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm shadow-[var(--accent)]/30 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none";
+  const secondary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50";
+  const overlay = "fixed inset-0 flex items-end justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:items-center sm:p-4";
+  const dialog = "flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg-card)] shadow-2xl";
 
   return (
     <>
@@ -414,52 +423,52 @@ function Agent({ pathname }: { pathname: string }) {
           setChecked(false);
           setPanel(panel === "none" ? (status.state === "consent" ? "agreement" : "details") : "none");
         }}
-        className="fixed bottom-3 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] shadow-lg md:left-auto md:right-3 md:translate-x-0"
+        className="fixed bottom-3 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-lg transition hover:border-[var(--accent)] md:left-auto md:right-3 md:translate-x-0"
       >
         <span className={`size-2 rounded-full ${status.state === "consent" || (running && shareable && !covered) ? "bg-amber-500" : running ? "bg-emerald-500" : "bg-slate-400"}`} />
         {status.state === "consent" ? "Monitoring agreement" : running ? (covered ? "Monitoring on · Screen shared" : shareable ? "Monitoring on · Screen not shared" : "Monitoring on") : "Monitoring paused"}
       </button>
 
       {prompt ? (
-        <div className="fixed inset-0 z-[84] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-labelledby="monitoring-share-title" className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-6 shadow-2xl">
-            <span className="flex size-11 items-center justify-center rounded-xl bg-[var(--accent)]/12 text-[var(--accent)]"><MonitorUp className="size-5" /></span>
-            <div>
-              <h2 id="monitoring-share-title" className="text-base font-bold text-[var(--text-primary)]">Share your screen to start work</h2>
-              <p className="mt-1.5 text-sm leading-5 text-[var(--text-secondary)]">
-                Choose <strong>Entire screen</strong> when your browser asks. Your screen stays shared until you check out. Keep this portal tab open while you work.
+        <div className={`${overlay} z-[84]`}>
+          <div role="dialog" aria-modal="true" aria-labelledby="monitoring-share-title" className={`${dialog} max-w-md`}>
+            <div className="overflow-y-auto bg-gradient-to-b from-[var(--accent)]/10 to-transparent px-6 pb-6 pt-8 text-center">
+              <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)] ring-8 ring-[var(--accent)]/5"><MonitorUp className="size-6" /></span>
+              <h2 id="monitoring-share-title" className="mt-5 text-lg font-bold text-[var(--text-primary)]">Share your screen to start work</h2>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--text-secondary)]">
+                Choose <strong className="text-[var(--text-primary)]">Entire screen</strong> when your browser asks, and keep this portal tab open while you work.
               </p>
+              {message ? <p role="status" className="mt-4 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">{message}</p> : null}
+              <div className="mt-6 grid grid-cols-2 gap-2.5">
+                <button type="button" onClick={() => { setSkipped(true); setMessage(null); }} className={secondary}>Not now</button>
+                <button type="button" autoFocus disabled={asking} onClick={() => void startSharing()} className={primary}>{asking ? <Loader2 className="size-4 animate-spin" /> : <MonitorUp className="size-4" />} Share screen</button>
+              </div>
+              <button type="button" onClick={() => setPanel("agreement")} className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"><FileText className="size-3.5" /> View agreement</button>
             </div>
-            {message ? <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{message}</p> : null}
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => { setSkipped(true); setMessage(null); }} className={secondary}>Not now</button>
-              <button type="button" autoFocus disabled={asking} onClick={() => void startSharing()} className={primary}>{asking ? <Loader2 className="size-4 animate-spin" /> : <MonitorUp className="size-4" />} Share screen</button>
-            </div>
-            <button type="button" onClick={() => setPanel("agreement")} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]"><FileText className="size-3.5" /> View agreement</button>
           </div>
         </div>
       ) : null}
 
       {panel === "details" && status.state === "agreed" && !prompt ? (
-        <section aria-label="Work monitoring" className="fixed bottom-14 left-1/2 z-50 max-h-[80vh] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 space-y-3 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-2xl md:left-auto md:right-3 md:translate-x-0">
+        <section aria-label="Work monitoring" className="fixed bottom-14 left-1/2 z-50 max-h-[80vh] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 space-y-3.5 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-2xl md:left-auto md:right-3 md:translate-x-0">
           <header className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Work monitoring</h3>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{status.paused ?? "Your work activity is being monitored for admins."}</p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{status.paused ?? "Your work activity is being monitored."}</p>
             </div>
             <button type="button" aria-label="Close monitoring panel" onClick={() => setPanel("none")} className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"><X className="size-4" /></button>
           </header>
           {settings.screenshotsEnabled && !status.paused ? (
             sharing ? (
-              <div className="space-y-2">
-                <p className="flex items-start gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="size-4 shrink-0" /> Your screen is shared with admins until you check out.</p>
+              <div className="space-y-2.5">
+                <p className="flex items-start gap-2 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="size-4 shrink-0" /> Your screen is shared until you check out.</p>
                 <button type="button" onClick={() => { stopSharing(); setSkipped(true); void beat(); }} className={`${secondary} w-full`}>Stop sharing screen</button>
               </div>
             ) : elsewhere ? (
-              <p className="flex items-start gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="size-4 shrink-0" /> Your screen is shared from another portal tab.</p>
+              <p className="flex items-start gap-2 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="size-4 shrink-0" /> Your screen is shared from another portal tab.</p>
             ) : shareable ? (
-              <div className="space-y-2">
-                <p className="text-xs text-[var(--text-secondary)]">Choose <strong>Entire screen</strong> when your browser asks. Admins can view your shared screen live, and a screenshot is saved every {settings.screenshotMinutes} minutes.</p>
+              <div className="space-y-2.5">
+                <p className="text-xs leading-5 text-[var(--text-secondary)]">Choose <strong className="text-[var(--text-primary)]">Entire screen</strong> when your browser asks.</p>
                 <button type="button" disabled={asking} onClick={() => void startSharing()} className={`${primary} w-full`}><MonitorUp className="size-4" /> Share screen for monitoring</button>
               </div>
             ) : (
@@ -467,54 +476,67 @@ function Agent({ pathname }: { pathname: string }) {
             )
           ) : null}
           {settings.desktopEnabled && windows ? (
-            <div className="space-y-2 border-t border-[var(--border)] pt-3">
+            <div className="space-y-2.5 border-t border-[var(--border)] pt-3.5">
               <p className="text-xs font-semibold text-[var(--text-primary)]">GG Work Monitor</p>
               {connected ? (
                 <p className="flex items-start gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="size-4 shrink-0" /> Connected{connected.computer ? ` on ${connected.computer}` : ""}.</p>
               ) : (
-                <p className="text-xs text-[var(--text-secondary)]">Install this on your work computer to record the apps and browser tabs you use during work.</p>
+                <p className="text-xs leading-5 text-[var(--text-secondary)]">Install this on your work computer to record the apps and browser tabs you use during work.</p>
               )}
-              <button type="button" disabled={busy} onClick={() => void downloadDesktop()} className={`${secondary} inline-flex w-full gap-2`}><Download className="size-4" /> {connected ? "Download again" : "Download for Windows"}</button>
+              <button type="button" disabled={busy} onClick={() => void downloadDesktop()} className={`${secondary} w-full`}><Download className="size-4" /> {connected ? "Download again" : "Download for Windows"}</button>
             </div>
           ) : null}
-          {message ? <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{message}</p> : null}
-          <button type="button" onClick={() => setPanel("agreement")} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]"><FileText className="size-3.5" /> View agreement</button>
+          {message ? <p role="status" className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{message}</p> : null}
+          <button type="button" onClick={() => setPanel("agreement")} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"><FileText className="size-3.5" /> View agreement</button>
         </section>
       ) : null}
 
       {panel === "agreement" ? (
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-labelledby="monitoring-agreement-title" className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-2xl">
-            <header className="flex items-center gap-3 border-b border-[var(--border)] p-5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/12 text-[var(--accent)]"><Eye className="size-5" /></span>
-              <div>
-                <h2 id="monitoring-agreement-title" className="text-base font-bold text-[var(--text-primary)]">Work monitoring agreement</h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {status.state === "agreed" ? `Accepted ${new Date(status.acceptedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : "Please read this before you start work."}
+        <div className={`${overlay} z-[85]`}>
+          <div role="dialog" aria-modal="true" aria-labelledby="monitoring-agreement-title" className={`${dialog} max-w-lg`}>
+            <header className="flex shrink-0 items-center gap-3.5 border-b border-[var(--border)] bg-gradient-to-r from-[var(--accent)]/12 via-[var(--accent)]/5 to-transparent px-5 py-4 sm:px-6">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30"><ShieldCheck className="size-5" /></span>
+              <div className="min-w-0">
+                <h2 id="monitoring-agreement-title" className="text-base font-bold text-[var(--text-primary)] sm:text-lg">Work monitoring agreement</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  {status.state === "agreed" ? `Accepted ${new Date(status.acceptedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : "Please review this before you start work."}
                 </p>
               </div>
             </header>
-            <ul className="space-y-2.5 overflow-y-auto p-5 text-sm leading-5 text-[var(--text-secondary)]">
-              {status.agreement.map((line) => (
-                <li key={line} className="flex gap-2.5"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--accent)]" />{line}</li>
-              ))}
+            <ul className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 sm:px-6">
+              {status.agreement.map((line) => {
+                const point = agreementPoint(line);
+                const Icon = POINT_ICONS[point.title] ?? CheckCircle2;
+                return (
+                  <li key={line} className="flex gap-3.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/10 text-[var(--accent)]"><Icon className="size-4" aria-hidden /></span>
+                    <div className="min-w-0">
+                      {point.title ? <p className="text-sm font-semibold text-[var(--text-primary)]">{point.title}</p> : null}
+                      <p className="mt-0.5 text-[13px] leading-5 text-[var(--text-secondary)]">{point.text}</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
-            <footer className="space-y-3 border-t border-[var(--border)] p-5">
-              {message ? <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">{message}</p> : null}
+            <footer className="shrink-0 space-y-3 border-t border-[var(--border)] bg-[var(--bg-surface)] px-5 py-4 sm:px-6">
+              {message ? <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-300">{message}</p> : null}
               {status.state === "consent" ? (
                 <>
-                  <label className="flex items-start gap-2 text-sm font-medium text-[var(--text-primary)]">
-                    <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
+                  <label className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm font-medium text-[var(--text-primary)] transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--accent)] ${checked ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)]/60"}`}>
+                    <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} className="sr-only" />
+                    <span aria-hidden className={`flex size-5 shrink-0 items-center justify-center rounded-md border transition ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--text-muted)]"}`}>
+                      {checked ? <Check className="size-3.5" strokeWidth={3} /> : null}
+                    </span>
                     I have read and agree to this work monitoring.
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <button type="button" disabled={busy} onClick={later} className={secondary}>Not now</button>
                     <button type="button" disabled={!checked || busy} onClick={() => void decide("accept")} className={primary}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} {settings.screenshotsEnabled && canShare() ? "Agree and share" : "Agree"}</button>
                   </div>
                 </>
               ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" disabled={busy} onClick={() => void withdraw()} className="inline-flex h-10 items-center justify-center rounded-xl border border-rose-500/40 px-4 text-sm font-semibold text-rose-600 dark:text-rose-300">Withdraw</button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button type="button" disabled={busy} onClick={() => void withdraw()} className="inline-flex h-11 items-center justify-center rounded-xl border border-rose-500/40 px-4 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-300">Withdraw</button>
                   <button type="button" onClick={() => setPanel("details")} className={secondary}>Close</button>
                 </div>
               )}

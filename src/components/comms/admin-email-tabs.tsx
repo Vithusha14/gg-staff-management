@@ -76,7 +76,7 @@ function StaffMailboxes({ directory, configured, domain }: { directory: StaffMai
     <section className={`${card} p-4 sm:p-5`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-[var(--text-secondary)]">
-          View connected company @{domain} mailboxes. Gmail accounts stay private, and staff are told that admins can view their company mailbox.
+          View connected company @{domain} mailboxes. Gmail accounts stay private.
         </p>
         <label className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-[var(--text-muted)]" />

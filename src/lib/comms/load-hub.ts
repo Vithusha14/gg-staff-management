@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { ADMIN_VIEWABLE_MAIL_ROLES, getCompanyMailConfig, getGmailOAuthConfig } from "@/lib/email/config";
+import { getCompanyMailConfig, getGmailOAuthConfig } from "@/lib/email/config";
 import type { MailSetup } from "@/lib/email/types";
 import { hasDelegationContext } from "@/lib/supabase/impersonation";
 import { getPositionDefinition } from "@/lib/positions/catalog";
@@ -73,7 +73,6 @@ export async function loadCommunicationsHubData(
     gmailConfigured: getGmailOAuthConfig().configured,
     blocked: await hasDelegationContext(),
     suggestedEmail: company.domains.includes(own.split("@")[1] ?? "") ? own : "",
-    adminVisible: ADMIN_VIEWABLE_MAIL_ROLES.includes(role),
     staffMailHref: role === "admin" ? "/admin/communications/email?view=staff" : null,
   };
 
