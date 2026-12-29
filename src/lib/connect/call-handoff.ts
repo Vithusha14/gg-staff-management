@@ -7,8 +7,15 @@ const store = globalThis as typeof globalThis & { __ggHandoff?: Handoff | null }
 
 export function callMedia(video: boolean): MediaStreamConstraints {
   return {
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    video,
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: { ideal: 1 },
+      sampleRate: { ideal: 48000 },
+      voiceIsolation: true,
+    } as MediaTrackConstraints,
+    video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } : false,
   };
 }
 

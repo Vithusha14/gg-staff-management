@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { buildIceConfig } from "@/lib/connect/ice";
+import { loadIceConfig } from "@/lib/connect/ice";
 import { LIVE_TIMEOUT_MS, MONITORING_UPDATE, monitoringDate } from "@/lib/monitoring/policy";
 import {
   MonitoringUnavailable, endLiveView, getMonitoringStatus, guarded, loadMonitoringSettings, logMonitoringView,
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
       const sessions = (sessionsResult.data ?? []).map((row) => ({
         id: String(row.id), offered: Boolean(row.offer), answer: (row.answer as string | null) ?? null, relay: Boolean(row.relay),
       }));
-      return monitoringJson({ sessions, iceServers: sessions.some((item) => !item.offered && !item.relay) ? buildIceConfig().iceServers : undefined });
+      return monitoringJson({ sessions, iceServers: sessions.some((item) => !item.offered && !item.relay) ? (await loadIceConfig()).iceServers : undefined });
     });
   }
 
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
         await db.from(TABLE).delete().eq("id", row.data.id);
         return monitoringJson({ error: "Live view could not be started." }, 500);
       }
-      return monitoringJson({ id: String(row.data.id), iceServers: buildIceConfig().iceServers });
+      return monitoringJson({ id: String(row.data.id), iceServers: (await loadIceConfig()).iceServers });
     }
 
     if (body.action === "stop") {

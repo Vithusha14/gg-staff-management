@@ -88,7 +88,6 @@ export type ConnectCall = {
   title?: string | null;
   notes?: string | null;
   recordingMs?: number;
-  transcriptLines?: number;
 };
 
 export type ConnectReaction = { emoji: string; userId: string };

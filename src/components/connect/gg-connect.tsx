@@ -7,6 +7,7 @@ import {
   BellRing,
   GraduationCap,
   Hash,
+  Loader2,
   Lock,
   Megaphone,
   MessageSquare,
@@ -25,7 +26,7 @@ import {
 import { CallEventCard, CallLogLine, describeCall, isLiveCall, type LiveCallActions } from "@/components/connect/call-history";
 import { CallHistory } from "@/components/connect/call-history-page";
 import { MeetingChat, logMeetingEvent, type MeetingChatSummary } from "@/components/connect/meeting-chat";
-import { canTranscribeInBackground, pauseTranscription, transcribeCalls } from "@/lib/connect/transcription";
+import { callIceConfig, prepareMicrophone } from "@/lib/connect/call-audio";
 import { CallRoom } from "@/components/connect/call-room";
 import { IncomingCallCard } from "@/components/connect/incoming-call-card";
 import { getPositionLabel } from "@/lib/positions/catalog";
@@ -102,6 +103,11 @@ export function GgConnect({
   const [boot, setBoot] = useState<ConnectBootstrap | null>(initial);
   const [chosenId, setChosenId] = useState<string | null>(initialChannelId);
   const [messages, setMessages] = useState<ConnectMessage[]>([]);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+  const refreshing = useRef<Promise<void> | null>(null);
+  const refreshAgain = useRef(false);
   const [detail, setDetail] = useState<ConnectDetail>({ members: [], pins: [] });
   const [pane, setPane] = useState<"list" | "thread" | "info">(initialChannelId || isStudent ? "thread" : "list");
   const [section, setSection] = useState<"chat" | "calls" | "teams">("chat");
@@ -144,10 +150,13 @@ export function GgConnect({
   const callPush = useCallPush();
   const [answerId, setAnswerId] = useState<string | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [searchHits, setSearchHits] = useState<{ id: string; channelId: string; body: string; senderId: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const typingTimer = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(null);
+  const openedRef = useRef<string | null>(null);
+  const loadedRef = useRef<string | null>(null);
   const playedMissed = useRef<string | null>(null);
   const refreshedCall = useRef<string | null>(null);
   const knownChannels = useRef(new Set<string>());
@@ -210,14 +219,31 @@ export function GgConnect({
     setBoot((value) => (value ? { ...value, calls: [...value.calls, ...calls] } : value));
   }
 
-  async function refresh() {
-    const { data, error: rpcError } = await supabase.rpc("chat_bootstrap");
+  function refresh() {
+    if (refreshing.current) {
+      refreshAgain.current = true;
+      return refreshing.current;
+    }
+    refreshing.current = (async () => {
+      try {
+        do {
+          refreshAgain.current = false;
+          await reload();
+        } while (refreshAgain.current);
+      } finally {
+        refreshing.current = null;
+      }
+    })();
+    return refreshing.current;
+  }
+
+  async function reload() {
+    const [{ data, error: rpcError }, history] = await Promise.all([supabase.rpc("chat_bootstrap"), loadHistory()]);
     if (rpcError) {
       setError(rpcError.message);
       return;
     }
     const next = parseBootstrap(data);
-    const history = await loadHistory();
     if (history) next.calls = history;
     setBoot(next);
     const visible = new Set(next.channels.map((channel) => channel.id));
@@ -271,28 +297,38 @@ export function GgConnect({
     setPane("thread");
   }
 
+  async function loadChannel(channelId: string) {
+    void supabase.rpc("chat_mark_read", { target: channelId }).then(() => undefined);
+    const [messageRes, detailRes] = await Promise.all([
+      supabase.rpc("chat_messages", { target: channelId, before: null }),
+      supabase.rpc("chat_channel_detail", { target: channelId }),
+    ]);
+    if (selectedIdRef.current !== channelId) return;
+    if (messageRes.error) {
+      setError(messageRes.error.message);
+      if (loadedRef.current !== channelId) setMessages([]);
+      void refresh();
+    } else setMessages(parseMessages(messageRes.data));
+    loadedRef.current = channelId;
+    if (!detailRes.error) setDetail(parseDetail(detailRes.data));
+    setLoadedId(channelId);
+    setBoot((current) =>
+      current?.channels.some((channel) => channel.id === channelId && channel.unread)
+        ? { ...current, channels: current.channels.map((channel) => (channel.id === channelId ? { ...channel, unread: 0 } : channel)) }
+        : current,
+    );
+  }
+
   async function openChannel(channelId: string, mobile = true) {
     setMeetingChatId(null);
+    selectedIdRef.current = channelId;
     setChosenId(channelId);
     setSection("chat");
     if (mobile) setPane("thread");
     setReplyTo(null);
     setEditing(null);
-    const [messageRes, detailRes] = await Promise.all([
-      supabase.rpc("chat_messages", { target: channelId, before: null }),
-      supabase.rpc("chat_channel_detail", { target: channelId }),
-      supabase.rpc("chat_mark_read", { target: channelId }),
-    ]);
-    if (messageRes.error) {
-      setError(messageRes.error.message);
-      void refresh();
-    } else setMessages(parseMessages(messageRes.data));
-    if (!detailRes.error) setDetail(parseDetail(detailRes.data));
-    setBoot((current) =>
-      current
-        ? { ...current, channels: current.channels.map((channel) => (channel.id === channelId ? { ...channel, unread: 0 } : channel)) }
-        : current,
-    );
+    openedRef.current = channelId;
+    await loadChannel(channelId);
   }
 
   useEffect(() => {
@@ -305,20 +341,14 @@ export function GgConnect({
 
   useEffect(() => {
     if (!selectedId || setupNeeded) return;
-    let cancelled = false;
-    void Promise.all([
-      supabase.rpc("chat_messages", { target: selectedId, before: null }),
-      supabase.rpc("chat_channel_detail", { target: selectedId }),
-      supabase.rpc("chat_mark_read", { target: selectedId }),
-    ]).then(([messageRes, detailRes]) => {
-      if (cancelled) return;
-      if (messageRes.error) setError(messageRes.error.message);
-      else setMessages(parseMessages(messageRes.data));
-      if (!detailRes.error) setDetail(parseDetail(detailRes.data));
-    });
+    if (openedRef.current === selectedId) return;
+    openedRef.current = selectedId;
+    void loadChannel(selectedId);
     return () => {
-      cancelled = true;
+      if (openedRef.current === selectedId) openedRef.current = null;
     };
+    // loadChannel only reads the selected conversation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, setupNeeded, supabase]);
 
   useEffect(() => {
@@ -335,7 +365,8 @@ export function GgConnect({
   }, []);
 
   useEffect(() => {
-    if (setupNeeded) return;
+    // The first load follows the stale call cleanup below.
+    if (setupNeeded || historyTick === 0) return;
     let cancelled = false;
     void Promise.resolve().then(loadHistory).then((calls) => {
       if (cancelled || !calls) return;
@@ -368,22 +399,9 @@ export function GgConnect({
     };
   }, [setupNeeded, isStudent, supabase, historyTick, live?.id]);
 
-  const inCall = Boolean(live);
   useEffect(() => {
-    pauseTranscription(inCall);
-    return () => pauseTranscription(false);
-  }, [inCall]);
-  useEffect(() => {
-    if (!recordsReady || isStudent || inCall || !canTranscribeInBackground()) return;
-    const first = window.setTimeout(() => transcribeCalls(), 8000);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") transcribeCalls();
-    }, 120_000);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-    };
-  }, [recordsReady, isStudent, inCall]);
+    if (!setupNeeded) void callIceConfig();
+  }, [setupNeeded]);
 
   useEffect(() => {
     let timer = 0;
@@ -430,19 +448,30 @@ export function GgConnect({
       if (canBeat) beat();
     }, 20000);
     // Reassignment is not broadcast, so access is rechecked periodically.
+    let lastRefresh = Date.now();
+    const refreshNow = () => {
+      lastRefresh = Date.now();
+      void refresh();
+    };
     const accessTimer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, 30000);
-    const onFocus = () => void refresh();
+      if (document.visibilityState === "visible" && !streamRef.current) refreshNow();
+    }, 45000);
+    const onFocus = () => {
+      if (!streamRef.current && Date.now() - lastRefresh > 15000) refreshNow();
+    };
     window.addEventListener("focus", onFocus);
+    let messageTimer = 0;
     const channel = supabase
       .channel(liveTopic(`gg-connect-${me.id}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => {
-        const current = selectedIdRef.current;
-        if (current) void supabase.rpc("chat_messages", { target: current, before: null }).then(({ data }) => {
-          if (data && selectedIdRef.current === current) setMessages(parseMessages(data));
-        });
-        void refresh();
+        window.clearTimeout(messageTimer);
+        messageTimer = window.setTimeout(() => {
+          const current = selectedIdRef.current;
+          if (current) void supabase.rpc("chat_messages", { target: current, before: null }).then(({ data }) => {
+            if (data && selectedIdRef.current === current) setMessages(parseMessages(data));
+          });
+          refreshNow();
+        }, 300);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_presence" }, (payload) => {
         const row = payload.new as { user_id?: string; last_seen_at?: string };
@@ -473,6 +502,7 @@ export function GgConnect({
     return () => {
       window.clearInterval(timer);
       window.clearInterval(accessTimer);
+      window.clearTimeout(messageTimer);
       window.removeEventListener("focus", onFocus);
       void supabase.removeChannel(channel);
     };
@@ -522,9 +552,7 @@ export function GgConnect({
         return;
       }
     }
-    media.getAudioTracks().forEach((track) => {
-      track.enabled = true;
-    });
+    prepareMicrophone(media);
     setError(null);
     dismissIncomingCall(call.id);
     if (call.kind === "meeting") logMeetingEvent(call.id, "reconnected");
@@ -550,10 +578,13 @@ export function GgConnect({
     void (async () => {
       try {
         const saved = rememberedCall(me.id);
-        if (saved) await supabase.rpc("chat_call_heartbeat", { target: saved });
-        await supabase.rpc("chat_close_stale_calls");
+        try {
+          if (saved) await supabase.rpc("chat_call_heartbeat", { target: saved });
+          await supabase.rpc("chat_close_stale_calls");
+        } finally {
+          if (!cancelled) setHistoryTick((current) => current + 1);
+        }
         if (cancelled) return;
-        setHistoryTick((current) => current + 1);
         if (!saved) return;
         const call = await findOngoingCall(me.id);
         if (cancelled || call === undefined) return;
@@ -582,7 +613,6 @@ export function GgConnect({
     setHistoryTick((current) => current + 1);
   }, [ongoingKey]);
 
-  const streamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
     streamRef.current = stream;
   }, [stream]);
@@ -598,9 +628,30 @@ export function GgConnect({
     let cancelled = false;
     let ringBase: number | null = null;
     let missedSeen = 0;
+    let pulling = false;
+    let pullAgain = false;
+    let settled = false;
     async function pull() {
-      const { data, error: readError } = await supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", callId).maybeSingle();
-      if (cancelled || readError) return;
+      if (pulling) {
+        pullAgain = true;
+        return;
+      }
+      pulling = true;
+      try {
+        do {
+          pullAgain = false;
+          await read();
+        } while (pullAgain && !cancelled);
+      } finally {
+        pulling = false;
+      }
+    }
+    async function read() {
+      const [{ data, error: readError }, { data: participants, error: peopleError }] = await Promise.all([
+        supabase.from("chat_calls").select("id, channel_id, kind, status, started_by, started_at, ended_at, created_at").eq("id", callId).maybeSingle(),
+        supabase.from("chat_call_participants").select("user_id, state, joined_at, left_at").eq("call_id", callId),
+      ]);
+      if (cancelled || readError || peopleError) return;
       if (!data) {
         forgetCall(me.id);
         setStream((current) => {
@@ -612,8 +663,6 @@ export function GgConnect({
         void refresh();
         return;
       }
-      const { data: participants } = await supabase.from("chat_call_participants").select("user_id, state, joined_at, left_at").eq("call_id", callId);
-      if (cancelled) return;
       const call = toCall(data, participants ?? []);
       const mine = call.participants.find((person) => person.userId === me.id);
       const ringLimit = RING_TIMEOUT_MS[call.kind === "meeting" ? "meeting" : "call"];
@@ -650,10 +699,21 @@ export function GgConnect({
         setHistoryTick((current) => current + 1);
         return;
       }
-      setLive((current) => (current && current.id === callId ? { ...current, startedAt: call.startedAt, participants: call.participants, kind: call.kind } : current));
+      settled = call.status === "active" && !call.participants.some((person) => person.state === "ringing");
+      setLive((current) => {
+        if (!current || current.id !== callId) return current;
+        const same = current.startedAt === call.startedAt && current.kind === call.kind
+          && current.participants.length === call.participants.length
+          && call.participants.every((person) => current.participants.some((item) => item.userId === person.userId && item.state === person.state));
+        return same ? current : { ...current, startedAt: call.startedAt, participants: call.participants, kind: call.kind };
+      });
     }
     void pull();
-    const timer = window.setInterval(() => void pull(), 1500);
+    let polls = 0;
+    const timer = window.setInterval(() => {
+      polls += 1;
+      if (!settled || polls % 3 === 0) void pull();
+    }, 1500);
     const heartbeat = () => {
       rememberCall(me.id, callId);
       void supabase.rpc("chat_call_heartbeat", { target: callId }).then(() => undefined);
@@ -683,7 +743,7 @@ export function GgConnect({
         void supabase.from("chat_typing").select("user_id, updated_at").eq("channel_id", selectedId).then(({ data }) => {
           const fresh = (data ?? [])
             .filter((row) => row.user_id !== me.id && Date.now() - new Date(String(row.updated_at)).getTime() < 4000)
-            .map((row) => names[String(row.user_id)] ?? (isStudent ? TEAM_FALLBACK_NAME : "Someone"));
+            .map((row) => namesRef.current[String(row.user_id)] ?? (isStudent ? TEAM_FALLBACK_NAME : "Someone"));
           setTyping(fresh);
         });
       })
@@ -691,7 +751,7 @@ export function GgConnect({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [selectedId, setupNeeded, supabase, me.id, names, isStudent]);
+  }, [selectedId, setupNeeded, supabase, me.id, isStudent]);
 
   const channels = boot?.channels ?? [];
   const selected = channels.find((channel) => channel.id === selectedId) ?? null;
@@ -810,6 +870,19 @@ export function GgConnect({
   }
 
   async function startCall(kind: "audio" | "video" | "meeting", channel: ConnectChannel, invitees: string[], meeting?: { title: string; agenda: string }) {
+    if (startingRef.current || live) return;
+    startingRef.current = true;
+    setStarting(true);
+    void callIceConfig();
+    try {
+      await placeNewCall(kind, channel, invitees, meeting);
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
+  }
+
+  async function placeNewCall(kind: "audio" | "video" | "meeting", channel: ConnectChannel, invitees: string[], meeting?: { title: string; agenda: string }) {
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("This browser does not support calls.");
       return;
@@ -832,9 +905,7 @@ export function GgConnect({
       setError("The microphone did not start, so the other person would not hear you. Allow the microphone and try again.");
       return;
     }
-    media.getAudioTracks().forEach((track) => {
-      track.enabled = true;
-    });
+    prepareMicrophone(media);
     // The database chooses who rings on a student conversation.
     const requested = channel.kind === "student" ? [] : invitees;
     const args = { target: channel.id, call_kind: kind, invitees: requested };
@@ -864,6 +935,7 @@ export function GgConnect({
     syncCallAlerts(String(data));
     setMeetingChatId(null);
     setStream(media);
+    setPane("thread");
     dismissIncomingCall(String(data));
     setLive({
       id: String(data),
@@ -887,6 +959,7 @@ export function GgConnect({
     stopRingtone();
     dismissIncomingCall(call.id);
     setAnswering(true);
+    void callIceConfig();
     const fail = (message: string, retry: boolean) => {
       setError(message);
       setAnswering(false);
@@ -909,18 +982,19 @@ export function GgConnect({
       media.getTracks().forEach((track) => track.stop());
       return fail("The microphone did not start, so the other person would not hear you. Allow the microphone and accept again.", true);
     }
-    media.getAudioTracks().forEach((track) => {
-      track.enabled = true;
-    });
+    prepareMicrophone(media);
     const { error: rpcError } = await supabase.rpc("chat_respond_call", { target: call.id, accept: true });
     if (rpcError) {
       media.getTracks().forEach((track) => track.stop());
       return fail(rpcError.message, false);
     }
-    const [{ data: callRow }, { data: joined }] = await Promise.all([
-      supabase.from("chat_calls").select("started_at").eq("id", call.id).maybeSingle(),
-      supabase.from("chat_call_participants").select("user_id, state").eq("call_id", call.id),
-    ]);
+    // A one-to-one call opens at once; the live call check fills in the exact details.
+    const [{ data: callRow }, { data: joined }] = call.kind === "meeting"
+      ? await Promise.all([
+          supabase.from("chat_calls").select("started_at").eq("id", call.id).maybeSingle(),
+          supabase.from("chat_call_participants").select("user_id, state").eq("call_id", call.id),
+        ])
+      : [{ data: null }, { data: null }];
     stopRingtone();
     setMeetingChatId(null);
     setStream(media);
@@ -1015,14 +1089,14 @@ export function GgConnect({
 
   async function finishCall(everyone: boolean) {
     if (!live) return;
+    const callId = live.id;
     forgetCall(me.id);
     await flushCallRecordings();
     stopStream();
-    await supabase.rpc("chat_end_call", { target: live.id, everyone });
-    syncCallAlerts(live.id);
+    await supabase.rpc("chat_end_call", { target: callId, everyone });
+    syncCallAlerts(callId);
     setLive(null);
     setHistoryTick((current) => current + 1);
-    void refresh();
   }
 
   async function endOngoingCall(call: ConnectCall) {
@@ -1091,6 +1165,7 @@ export function GgConnect({
   const ongoingFacts = ongoing ? describeCall(ongoing, me.id, names, now) : null;
   const ongoingWith = ongoing ? ongoingPeers(ongoing, me.id).map((id) => names[id] ?? fallbackName).join(", ") : "";
   const ongoingChannel = ongoing ? channels.find((channel) => channel.id === ongoing.channelId) : undefined;
+  const threadLoading = Boolean(selectedId) && loadedId !== selectedId;
   const threadItems = [
     ...messages.map((message) => ({ kind: "message" as const, at: message.createdAt, message, call: null as ConnectCall | null })),
     ...calls.filter((call) => call.channelId === selectedId).map((call) => ({ kind: "call" as const, at: call.createdAt, message: null as ConnectMessage | null, call })),
@@ -1203,9 +1278,9 @@ export function GgConnect({
           </div>
         </section>
       ) : null}
-      {answering ? (
-        <p role="status" className="mb-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-sm font-semibold">
-          Connecting your call...
+      {answering || starting ? (
+        <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 text-sm font-semibold">
+          <Loader2 className="size-4 animate-spin text-[var(--accent)]" /> {answering ? "Connecting your call..." : "Starting your call..."}
         </p>
       ) : null}
       {incoming ? (
@@ -1462,9 +1537,13 @@ export function GgConnect({
               </header>
               <MessageSearch supabase={supabase} onPick={(channelId) => void openChannel(channelId)} hits={searchHits} setHits={setSearchHits} />
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
-                <button type="button" className="text-xs font-semibold text-[var(--accent)]" onClick={() => void loadEarlier(selected.id)}>Load earlier</button>
-                {threadItems.length === 0 ? <p className="py-8 text-center text-sm text-[var(--text-muted)]">No messages yet. Say hello when you are ready.</p> : null}
-                {threadItems.map((item) => {
+                {threadLoading ? (
+                  <p role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--text-muted)]"><Loader2 className="size-4 animate-spin" /> Loading messages…</p>
+                ) : (
+                  <button type="button" className="text-xs font-semibold text-[var(--accent)]" onClick={() => void loadEarlier(selected.id)}>Load earlier</button>
+                )}
+                {!threadLoading && threadItems.length === 0 ? <p className="py-8 text-center text-sm text-[var(--text-muted)]">No messages yet. Say hello when you are ready.</p> : null}
+                {(threadLoading ? [] : threadItems).map((item) => {
                   if (item.kind === "call" && item.call) {
                     return <CallEventCard key={item.call.id} call={item.call} meId={me.id} names={names} now={now} onCallBack={(call) => void callBack(call)} liveActions={liveActions} />;
                   }

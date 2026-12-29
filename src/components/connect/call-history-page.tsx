@@ -377,7 +377,7 @@ export function CallHistory({
                           )}
                         </div>
                         {meeting && isAdmin ? <MeetingDetail call={call} names={allNames} now={now} /> : null}
-                        {canRecord ? <CallRecord callId={call.id} names={allNames} isAdmin={isAdmin} finished={!live} onChanged={onChanged} /> : null}
+                        {canRecord ? <CallRecord callId={call.id} isAdmin={isAdmin} finished={!live} onChanged={onChanged} /> : null}
                       </div>
                     ) : null}
                   </li>

@@ -70,11 +70,11 @@ export function MeetingDetail({ call, names, now }: { call: ConnectCall; names: 
     };
     load();
     const timer = live ? window.setInterval(load, 5000) : 0;
-    window.addEventListener("gg-transcript-updated", load);
+    window.addEventListener("gg-call-records-changed", load);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      window.removeEventListener("gg-transcript-updated", load);
+      window.removeEventListener("gg-call-records-changed", load);
     };
   }, [call.id, live]);
 

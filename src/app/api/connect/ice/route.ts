@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/server";
-import { buildIceConfig } from "@/lib/connect/ice";
+import { loadIceConfig } from "@/lib/connect/ice";
 import { getLinkedStudentLead } from "@/lib/student/server";
 
 export async function GET() {
@@ -11,5 +11,5 @@ export async function GET() {
   if (result.profile.role === "student" && !(await getLinkedStudentLead(result.profile.id))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json(buildIceConfig());
+  return NextResponse.json(await loadIceConfig(), { headers: { "Cache-Control": "private, no-store" } });
 }
