@@ -99,7 +99,7 @@ export async function loadStaffMonitoring(date: string): Promise<MonitoringData>
   const supabase = await createClient();
   const historyStart = addDays(date, -6);
 
-  const [profilesRes, attendanceRes, presenceRes, historyRes] = await Promise.all([
+  const [profilesRes, attendanceRes, presenceRes, historyRes, checkinsRes] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, first_name, last_name, work_email, username, job_title, department, position_code, role, employment_status")
@@ -117,6 +117,7 @@ export async function loadStaffMonitoring(date: string): Promise<MonitoringData>
       .gte("work_date", historyStart)
       .lte("work_date", date)
       .limit(5000),
+    supabase.from("attendance").select("employee_id, check_in_at, check_out_at").eq("work_date", date).limit(1000),
   ]);
 
   const profiles = ((profilesRes.data ?? []) as Row[]).filter(
@@ -126,6 +127,18 @@ export async function loadStaffMonitoring(date: string): Promise<MonitoringData>
   for (const r of (attendanceRes.data ?? []) as Row[]) {
     const id = str(r.user_id);
     if (id) attendance.set(id, r);
+  }
+  // Check-in and check-out are first recorded in attendance; the daily row can lag behind or be missing.
+  for (const r of (checkinsRes.error ? [] : checkinsRes.data ?? []) as Row[]) {
+    const id = str(r.employee_id);
+    if (!id) continue;
+    const daily = attendance.get(id);
+    attendance.set(id, {
+      ...daily,
+      user_id: id,
+      check_in_at: daily?.check_in_at ?? r.check_in_at,
+      check_out_at: r.check_out_at ?? daily?.check_out_at ?? null,
+    });
   }
   const presenceMap = new Map<string, Row>();
   for (const r of (presenceRes.data ?? []) as Row[]) {

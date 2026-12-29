@@ -2,18 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { History, Mail, MessageCircle, MessagesSquare, Phone } from "lucide-react";
+import { History, Mail, MessageCircle, MessagesSquare, Phone, Users } from "lucide-react";
 import { EmailPanel } from "@/components/comms/email-panel";
 import { HistoryPanel } from "@/components/comms/history-panel";
 import { VoiceCallsPanel } from "@/components/comms/voice-calls-panel";
 import { WhatsAppPanel } from "@/components/comms/whatsapp-panel";
 import type {
-  CommEmailMessage,
   CommEmailTemplate,
   CommHistoryItem,
   CommLead,
   HubMailAccount,
 } from "@/lib/comms/load-hub";
+import type { MailSetup } from "@/lib/email/types";
 
 type CentreTab = "whatsapp" | "voice" | "email" | "history";
 
@@ -29,10 +29,9 @@ export function CommunicationCentre({
   currentUserName,
   mailAccounts,
   leads,
-  emailMessages,
   templates,
   history,
-  gmailConfigured,
+  mailSetup,
   initialTab,
   gmailFlash,
   connectHref = "/workspace/team-chat",
@@ -41,10 +40,9 @@ export function CommunicationCentre({
   currentUserName: string;
   mailAccounts: HubMailAccount[];
   leads: CommLead[];
-  emailMessages: CommEmailMessage[];
   templates: CommEmailTemplate[];
   history: CommHistoryItem[];
-  gmailConfigured: boolean;
+  mailSetup: MailSetup;
   initialTab?: string | null;
   gmailFlash?: string | null;
   connectHref?: string;
@@ -96,15 +94,21 @@ export function CommunicationCentre({
       {tab === "whatsapp" ? <WhatsAppPanel leads={leads} /> : null}
       {tab === "voice" ? <VoiceCallsPanel /> : null}
       {tab === "email" ? (
-        <EmailPanel
-          leads={leads}
-          mailAccounts={mailAccounts}
-          messages={emailMessages}
-          templates={templates}
-          staffName={currentUserName}
-          gmailConfigured={gmailConfigured}
-          gmailFlash={gmailFlash}
-        />
+        <div className="space-y-3">
+          {mailSetup.staffMailHref && !mailSetup.blocked ? (
+            <Link href={mailSetup.staffMailHref} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]">
+              <Users className="size-3.5" /> View staff mailboxes
+            </Link>
+          ) : null}
+          <EmailPanel
+            leads={leads}
+            mailAccounts={mailAccounts}
+            templates={templates}
+            staffName={currentUserName}
+            mailSetup={mailSetup}
+            gmailFlash={gmailFlash}
+          />
+        </div>
       ) : null}
       {tab === "history" ? <HistoryPanel items={history} /> : null}
     </div>

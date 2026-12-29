@@ -24,6 +24,7 @@ import {
   Package,
   LayoutDashboard,
   ListTodo,
+  Mail,
   MapPin,
   MessageSquare,
   MessagesSquare,
@@ -37,7 +38,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getPositionDefinition, type PositionCode } from "./catalog";
-import { commonModulePaths } from "./paths";
+import { commonModulePaths, emailPath } from "./paths";
 import type { AppRole } from "@/lib/auth/types";
 
 export type PortalNavItem = {
@@ -103,6 +104,7 @@ export function getPortalNavGroups(
       { label: "Leave Management", href: common.leave, icon: CalendarClock },
       { label: "Company Events", href: common.events, icon: CalendarDays },
       { label: "Communication Centre", href: common.communications, icon: MessageSquare },
+      { label: "Email", href: emailPath({ role, positionCode }), icon: Mail },
       { label: "GG Connect", href: "/workspace/team-chat", icon: MessagesSquare },
       { label: "Notifications", href: common.notifications, icon: Bell },
       { label: "My Profile", href: common.profile, icon: UserRound },
@@ -162,6 +164,7 @@ function legacyPositionGroups(
   role: AppRole,
 ): PortalNavGroup[] {
   const common = commonModulePaths(role);
+  const email = emailPath({ role, positionCode });
 
   if (positionCode === "coo") {
     return [
@@ -361,7 +364,7 @@ function legacyPositionGroups(
           { label: "Dashboard", href: "/portal/comms-coordinator", icon: LayoutDashboard },
           { label: "Key Tasks", href: common.tasks, icon: ListTodo },
           { label: "Meetings", href: "/portal/comms-coordinator/meetings", icon: CalendarDays },
-          { label: "Email / Comms", href: common.communications, icon: MessageSquare },
+          { label: "Email / Comms", href: email, icon: Mail },
           { label: "Document Registry", href: "/portal/comms-coordinator/documents", icon: FileText },
           { label: "Daily Report", href: "/portal/comms-coordinator/reports", icon: ChartNoAxesCombined },
         ],

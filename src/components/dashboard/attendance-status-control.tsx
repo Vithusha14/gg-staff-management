@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Briefcase, Clock3, Coffee, Square } from "lucide-react";
 import { checkOutTodayAction, setWorkStatusAction } from "@/app/presence-actions";
+import { MONITORING_REFRESH_EVENT } from "@/lib/monitoring/policy";
 import type { WorkStatus } from "@/lib/presence/types";
 
 const STATUS_CHIPS: { id: WorkStatus; label: string }[] = [
@@ -79,6 +80,7 @@ export function AttendanceStatusControl({
               ? "Status set to On break."
               : res.message,
         );
+        window.dispatchEvent(new Event(MONITORING_REFRESH_EVENT));
         router.refresh();
       } else {
         setMsg(res.message);
@@ -112,6 +114,7 @@ export function AttendanceStatusControl({
         }
         setMsg(res.ok ? "Status set to checked out." : res.message);
       }
+      window.dispatchEvent(new Event(MONITORING_REFRESH_EVENT));
       router.refresh();
     });
   }

@@ -48,6 +48,10 @@ function usesEmployeePortal(subject: ModulePathSubject): boolean {
   );
 }
 
+export function emailPath(subject: ModulePathSubject) {
+  return `${commonModulePaths(subject).communications}/email`;
+}
+
 export function commonModulePaths(subject: ModulePathSubject) {
   const role = typeof subject === "string" ? subject : subject.role;
   if (role === "hr_manager" && usesEmployeePortal(subject)) {

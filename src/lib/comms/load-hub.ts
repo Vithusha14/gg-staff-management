@@ -1,6 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
-import { getGmailOAuthConfig } from "@/lib/email/config";
-import type { AppRole } from "@/lib/auth/types";
+import { getCompanyMailConfig, getGmailOAuthConfig } from "@/lib/email/config";
+import type { MailSetup } from "@/lib/email/types";
+import { hasDelegationContext } from "@/lib/supabase/impersonation";
+import { getPositionDefinition } from "@/lib/positions/catalog";
+import type { AppRole, AuthenticatedProfile } from "@/lib/auth/types";
+
+export function commRoleLabel(profile: Pick<AuthenticatedProfile, "role" | "positionCode">) {
+  const position = getPositionDefinition(profile.positionCode)?.name;
+  if (position) return position;
+  return profile.role === "admin" ? "Admin" : profile.role === "hr_manager" ? "HR" : "Staff";
+}
 
 export type HubMailAccount = {
   id: string;
@@ -19,24 +28,6 @@ export type CommLead = {
   status: string;
   assigned_to: string | null;
   student_user_id: string | null;
-};
-
-export type CommEmailMessage = {
-  id: string;
-  lead_id: string | null;
-  email_account_id: string;
-  gmail_message_id: string | null;
-  gmail_thread_id: string | null;
-  direction: string;
-  status: string;
-  sender: string;
-  recipient: string;
-  subject: string;
-  body_text: string | null;
-  snippet: string | null;
-  sent_at: string | null;
-  received_at: string | null;
-  created_at: string;
 };
 
 export type CommEmailTemplate = {
@@ -70,9 +61,20 @@ export function legacyChatRedirect(tab: string | null, lead: string | null) {
 export async function loadCommunicationsHubData(
   currentUserId: string,
   role: AppRole,
+  options: { email?: string | null; history?: boolean } = {},
 ) {
   const supabase = await createClient();
-  const gmailConfigured = getGmailOAuthConfig().configured;
+  const company = getCompanyMailConfig();
+  const own = options.email?.trim().toLowerCase() ?? "";
+  const mailSetup: MailSetup = {
+    companyConfigured: company.configured,
+    companyDomains: company.domains,
+    webmailUrl: company.webmail,
+    gmailConfigured: getGmailOAuthConfig().configured,
+    blocked: await hasDelegationContext(),
+    suggestedEmail: company.domains.includes(own.split("@")[1] ?? "") ? own : "",
+    staffMailHref: role === "admin" ? "/admin/communications/email?view=staff" : null,
+  };
 
   const leadsQuery =
     role === "staff"
@@ -92,7 +94,7 @@ export async function loadCommunicationsHubData(
           .order("updated_at", { ascending: false })
           .limit(150);
 
-  const [mailRes, leadsRes, emailMsgRes, templatesRes] =
+  const [mailRes, leadsRes, templatesRes] =
     await Promise.all([
       supabase
         .from("comm_mail_accounts")
@@ -100,14 +102,6 @@ export async function loadCommunicationsHubData(
         .eq("user_id", currentUserId)
         .order("created_at", { ascending: false }),
       leadsQuery,
-      supabase
-        .from("comm_email_messages")
-        .select(
-          "id, lead_id, email_account_id, gmail_message_id, gmail_thread_id, direction, status, sender, recipient, subject, body_text, snippet, sent_at, received_at, created_at",
-        )
-        .eq("staff_id", currentUserId)
-        .order("created_at", { ascending: false })
-        .limit(100),
       supabase
         .from("comm_email_templates")
         .select("id, template_name, subject, body")
@@ -136,29 +130,6 @@ export async function loadCommunicationsHubData(
     student_user_id: (l.student_user_id as string | null) ?? null,
   }));
 
-  const emailMessages: CommEmailMessage[] = (
-    (emailMsgRes.error ? [] : emailMsgRes.data) ?? []
-  ).map((m) => {
-    const row = m as Record<string, unknown>;
-    return {
-      id: String(row.id),
-      lead_id: (row.lead_id as string | null) ?? null,
-      email_account_id: String(row.email_account_id),
-      gmail_message_id: (row.gmail_message_id as string | null) ?? null,
-      gmail_thread_id: (row.gmail_thread_id as string | null) ?? null,
-      direction: String(row.direction),
-      status: String(row.status),
-      sender: String(row.sender ?? ""),
-      recipient: String(row.recipient ?? ""),
-      subject: String(row.subject ?? ""),
-      body_text: (row.body_text as string | null) ?? null,
-      snippet: (row.snippet as string | null) ?? null,
-      sent_at: (row.sent_at as string | null) ?? null,
-      received_at: (row.received_at as string | null) ?? null,
-      created_at: String(row.created_at),
-    };
-  });
-
   const templates: CommEmailTemplate[] = (
     (templatesRes.error ? [] : templatesRes.data) ?? []
   ).map((t) => {
@@ -173,7 +144,7 @@ export async function loadCommunicationsHubData(
 
   const leadIds = leads.map((l) => l.id);
   let history: CommHistoryItem[] = [];
-  if (leadIds.length > 0) {
+  if (leadIds.length > 0 && options.history !== false) {
     const { data: followups } = await supabase
       .from("lead_followups")
       .select("id, lead_id, interaction_type, notes, outcome, next_followup_at, created_at")
@@ -198,9 +169,8 @@ export async function loadCommunicationsHubData(
   return {
     mailAccounts,
     leads,
-    emailMessages,
     templates,
     history,
-    gmailConfigured,
+    mailSetup,
   };
 }

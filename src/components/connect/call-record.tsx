@@ -1,24 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Headphones, Loader2, Lock, Pause, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
+import { Download, Headphones, Loader2, Lock, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { RECORDING_BUCKET } from "@/lib/connect/call-recorder";
-import { canTranscribeInBackground, transcribeCalls, useTranscriptionStatus } from "@/lib/connect/transcription";
 
 type Segment = { id: string; path: string; mime: string; startedAt: string; durationMs: number };
-type Line = { id: string; speakerId: string | null; body: string; spokenAt: string; editedAt: string | null };
-type RecordData = { title: string | null; notes: string | null; updatedAt: string | null; pendingTranscripts?: number; recordings: Segment[]; transcript: Line[] };
+type RecordData = { title: string | null; notes: string | null; updatedAt: string | null; recordings: Segment[] };
 
 export function CallRecord({
   callId,
-  names,
   isAdmin,
   finished,
   onChanged,
 }: {
   callId: string;
-  names: Record<string, string>;
   isAdmin: boolean;
   finished: boolean;
   onChanged: () => void;
@@ -30,7 +26,6 @@ export function CallRecord({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
-  const [lineEdit, setLineEdit] = useState<{ id: string; body: string } | null>(null);
   const [confirm, setConfirm] = useState<"recording" | "call" | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -39,37 +34,18 @@ export function CallRecord({
     void supabase.rpc("chat_call_record", { target: callId }).then(({ data: result, error: rpcError }) => {
       if (cancelled) return;
       if (rpcError || !result) setError(rpcError?.message ?? "This call record could not be loaded.");
-      else setData(result as RecordData);
+      else {
+        setError(null);
+        setData(result as RecordData);
+      }
     });
+    const changed = () => setVersion((value) => value + 1);
+    window.addEventListener("gg-call-records-changed", changed);
     return () => {
       cancelled = true;
+      window.removeEventListener("gg-call-records-changed", changed);
     };
   }, [callId, supabase, version]);
-
-  const transcription = useTranscriptionStatus();
-  const pending = data?.pendingTranscripts ?? 0;
-  const transcribing = transcription.callId === callId;
-  const requested = useRef(false);
-
-  useEffect(() => {
-    const updated = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === callId) setVersion((value) => value + 1);
-    };
-    window.addEventListener("gg-transcript-updated", updated);
-    return () => window.removeEventListener("gg-transcript-updated", updated);
-  }, [callId]);
-
-  useEffect(() => {
-    if (!finished || !pending || requested.current || !canTranscribeInBackground()) return;
-    requested.current = true;
-    transcribeCalls(callId);
-  }, [finished, pending, callId]);
-
-  useEffect(() => {
-    if (!finished || !pending || transcribing) return;
-    const timer = window.setInterval(() => setVersion((value) => value + 1), 8000);
-    return () => window.clearInterval(timer);
-  }, [finished, pending, transcribing]);
 
   async function run(action: () => PromiseLike<{ error: { message: string } | null; data?: unknown }>, reload = true) {
     setBusy(true);
@@ -100,7 +76,13 @@ export function CallRecord({
   }
 
   if (!data) {
-    return <p className="mt-3 text-xs text-[var(--text-muted)]">{error ?? "Loading call record…"}</p>;
+    return error ? (
+      <p className="mt-3 text-xs text-[var(--text-muted)]">
+        {error} <button type="button" onClick={() => { setError(null); setVersion((value) => value + 1); }} className="font-semibold text-[var(--accent)]">Try again</button>
+      </p>
+    ) : (
+      <p role="status" className="mt-3 flex items-center gap-1.5 text-xs text-[var(--text-muted)]"><Loader2 className="size-3.5 animate-spin" /> Loading call record…</p>
+    );
   }
 
   return (
@@ -155,71 +137,6 @@ export function CallRecord({
       ) : (
         <p className="text-xs text-[var(--text-muted)]">No recording is available for this call.</p>
       )}
-
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Transcript</p>
-          {finished && pending > 0 && !transcribing ? (
-            <button type="button" onClick={() => transcribeCalls(callId, true)} className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
-              <RefreshCw className="size-3" /> {transcription.error ? "Retry transcript" : "Create transcript"}
-            </button>
-          ) : null}
-          {isAdmin && finished && data.recordings.length > 0 && pending === 0 && data.pendingTranscripts !== undefined ? (
-            <button type="button" disabled={busy} onClick={() => {
-              if (!window.confirm("Replace this transcript with a new one from the recording?")) return;
-              void run(() => supabase.rpc("chat_admin_reset_transcript", { target: callId })).then((ok) => { if (ok) transcribeCalls(callId, true); });
-            }} className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-              <RefreshCw className="size-3" /> Regenerate
-            </button>
-          ) : null}
-        </div>
-        {transcribing ? (
-          <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-            <Loader2 className="size-3.5 animate-spin" /> Creating transcript from the recording… {Math.max(0, data.recordings.length - pending)} of {data.recordings.length} done
-          </p>
-        ) : pending > 0 ? (
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {!finished ? "The transcript is created from the recording after the call ends." : transcription.error ? `The transcript could not be created: ${transcription.error}` : "The transcript for this recording is being prepared."}
-          </p>
-        ) : null}
-        {data.transcript.length === 0 ? (
-          pending > 0 ? null : (
-            <p className="mt-1 text-xs text-[var(--text-muted)]">{data.recordings.length ? "No speech was found in this recording." : "No transcript is available for this call."}</p>
-          )
-        ) : (
-          <ol className="mt-2 max-h-72 space-y-2 overflow-y-auto pr-1">
-            {data.transcript.map((line) => (
-              <li key={line.id} className="rounded-xl bg-[var(--bg-card)] px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold">
-                    {(line.speakerId && names[line.speakerId]) || "Participant"}
-                    <span className="ml-2 font-normal text-[var(--text-muted)]">{new Date(line.spokenAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
-                    {line.editedAt ? <span className="ml-2 font-normal text-[var(--text-muted)]">edited</span> : null}
-                  </p>
-                  {isAdmin && lineEdit?.id !== line.id ? (
-                    <span className="flex gap-1">
-                      <button type="button" aria-label="Edit transcript line" onClick={() => setLineEdit({ id: line.id, body: line.body })} className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"><Pencil className="size-3" /></button>
-                      <button type="button" aria-label="Delete transcript line" disabled={busy} onClick={() => void run(() => supabase.rpc("chat_admin_update_transcript", { line: line.id, content: "" }))} className="rounded p-1 text-[var(--text-muted)] hover:text-rose-600"><Trash2 className="size-3" /></button>
-                    </span>
-                  ) : null}
-                </div>
-                {isAdmin && lineEdit?.id === line.id ? (
-                  <form className="mt-1 flex gap-2" onSubmit={(event) => {
-                    event.preventDefault();
-                    void run(() => supabase.rpc("chat_admin_update_transcript", { line: line.id, content: lineEdit.body })).then((ok) => { if (ok) setLineEdit(null); });
-                  }}>
-                    <input autoFocus value={lineEdit.body} maxLength={2000} onChange={(event) => setLineEdit({ id: line.id, body: event.target.value })} className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1 text-sm" />
-                    <button type="submit" disabled={busy} className="text-xs font-semibold text-[var(--accent)]">Save</button>
-                    <button type="button" onClick={() => setLineEdit(null)} className="text-xs font-semibold">Cancel</button>
-                  </form>
-                ) : (
-                  <p className="mt-0.5 text-sm leading-6">{line.body}</p>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
 
       {data.updatedAt ? <p className="text-[11px] text-[var(--text-muted)]">Updated by admin {new Date(data.updatedAt).toLocaleString()}</p> : null}
 
@@ -283,8 +200,19 @@ function RecordingPlayer({ segments, callId }: { segments: Segment[]; callId: st
       if (audio.src !== url) {
         audio.src = url;
         await new Promise<void>((resolve, reject) => {
-          audio.onloadedmetadata = () => resolve();
-          audio.onerror = () => reject(new Error("This recording could not be played."));
+          const timer = window.setTimeout(() => {
+            audio.removeAttribute("src");
+            reject(new Error("This recording took too long to load. Try again."));
+          }, 15_000);
+          audio.onloadedmetadata = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+          audio.onerror = () => {
+            window.clearTimeout(timer);
+            audio.removeAttribute("src");
+            reject(new Error("This recording could not be played."));
+          };
         });
       }
       audio.currentTime = startMs / 1000;
@@ -362,7 +290,7 @@ function RecordingPlayer({ segments, callId }: { segments: Segment[]; callId: st
           }}
           className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white disabled:opacity-60"
         >
-          {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+          {loading ? <Loader2 className="size-4 animate-spin" /> : playing ? <Pause className="size-4" /> : <Play className="size-4" />}
         </button>
         <div className="min-w-0 flex-1">
           <input type="range" aria-label="Recording position" min={0} max={Math.max(total, 1)} step={500} value={position} onChange={(event) => seek(Number(event.target.value))} className="w-full accent-[var(--accent)]" />

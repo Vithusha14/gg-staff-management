@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
+import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Phone, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
 import { MeetingChat, logMeetingEvent } from "@/components/connect/meeting-chat";
 import { initials } from "@/components/connect/incoming-call-card";
 import { createClient } from "@/lib/supabase/client";
@@ -9,6 +9,7 @@ import type { IceServer } from "@/lib/connect/ice";
 import { liveTopic } from "@/lib/connect/incoming-calls";
 import { CallRecorder } from "@/lib/connect/call-recorder";
 import { RING_TIMEOUT_MS } from "@/lib/connect/call-session";
+import { callIceConfig, prioritiseAudio, saveCallVolume, savedCallVolume, tuneSpeech } from "@/lib/connect/call-audio";
 
 type VideoMode = "off" | "camera" | "screen";
 
@@ -39,6 +40,7 @@ type Link = {
   held: RTCIceCandidateInit[];
   pending: RTCIceCandidateInit[];
   createdAt: number;
+  changedAt: number;
 };
 
 function token() {
@@ -91,6 +93,8 @@ export function CallRoom({
   const [now, setNow] = useState(() => Date.now());
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [hearing, setHearing] = useState(false);
+  const [volume, setVolume] = useState(savedCallVolume);
+  const [weak, setWeak] = useState(false);
   const peerKey = peerIds.join(",");
   const links = useRef(new Map<string, Link>());
   const iceServers = useRef<IceServer[]>([{ urls: "stun:stun.l.google.com:19302" }]);
@@ -135,7 +139,8 @@ export function CallRoom({
     let cancelled = false;
     const seen = new Set<string>();
     const chains = new Map<string, Promise<void>>();
-    const outbox = new Map<string, Promise<void>>();
+    const outbox = new Map<string, { kind: SignalRow["kind"]; payload: object }[]>();
+    const sending = new Map<string, Promise<void>>();
     const remoteSids = new Map<string, string>();
     const greeted = new Set<string>();
     const orphans = new Map<string, RTCIceCandidateInit[]>();
@@ -146,21 +151,35 @@ export function CallRoom({
 
     const initiates = (peerId: string) => (kind === "meeting" ? me < peerId : placeCall);
 
+    // Signals queued together go out in one request, in order.
+    async function drain(peerId: string) {
+      await Promise.resolve();
+      while (!cancelled && outbox.get(peerId)?.length) {
+        const batch = outbox.get(peerId)!.splice(0);
+        const rows = batch.map((item) => ({ call_id: callId, sender_id: me, recipient_id: peerId, kind: item.kind, payload: { ...item.payload, sid } }));
+        let { error: insertError } = await supabase.from("chat_signals").insert(rows);
+        if (insertError && !cancelled) {
+          await new Promise((resolve) => window.setTimeout(resolve, 400));
+          if (cancelled) break;
+          ({ error: insertError } = await supabase.from("chat_signals").insert(rows));
+        }
+        if (insertError && !cancelled && batch.some((item) => item.kind !== "ice")) setError(insertError.message);
+      }
+      sending.delete(peerId);
+    }
+
     function send(peerId: string, signal: SignalRow["kind"], payload: object) {
-      const previous = outbox.get(peerId) ?? Promise.resolve();
-      const next = previous.then(async () => {
-        if (cancelled) return;
-        const { error: insertError } = await supabase.from("chat_signals").insert({
-          call_id: callId,
-          sender_id: me,
-          recipient_id: peerId,
-          kind: signal,
-          payload: { ...payload, sid },
+      const queue = outbox.get(peerId) ?? [];
+      queue.push({ kind: signal, payload });
+      outbox.set(peerId, queue);
+      let running = sending.get(peerId);
+      if (!running) {
+        running = drain(peerId).catch(() => {
+          sending.delete(peerId);
         });
-        if (insertError && !cancelled && signal !== "ice") setError(insertError.message);
-      });
-      outbox.set(peerId, next.catch(() => undefined));
-      return next;
+        sending.set(peerId, running);
+      }
+      return running;
     }
 
     // Control messages travel as tagged ICE rows, which need no extra signal type.
@@ -188,8 +207,8 @@ export function CallRoom({
 
     function open(peerId: string, remote: string, gen: string) {
       drop(peerId);
-      const pc = new RTCPeerConnection({ iceServers: iceServers.current });
-      const link: Link = { pc, remote, gen, video: null, described: false, held: [], pending: orphans.get(gen) ?? [], createdAt: Date.now() };
+      const pc = new RTCPeerConnection({ iceServers: iceServers.current, bundlePolicy: "max-bundle" });
+      const link: Link = { pc, remote, gen, video: null, described: false, held: [], pending: orphans.get(gen) ?? [], createdAt: Date.now(), changedAt: Date.now() };
       orphans.delete(gen);
       connections.set(peerId, link);
       pc.onicecandidate = (event) => {
@@ -203,16 +222,18 @@ export function CallRoom({
         const stream = new MediaStream([event.track]);
         if (event.track.kind === "audio") {
           setRemoteAudio((current) => ({ ...current, [peerId]: stream }));
-          recorderRef.current?.addTrack(event.track, peerId);
+          recorderRef.current?.addTrack(event.track);
         } else {
           setRemoteVideo((current) => ({ ...current, [peerId]: stream }));
         }
       };
       pc.onconnectionstatechange = () => {
         if (cancelled || connections.get(peerId) !== link) return;
+        link.changedAt = Date.now();
         setStates((current) => ({ ...current, [peerId]: pc.connectionState }));
         if (pc.connectionState === "connected") {
           setError(null);
+          void prioritiseAudio(pc);
           void control(peerId, { control: "media", to: remote, video: mediaRef.current.localMode() });
         }
       };
@@ -235,8 +256,7 @@ export function CallRoom({
       // A video lane is always opened so screen sharing works without renegotiating.
       link.video = link.pc.addTransceiver("video", { direction: "sendrecv", streams: [localStream] });
       await link.video.sender.replaceTrack(mediaRef.current.localVideoTrack());
-      const offer = await link.pc.createOffer();
-      await link.pc.setLocalDescription(offer);
+      await setTuned(link.pc, await link.pc.createOffer());
       await describe(peerId, link, "offer");
     }
 
@@ -267,7 +287,9 @@ export function CallRoom({
         if (payload.video) setRemoteModes((current) => ({ ...current, [peerId]: payload.video! }));
         if (typeof payload.canRecord === "boolean") setCannotRecord((current) => ({ ...current, [peerId]: !payload.canRecord }));
         if (initiates(peerId)) {
-          if (!link || link.remote !== payload.sid || link.pc.connectionState === "failed") await connect(peerId, payload.sid);
+          const state = link?.pc.connectionState;
+          const lost = link && !payload.reply && ((state === "disconnected" && Date.now() - link.changedAt > 5000) || (state === "connecting" && Date.now() - link.createdAt > 12000));
+          if (!link || link.remote !== payload.sid || state === "failed" || lost) await connect(peerId, payload.sid);
         } else {
           if (link && link.remote !== payload.sid) drop(peerId);
           if (!payload.reply || known !== payload.sid) hello(peerId, true);
@@ -295,8 +317,7 @@ export function CallRoom({
             await transceiver.sender.replaceTrack(mediaRef.current.localVideoTrack());
           }
         }
-        const answer = await next.pc.createAnswer();
-        await next.pc.setLocalDescription(answer);
+        await setTuned(next.pc, await next.pc.createAnswer());
         await describe(peerId, next, "answer");
         await flush(next);
         return;
@@ -334,19 +355,28 @@ export function CallRoom({
       chains.set(peerId, next);
     }
 
+    let loading = false;
     async function loadSignals() {
-      let request = supabase
-        .from("chat_signals")
-        .select("id, sender_id, recipient_id, kind, payload, created_at")
-        .eq("call_id", callId)
-        .eq("recipient_id", me)
-        .order("created_at", { ascending: true });
-      if (cursor) request = request.gte("created_at", cursor);
-      const { data } = await request;
-      const rows = (data ?? []) as (SignalRow & { created_at: string })[];
-      for (const row of rows) {
-        cursor = row.created_at;
-        queueSignal(row);
+      if (loading) return;
+      loading = true;
+      try {
+        let request = supabase
+          .from("chat_signals")
+          .select("id, sender_id, recipient_id, kind, payload, created_at")
+          .eq("call_id", callId)
+          .eq("recipient_id", me)
+          .order("created_at", { ascending: true });
+        // Overlap slightly so a signal saved a moment late is not missed.
+        if (cursor) request = request.gte("created_at", new Date(Math.max(floor, Date.parse(cursor) - 2000)).toISOString());
+        const { data } = await request;
+        const rows = ((data ?? []) as (SignalRow & { created_at: string })[])
+          .sort((x, y) => Date.parse(x.created_at) - Date.parse(y.created_at) || SIGNAL_ORDER[x.kind] - SIGNAL_ORDER[y.kind]);
+        for (const row of rows) {
+          if (!cursor || Date.parse(row.created_at) >= Date.parse(cursor)) cursor = row.created_at;
+          queueSignal(row);
+        }
+      } finally {
+        loading = false;
       }
     }
 
@@ -359,37 +389,46 @@ export function CallRoom({
           queueSignal(payload.new as SignalRow);
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED" && configReady) void loadSignals();
+      });
 
+    let floor = 0;
     let replay = 0;
     let tick = 0;
     void (async () => {
-      try {
-        const response = await fetch("/api/connect/ice");
-        const body = (await response.json()) as { iceServers?: IceServer[]; turnConfigured?: boolean; error?: string };
-        if (!response.ok) throw new Error(body.error || "Call setup could not be loaded.");
-        if (cancelled) return;
-        iceServers.current = body.iceServers ?? iceServers.current;
-        setTurnConfigured(Boolean(body.turnConfigured));
-      } catch {
-        if (cancelled) return;
-        setTurnConfigured(false);
-      }
-      // Signals from before this page opened belong to an earlier session.
-      const { data: latest } = await supabase
-        .from("chat_signals")
-        .select("id, created_at")
-        .eq("call_id", callId)
-        .eq("recipient_id", me)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const [config, { data: recent }] = await Promise.all([
+        callIceConfig(),
+        supabase
+          .from("chat_signals")
+          .select("id, sender_id, recipient_id, kind, payload, created_at")
+          .eq("call_id", callId)
+          .eq("recipient_id", me)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ]);
       if (cancelled) return;
-      if (latest) {
-        cursor = String(latest.created_at);
-        seen.add(String(latest.id));
+      iceServers.current = config.iceServers;
+      setTurnConfigured(config.turnConfigured);
+      // Signals from before this page opened belong to an earlier session.
+      const before = (recent ?? []) as (SignalRow & { created_at: string })[];
+      if (before[0]) {
+        cursor = String(before[0].created_at);
+        floor = Date.parse(cursor);
+      }
+      const latestHello = new Map<string, SignalRow>();
+      for (const row of before) {
+        if (row.payload?.control === "hello" && !latestHello.has(row.sender_id) && Date.now() - Date.parse(row.created_at) < 15_000) {
+          latestHello.set(row.sender_id, row);
+        }
+        seen.add(String(row.id));
       }
       configReady = true;
+      // A peer that greeted just before this page was ready is answered straight away.
+      for (const row of latestHello.values()) {
+        seen.delete(String(row.id));
+        queueSignal(row);
+      }
       for (const row of early.splice(0)) queueSignal(row);
       controlRef.current = {
         greet: (peerId) => {
@@ -407,21 +446,23 @@ export function CallRoom({
         tick += 1;
         const peers = peersRef.current.filter((peerId) => peerId !== me);
         const unsettled = peers.filter((peerId) => connections.get(peerId)?.pc.connectionState !== "connected");
-        if (unsettled.length > 0 || tick % 3 === 0) void loadSignals();
-        if (tick % 3 !== 0) return;
+        if (unsettled.length > 0 || tick % 4 === 0) void loadSignals();
+        if (tick % 2 !== 0) return;
         for (const peerId of unsettled) {
           const link = connections.get(peerId);
           const state = link?.pc.connectionState;
+          const age = link ? Date.now() - link.createdAt : 0;
           const stuck = !link || state === "failed" || state === "closed"
-            || (state === "new" && Date.now() - link.createdAt > 8000)
-            || ((state === "connecting" || state === "disconnected") && Date.now() - link.createdAt > 20000);
+            || (state === "new" && age > 6000)
+            || (state === "connecting" && age > 15000)
+            || (state === "disconnected" && Date.now() - link.changedAt > 8000);
           if (!stuck) continue;
           if (initiates(peerId) && link) {
             hello(peerId);
             const remote = remoteSids.get(peerId) ?? link.remote;
             const previous = chains.get(peerId) ?? Promise.resolve();
             chains.set(peerId, previous.then(() => (connections.get(peerId) === link ? connect(peerId, remote) : undefined)).catch(() => undefined));
-          } else {
+          } else if (!link || tick % 4 === 0) {
             hello(peerId);
           }
         }
@@ -445,22 +486,34 @@ export function CallRoom({
   }, [peerKey, iceReady]);
 
   useEffect(() => {
+    const last = new Map<string, { lost: number; received: number }>();
     const timer = window.setInterval(() => {
-      for (const { pc } of links.current.values()) {
+      for (const [peerId, { pc }] of links.current) {
         if (pc.connectionState !== "connected") continue;
         void pc.getStats().then((stats) => {
-          stats.forEach((report: { type: string; kind?: string; bytesReceived?: number }) => {
-            if (report.type === "inbound-rtp" && report.kind === "audio" && (report.bytesReceived ?? 0) > 0) setHearing(true);
+          stats.forEach((report: { type: string; kind?: string; bytesReceived?: number; packetsLost?: number; packetsReceived?: number; jitter?: number }) => {
+            if (report.type !== "inbound-rtp" || report.kind !== "audio" || (report.bytesReceived ?? 0) <= 0) return;
+            setHearing(true);
+            const lost = report.packetsLost ?? 0;
+            const received = report.packetsReceived ?? 0;
+            const before = last.get(peerId);
+            last.set(peerId, { lost, received });
+            if (!before || received < before.received) return;
+            const dropped = Math.max(0, lost - before.lost);
+            const total = dropped + (received - before.received);
+            setWeak((total > 20 && dropped / total > 0.08) || (report.jitter ?? 0) > 0.08);
           });
-        });
+        }).catch(() => undefined);
       }
-    }, 1500);
+    }, hearing ? 4000 : 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [hearing]);
 
   const inProgress = Boolean(startedAt) && peerIds.length > 0;
+  const [linked, setLinked] = useState(false);
+  if (!linked && Object.values(states).includes("connected")) setLinked(true);
   // If the usual recorder's browser cannot record, the next participant does.
-  const recordsCall = recordingEnabled && inProgress && (kind === "meeting"
+  const recordsCall = recordingEnabled && inProgress && linked && (kind === "meeting"
     ? peerIds.every((peerId) => me < peerId || cannotRecord[peerId])
     : placeCall || peerIds.every((peerId) => cannotRecord[peerId]));
 
@@ -473,9 +526,9 @@ export function CallRoom({
       return;
     }
     recorderRef.current = recorder;
-    localStream.getAudioTracks().forEach((track) => recorder.addTrack(track, me));
-    for (const [peerId, { pc }] of links.current) {
-      pc.getReceivers().forEach((receiver) => recorder.addTrack(receiver.track, peerId));
+    localStream.getAudioTracks().forEach((track) => recorder.addTrack(track));
+    for (const { pc } of links.current.values()) {
+      pc.getReceivers().forEach((receiver) => recorder.addTrack(receiver.track));
     }
     const resume = () => recorder.resume();
     window.addEventListener("pointerdown", resume);
@@ -655,9 +708,9 @@ export function CallRoom({
         <div><dt className="text-slate-400">Start time</dt><dd className="font-semibold">{startedAt ? formatClock(startedAt) : "-"}</dd></div>
         <div><dt className="text-slate-400">Minutes</dt><dd className="font-semibold">{minuteLabel}</dd></div>
       </dl>
-      {turnConfigured === false ? (
+      {turnConfigured === false && connection.includes("failed") ? (
         <p className="bg-amber-500/15 px-4 py-2 text-xs leading-5 text-amber-100">
-          A TURN server is not configured. This call uses a public STUN server only, so it can fail across different or restricted networks.
+          This network is blocking the call. Try another network, such as mobile data or a different Wi-Fi.
         </p>
       ) : null}
       {error ? <p className="bg-rose-500/20 px-4 py-2 text-xs text-rose-100">{error}</p> : null}
@@ -666,7 +719,11 @@ export function CallRoom({
           Tap here to hear the call. The browser blocked the sound.
         </button>
       ) : hearing && connection.includes("connected") ? (
-        <p className="bg-emerald-500/15 px-4 py-2 text-xs text-emerald-100">Call audio is on. You should hear the other person now.</p>
+        weak ? (
+          <p className="bg-amber-500/15 px-4 py-2 text-xs text-amber-100">The internet connection is weak, so the audio may break up.</p>
+        ) : (
+          <p className="bg-emerald-500/15 px-4 py-2 text-xs text-emerald-100">Call audio is on. You should hear the other person now.</p>
+        )
       ) : connection.includes("failed") ? (
         <p className="bg-rose-500/20 px-4 py-2 text-xs text-rose-100">The connection dropped. Trying to reconnect…</p>
       ) : peerIds.length > 0 ? (
@@ -729,6 +786,23 @@ export function CallRoom({
         <CallButton label={muted ? "Unmute" : "Mute"} onClick={() => void toggleMute()}>
           {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
         </CallButton>
+        <label title="Call volume" className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold">
+          <Volume2 className="size-4" aria-hidden />
+          <input
+            type="range"
+            aria-label="Call volume"
+            min={0.1}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              setVolume(next);
+              saveCallVolume(next);
+            }}
+            className="w-20 accent-sky-400"
+          />
+        </label>
         {kind !== "audio" ? (
           <CallButton label={cameraOn ? "Camera off" : "Camera on"} onClick={() => void toggleCamera()}>
             {cameraOn ? <Video className="size-4" /> : <VideoOff className="size-4" />}
@@ -761,6 +835,7 @@ export function CallRoom({
           <RemoteAudio
             key={peerId}
             stream={stream}
+            volume={volume}
             onNode={(node) => {
               if (node) audioNodes.current.set(peerId, node);
               else audioNodes.current.delete(peerId);
@@ -773,6 +848,16 @@ export function CallRoom({
     </section>
   );
 }
+
+async function setTuned(pc: RTCPeerConnection, description: RTCSessionDescriptionInit) {
+  try {
+    await pc.setLocalDescription({ type: description.type, sdp: tuneSpeech(description.sdp ?? "") });
+  } catch {
+    await pc.setLocalDescription(description);
+  }
+}
+
+const SIGNAL_ORDER: Record<SignalRow["kind"], number> = { offer: 0, answer: 1, ice: 2, hangup: 3 };
 
 function candidateOf(payload: SignalPayload): RTCIceCandidateInit {
   return {
@@ -819,23 +904,28 @@ function VideoTile({ label, stream, version = 0, contain = false, wide = false, 
 
 function RemoteAudio({
   stream,
+  volume,
   onNode,
   onBlocked,
   onPlaying,
 }: {
   stream: MediaStream;
+  volume: number;
   onNode: (node: HTMLAudioElement | null) => void;
   onBlocked: () => void;
   onPlaying: () => void;
 }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
+    if (ref.current) ref.current.volume = volume;
+  }, [volume]);
+  useEffect(() => {
     const node = ref.current;
     onNode(node);
     if (!node) return;
     node.srcObject = stream;
     node.muted = false;
-    node.volume = 1;
+    node.volume = volume;
     const play = () => {
       if (!node.paused) return;
       void node.play().then(onPlaying).catch((cause: unknown) => {

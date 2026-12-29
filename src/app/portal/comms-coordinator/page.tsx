@@ -5,6 +5,7 @@ import { FileText, ListTodo, MessageSquare } from "lucide-react";
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { commonModulePaths, requirePosition } from "@/lib/positions/access";
+import { emailPath } from "@/lib/positions/paths";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Comms Coordinator | Global Guidance" };
@@ -37,6 +38,7 @@ export default async function CommsCoordinatorDashboard() {
         {[
           ["My tasks", paths.taskBoard],
           ["Communication Centre", paths.communications],
+          ["Email", emailPath(profile)],
           ["Meetings", "/portal/comms-coordinator/meetings"],
           ["Document registry", "/portal/comms-coordinator/documents"],
           ["Daily report", "/portal/comms-coordinator/reports"],

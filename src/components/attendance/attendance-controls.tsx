@@ -7,6 +7,7 @@ import {
   checkOutAction,
   type AttendanceActionState,
 } from "@/app/attendance-actions";
+import { MONITORING_REFRESH_EVENT } from "@/lib/monitoring/policy";
 
 const initialState: AttendanceActionState = {};
 
@@ -59,7 +60,10 @@ export function CheckOutControl({
   }, [open]);
 
   useEffect(() => {
-    if (state.status === "success") setOpen(false);
+    if (state.status === "success") {
+      setOpen(false);
+      window.dispatchEvent(new Event(MONITORING_REFRESH_EVENT));
+    }
   }, [state.status]);
 
   useEffect(() => {

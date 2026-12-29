@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { PartnerCommForm } from "@/components/portal/bd-simple-forms";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requirePosition } from "@/lib/positions/access";
+import { OpenEmailLink } from "@/components/comms/open-email-link";
+import { emailPath } from "@/lib/positions/paths";
 import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
@@ -10,7 +12,7 @@ export const instant = false;
 export const metadata: Metadata = { title: "Partner Communications | Global Guidance" };
 
 export default async function BdPartnerCommsPage() {
-  await requirePosition(["head_bd_visa"]);
+  const profile = await requirePosition(["head_bd_visa"]);
   const supabase = await createClient();
   const [partnersRes, commsRes] = await Promise.all([
     supabase.from("bd_partners").select("id, name").eq("status", "active").order("name"),
@@ -31,6 +33,7 @@ export default async function BdPartnerCommsPage() {
         eyebrow="BD & Visa"
         title="Partner Communications"
         description="Topic, outcome and action items for partner conversations."
+        action={<OpenEmailLink href={emailPath(profile)} />}
       />
       <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
         <PartnerCommForm
