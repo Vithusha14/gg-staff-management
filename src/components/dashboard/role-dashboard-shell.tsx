@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { Bell, CalendarDays, ChevronDown, UserRound } from "lucide-react";
+import { CalendarDays, ChevronDown, UserRound } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
@@ -11,7 +11,7 @@ import {
   PortalNavigation,
 } from "@/components/dashboard/portal-navigation";
 import { ConnectCallAlert } from "@/components/connect/connect-call-alert";
-import { NotificationBadge } from "@/components/notifications/notification-badge";
+import { NotificationMenu } from "@/components/notifications/notification-menu";
 import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
@@ -181,14 +181,7 @@ async function RoleHeader({
 
               <span className="mx-0.5 hidden h-5 w-px bg-[var(--border)] sm:block" aria-hidden />
 
-              <Link
-                href={notificationsPath}
-                aria-label="Notifications"
-                className="relative flex size-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              >
-                <Bell aria-hidden="true" className="size-4" />
-                <NotificationBadge userId={profile.id} initial={unread} />
-              </Link>
+              <NotificationMenu userId={profile.id} initial={unread} href={notificationsPath} />
 
               {!isStudent ? (
                 <Link

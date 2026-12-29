@@ -6,14 +6,12 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Battery,
   Building2,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
   Clock,
   Globe,
-  ImageOff,
   MapPin,
   MessageSquare,
   Monitor,
@@ -22,9 +20,13 @@ import {
   ShieldCheck,
   UserX,
   Users,
-  Wifi,
 } from "lucide-react";
 import { StaffActivityCenter } from "@/components/activity/staff-activity-center";
+import { redirect } from "next/navigation";
+import { DeviceBoard, HistoryBoard, MonitoringSetup, PortalActivity, ScreenBoard, currentActivity, liveBlock, liveState } from "@/components/monitoring/admin-monitoring";
+import { AutoRefresh } from "@/components/monitoring/admin-controls";
+import { loadMonitoringOverview } from "@/lib/monitoring/admin";
+import { durationLabel, monitoringPersonPath } from "@/lib/monitoring/policy";
 import { ScreenshotImpersonationPanel } from "@/components/activity/screenshot-impersonation-panel";
 import { AutoSubmitForm } from "@/components/activity/auto-submit-form";
 import {
@@ -42,12 +44,14 @@ const pick = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 const TABS = [
   { id: "live", label: "Live View" },
+  { id: "screenshots", label: "Staff Screens" },
+  { id: "activity", label: "Activity" },
+  { id: "history", label: "History" },
   { id: "attendance", label: "Attendance" },
   { id: "location", label: "Location History" },
-  { id: "screenshots", label: "Screenshots" },
-  { id: "device", label: "Device Info" },
-  { id: "apps", label: "App Usage" },
+  { id: "device", label: "Devices & Apps" },
   { id: "reports", label: "Reports" },
+  { id: "monitoring", label: "Monitoring Setup" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -212,26 +216,11 @@ function ProgressRow({ icon, label, value, total, tone }: { icon: ReactNode; lab
   );
 }
 
-function Unavailable({ title, what }: { title: string; what: string }) {
-  return (
-    <section className={`${card} flex flex-col items-center gap-3 px-6 py-16 text-center`}>
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800">
-        <ImageOff className="h-6 w-6" aria-hidden />
-      </span>
-      <h3 className={`text-base font-bold ${strong}`}>{title} is not collected</h3>
-      <p className={`max-w-md text-sm leading-6 ${muted}`}>
-        This portal does not record {what}, so there is nothing to show here. Attendance, work mode, presence and daily
-        reports are available in the other tabs.
-      </p>
-    </section>
-  );
-}
-
 export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Params }) {
   const today = dayKey(new Date());
   const rawDate = pick(searchParams.date);
   const date = isValidDate(rawDate) ? rawDate : today;
-  const rawTab = pick(searchParams.tab);
+  const rawTab = pick(searchParams.tab) === "apps" ? "activity" : pick(searchParams.tab);
   const tab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "live";
   const impersonationNotice = pick(searchParams.impersonation);
   const q = (pick(searchParams.q) ?? "").trim().slice(0, 80);
@@ -239,7 +228,7 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
   const status = STATUS_FILTERS.some((f) => f.value === rawStatus) ? (rawStatus as string) : "all";
   const panel = pick(searchParams.panel) === "summary" ? "summary" : "info";
 
-  const data: MonitoringData = await loadStaffMonitoring(date);
+  const [data, overview]: [MonitoringData, Awaited<ReturnType<typeof loadMonitoringOverview>>] = await Promise.all([loadStaffMonitoring(date), loadMonitoringOverview(date)]);
   const { counts } = data;
 
   const href = (over: Record<string, string | undefined>) => {
@@ -273,6 +262,16 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
     filtered[0] ??
     data.staff[0] ??
     null;
+
+  if ((tab === "activity" || tab === "screenshots") && requested && data.staff.some((s) => s.id === requested)) {
+    redirect(monitoringPersonPath(requested, date === today ? undefined : date));
+  }
+  const monitor = { overview, staff: data.staff, date, today, href };
+  const tracked = selected ? overview?.summaries.get(selected.id) : undefined;
+  const device = selected ? overview?.devices.find((item) => item.userId === selected.id) : undefined;
+  const none = overview ? "No data yet" : "Not collected";
+  const liveNow = date === today ? liveState(tracked) : null;
+  const canWatch = Boolean(overview && selected && !liveBlock(overview, selected, date === today));
 
   const dateLabel = new Date(`${date}T12:00:00+05:30`).toLocaleDateString("en-GB", {
     timeZone: "Asia/Colombo",
@@ -391,7 +390,7 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
           return (
             <Link
               key={t.id}
-              href={href({ tab: t.id === "live" ? undefined : t.id })}
+              href={href({ tab: t.id === "live" ? undefined : t.id, ...(["activity", "screenshots", "history", "device", "monitoring"].includes(t.id) ? { staff: undefined } : {}) })}
               aria-current={active ? "page" : undefined}
               className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
                 active
@@ -417,6 +416,7 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
 
       {tab === "live" ? (
         <>
+          {date === today && overview?.settings.enabled ? <AutoRefresh /> : null}
           <div className="grid grid-cols-1 items-start gap-5 @4xl:grid-cols-2 @7xl:grid-cols-[1.05fr_1.2fr_1fr]">
             {/* Staff list */}
             <Panel
@@ -619,10 +619,10 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
                           label="Work Status"
                           value={selected.presence ? (PRESENCE_LABELS[selected.presence] ?? selected.presence) : "No update today"}
                         />
-                        <InfoCell icon={<MonitorSmartphone className="h-4 w-4" aria-hidden />} label="Device" value="Not collected" note />
-                        <InfoCell icon={<Wifi className="h-4 w-4" aria-hidden />} label="Network" value="Not collected" note />
-                        <InfoCell icon={<Globe className="h-4 w-4" aria-hidden />} label="Browser / App" value="Not collected" note />
-                        <InfoCell icon={<Battery className="h-4 w-4" aria-hidden />} label="Battery" value="Not collected" note />
+                        <InfoCell icon={<Monitor className="h-4 w-4" aria-hidden />} label={liveNow ? "Current Activity" : tracked ? "Last Activity" : "Portal Page"} value={tracked ? currentActivity(tracked, Boolean(liveNow)) : none} note={!tracked} />
+                        <InfoCell icon={<Clock className="h-4 w-4" aria-hidden />} label="Active on Portal" value={tracked ? durationLabel(tracked.active) : none} note={!tracked} />
+                        <InfoCell icon={<MonitorSmartphone className="h-4 w-4" aria-hidden />} label="Device" value={device ? `${device.os} · ${device.type}` : none} note={!device} />
+                        <InfoCell icon={<Globe className="h-4 w-4" aria-hidden />} label="Browser" value={device?.browser ?? none} note={!device} />
                       </div>
                     ) : (
                       <dl className="mt-4 space-y-3 text-sm">
@@ -654,6 +654,11 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
                       >
                         <MessageSquare className="h-3.5 w-3.5" aria-hidden /> Send message
                       </Link>
+                      {overview ? (
+                        <Link href={monitoringPersonPath(selected.id, date === today ? undefined : date)} className="w-full rounded-lg bg-sky-600 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-sky-700">
+                          {canWatch ? "Watch live screen and monitoring details" : "View monitoring details"}
+                        </Link>
+                      ) : null}
                     </div>
                   </>
                 )}
@@ -858,7 +863,7 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
 
       {tab === "reports" ? <StaffActivityCenter searchParams={{ date, staff: pick(searchParams.staff), view: pick(searchParams.view) }} /> : null}
       {tab === "screenshots" ? <>
-        <Unavailable title="Screenshots" what="screen captures from staff devices" />
+        <ScreenBoard {...monitor} />
         {impersonationNotice ? (
           <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
             {impersonationNotice === "not-configured"
@@ -870,8 +875,10 @@ export async function StaffMonitoring({ searchParams = {} }: { searchParams?: Pa
         ) : null}
         <ScreenshotImpersonationPanel />
       </> : null}
-      {tab === "device" ? <Unavailable title="Device information" what="device, battery, network or browser details" /> : null}
-      {tab === "apps" ? <Unavailable title="App usage" what="which applications staff use" /> : null}
+      {tab === "activity" ? <PortalActivity {...monitor} /> : null}
+      {tab === "history" ? <HistoryBoard {...monitor} /> : null}
+      {tab === "device" ? <DeviceBoard {...monitor} /> : null}
+      {tab === "monitoring" ? <MonitoringSetup {...monitor} /> : null}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { endImpersonation } from "@/app/admin/staff/impersonation-actions";
+import { MonitoringAgent } from "@/components/monitoring/monitoring-agent";
 import { createClient, getBrowserDelegationAuth } from "@/lib/supabase/client";
 
 type Status = { active: boolean; required?: boolean; token?: string | null; subjectName?: string | null };
@@ -77,6 +78,7 @@ export function ImpersonationBoundary({ children }: { children: ReactNode }) {
         <ImpersonationExitForm className="impersonation-exit" />
       </div> : null}
       {children}
+      {status && !status.active ? <MonitoringAgent /> : null}
     </>
   );
 }
