@@ -3,10 +3,12 @@ import type { ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Monitor, MonitorOff, Radio, ShieldCheck } from "lucide-react";
 import { AutoSubmitForm } from "@/components/activity/auto-submit-form";
 import { CardLivePreview, LiveScreen } from "@/components/monitoring/live-screen";
-import { AutoRefresh, DeleteDayButton, DeleteRangeForm, MonitoringSettingsForm, RemoveComputerButton, ScreenshotGallery } from "@/components/monitoring/admin-controls";
+import { HistoryBrowser } from "@/components/monitoring/history-browser";
+import { RecordingPlayer } from "@/components/monitoring/recording-player";
+import { AutoRefresh, DeleteDayButton, DeleteRangeForm, DownloadRecordingButton, MonitoringSettingsForm, RemoveComputerButton } from "@/components/monitoring/admin-controls";
 import {
   loadConsentHistory, loadDesktopOverview, loadMonitoringDay, loadMonitoringDeletions, loadMonitoringHistory, loadMonitoringViews, loadScreenshots,
-  type DesktopTotal, type DesktopUse, type MonitoringConsent, type MonitoringOverview, type MonitoringSummary, type ScreenshotItem,
+  type DesktopTotal, type DesktopUse, type MonitoringConsent, type MonitoringOverview, type MonitoringSummary,
 } from "@/lib/monitoring/admin";
 import {
   BREAK_STATUSES, MONITORING_TZ, MONITORING_UPDATE, ONLINE_WINDOW_MS, desktopLabel, durationLabel, hoursLabel, monitoringPersonPath, pageLabel, secondsLabel, withinWorkHours,
@@ -31,7 +33,6 @@ const CONSENT: Record<MonitoringConsent["state"], { label: string; chip: string 
   withdrawn: { label: "Withdrawn", chip: "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" },
   none: { label: "Not accepted", chip: STATE.away.chip },
 };
-const SURFACE = { monitor: "Entire screen", window: "Window", browser: "Browser tab", unknown: "Screen" };
 const VERB: Record<string, string> = { insert: "Added", update: "Updated", delete: "Deleted" };
 
 export type MonitoringProps = {
@@ -103,13 +104,6 @@ function desktopAt(desktop: DesktopUse[], iso: string) {
   return desktop.find((item) => Date.parse(item.start) <= at && at <= Date.parse(item.end) + 5_000);
 }
 
-function caption(shot: ScreenshotItem, desktop: DesktopUse[]) {
-  if (shot.page) return pageLabel(shot.page);
-  const used = desktopAt(desktop, shot.at);
-  if (used) return desktopLabel(used);
-  return shot.surface === "browser" ? SURFACE.browser : "Other tab or app";
-}
-
 function Banner({ overview, href, today }: Pick<MonitoringProps, "href"> & { overview: MonitoringOverview; today: boolean }) {
   const { settings } = overview;
   if (!settings.enabled) {
@@ -152,15 +146,16 @@ export function liveBlock(overview: MonitoringOverview, person: MonitorStaff, is
   const { settings } = overview;
   if (!isToday) return "Live view is only available for today.";
   if (!settings.enabled) return "Monitoring is off.";
-  if (!settings.screenshotsEnabled) return "Screen sharing is turned off.";
+  if (!settings.screenshotsEnabled) return "Live screen view is turned off.";
+  if (!settings.desktopEnabled) return "Windows monitoring is turned off.";
   if (consentOf(overview, person.id).state !== "accepted") return "Waiting for this staff member to accept the monitoring agreement.";
   if (person.checkOutAt || person.presence === "checked_out") return "Checked out for today.";
   if (person.presence && BREAK_STATUSES.includes(person.presence)) return "On a break.";
   if (!withinWorkHours(settings)) return "Outside working hours.";
-  const row = overview.summaries.get(person.id);
-  if (row?.screenSharing) return null;
-  if (!liveState(row)) return "This staff member isn't on the portal right now.";
-  return "On the portal, but not sharing their screen right now.";
+  const computer = overview.computers.find((item) => item.userId === person.id);
+  if (!computer?.lastSeen || Date.now() - Date.parse(computer.lastSeen) >= 2 * 60_000) return "GG Work Monitor is not connected right now.";
+  if (computer.version != null && computer.version < 4) return "This staff member needs to install the updated GG Work Monitor.";
+  return null;
 }
 
 function personPath(id: string, date: string, today: string) {
@@ -200,12 +195,12 @@ export async function PortalActivity({ overview, staff, date, today, href }: Mon
     <div className="space-y-5">
       {isToday && overview.settings.enabled ? <AutoRefresh /> : null}
       <Banner overview={overview} href={href} today={isToday} />
-      <Box title="Activity" note="Pick a staff member to see their live screen, timeline, apps and screenshots." action={<Legend />}>
+      <Box title="Activity" note="Pick a staff member to see their live screen, timeline, apps and saved screen video." action={<Legend />}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[52rem] text-left text-sm">
             <thead className={`text-xs ${muted}`}>
               <tr className="border-b border-slate-200 dark:border-slate-800">
-                {["Staff", isToday ? "Now" : "Seen", isToday ? "Current activity" : "Last activity", "Active", "Idle", "Day split", "Screenshots", "Agreement"].map((label) => <th key={label} className="py-2 pr-3 font-semibold">{label}</th>)}
+                {["Staff", isToday ? "Now" : "Seen", isToday ? "Current activity" : "Last activity", "Active", "Idle", "Day split", "Screen video", "Agreement"].map((label) => <th key={label} className="py-2 pr-3 font-semibold">{label}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -228,7 +223,7 @@ export async function PortalActivity({ overview, staff, date, today, href }: Mon
                     <td className={`py-2.5 pr-3 text-xs font-semibold tabular-nums ${strong}`}>{row ? durationLabel(row.active) : "-"}</td>
                     <td className={`py-2.5 pr-3 text-xs tabular-nums ${muted}`}>{row ? durationLabel(row.idle) : "-"}</td>
                     <td className="py-2.5 pr-3">{row ? <Split summary={row} /> : null}</td>
-                    <td className="py-2.5 pr-3 text-xs tabular-nums">{row?.screenshots ? <Link href={personPath(item.id, date, today)} className={link}>{row.screenshots}</Link> : "-"}</td>
+                    <td className="py-2.5 pr-3 text-xs tabular-nums">{row?.screenshots ? <Link href={personPath(item.id, date, today)} className={link}>Saved</Link> : "-"}</td>
                     <td className="py-2.5 pr-3"><Chip {...CONSENT[consentOf(overview, item.id).state]} /></td>
                   </tr>
                 );
@@ -254,7 +249,7 @@ export async function ScreenBoard({ overview, staff, date, today, href }: Monito
       <Banner overview={overview} href={href} today={isToday} />
       <Box
         title="Staff screens"
-        note={isToday ? `${sharingNow} of ${staff.length} sharing their screen now. Open anyone to watch their live screen with full monitoring details.` : "Open anyone to see their full monitoring details for this day."}
+        note={isToday ? `${sharingNow} of ${staff.length} available to watch now. Open anyone to see their full Windows screen with monitoring details.` : "Open anyone to see their apps, tabs and saved screen video for this day."}
       >
         {people.length ? (
           <ul className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4">
@@ -274,10 +269,10 @@ export async function ScreenBoard({ overview, staff, date, today, href }: Monito
                     ) : (
                       <span className="flex h-full flex-col items-center justify-center gap-1.5 px-4 text-center text-xs text-slate-400">
                         <MonitorOff className="size-6" />
-                        {isToday ? blocked ?? "Sharing now. Open to watch live." : "No screenshot this day."}
+                        {isToday ? blocked ?? "Windows screen ready. Open to watch live." : row?.screenshots ? "Saved screen video this day." : "No screen video this day."}
                       </span>
                     )}
-                    {!blocked ? <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white"><span className="size-1.5 rounded-full bg-white" /> Sharing</span> : null}
+                    {!blocked ? <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white"><span className="size-1.5 rounded-full bg-white" /> Live</span> : null}
                     {shotId && row?.lastScreenshot ? <span className="absolute bottom-2 right-2 rounded bg-slate-950/75 px-1.5 py-0.5 text-[10px] tabular-nums text-white">Saved {clock(row.lastScreenshot)}</span> : null}
                   </Link>
                   <div className="flex flex-1 flex-col gap-2 p-3">
@@ -364,9 +359,9 @@ export async function PersonMonitoring({ overview, people, person, date, today }
   const consent = consentOf(overview, person.id);
   const blocked = liveBlock(overview, person, isToday);
   const [day, shots, history, consents, views] = await Promise.all([
-    summary ? loadMonitoringDay(person.id, date) : null,
-    summary?.screenshots ? loadScreenshots(date, person.id) : [],
-    loadMonitoringHistory(person.id, 90),
+    loadMonitoringDay(person.id, date),
+    loadScreenshots(date, person.id),
+    loadMonitoringHistory(person.id, 1000),
     loadConsentHistory(person.id),
     loadMonitoringViews(person.id),
   ]);
@@ -381,7 +376,7 @@ export async function PersonMonitoring({ overview, people, person, date, today }
     ["Portal status", <NowChip key="now" row={summary} isToday={isToday} />],
     [live ? "Current page" : "Last page", summary?.page ? (live === "away" ? "Outside the portal" : pageLabel(summary.page)) : "-"],
     ...(overview.settings.desktopEnabled || app ? [[live ? "App in use" : "Last app", app ?? (computers.length ? "No recent activity" : "GG Work Monitor not installed")] as [string, ReactNode]] : []),
-    ["Screen sharing", !isToday ? (summary ? durationLabel(summary.sharing) : "-") : live && summary?.screenSharing ? `Sharing · ${SURFACE[summary.surface ?? "unknown"]}` : summary?.sharing ? `Not sharing · ${durationLabel(summary.sharing)} today` : "Not shared today"],
+    ["Live screen", !isToday ? "Saved with this day's history" : blocked ? blocked : "Windows screen available"],
     ["Check-in", person.checkInAt ? `${clock(person.checkInAt)}${person.isLate ? " · Late" : ""}` : "Not checked in"],
     ["Check-out", person.checkOutAt ? clock(person.checkOutAt) : "-"],
     ["Location", person.locationLabel],
@@ -412,18 +407,22 @@ export async function PersonMonitoring({ overview, people, person, date, today }
         </Box>
       </div>
 
-      {!summary ? (
+      <Box title="Live history" note="Full Windows screen saved as one video for this day. Play it or download it. Kept until an admin deletes it.">
+        <RecordingPlayer userId={person.id} day={date} name={person.name} />
+      </Box>
+
+      {!summary && !day?.desktop.length && !shots?.length ? (
         <Box title="Activity"><Empty>{consent.state === "accepted" ? "No monitored activity was recorded for this day." : "No monitored activity for this day. Recording starts after this staff member accepts the agreement."}</Empty></Box>
       ) : (
         <>
           <dl className="grid grid-cols-2 gap-3 @3xl:grid-cols-3 @6xl:grid-cols-6">
             {[
-              ["Active on portal", durationLabel(summary.active)],
-              ["Idle", durationLabel(summary.idle)],
-              ["Outside portal", durationLabel(summary.away)],
-              ["Computer use", summary.desktopSeconds ? secondsLabel(summary.desktopSeconds) : "-"],
-              ["Screen shared", durationLabel(summary.sharing)],
-              ["First – last seen", `${clock(summary.firstSeen)} – ${clock(summary.lastSeen)}`],
+              ["Active on portal", durationLabel(summary?.active ?? 0)],
+              ["Idle", durationLabel(summary?.idle ?? 0)],
+              ["Outside portal", durationLabel(summary?.away ?? 0)],
+              ["Computer use", summary?.desktopSeconds ? secondsLabel(summary.desktopSeconds) : day?.desktop.length ? secondsLabel(day.desktop.reduce((sum, item) => sum + item.seconds, 0)) : "-"],
+              ["Screen video", summary?.screenshots ? "Saved" : shots?.length ? "Saving" : "-"],
+              ["First – last seen", summary ? `${clock(summary.firstSeen)} – ${clock(summary.lastSeen)}` : "-"],
             ].map(([label, value]) => (
               <div key={label} className={`${card} p-4`}>
                 <dt className={`text-xs ${muted}`}>{label}</dt>
@@ -538,11 +537,6 @@ export async function PersonMonitoring({ overview, people, person, date, today }
             ) : <Empty>No devices recorded.</Empty>}
           </Box>
 
-          <Box title="Screenshots" note={shots?.length ? `${shots.length} screenshot${shots.length === 1 ? "" : "s"} · newest first` : undefined}>
-            {shots === null ? <Empty>Screenshots could not be loaded. Refresh to try again.</Empty>
-              : shots.length ? <ScreenshotGallery shots={shots.map((shot) => ({ id: shot.id, time: clock(shot.at), caption: `${SURFACE[shot.surface]} · ${caption(shot, desktop)}` }))} />
-              : <Empty>No screenshots for this day.</Empty>}
-          </Box>
         </>
       )}
 
@@ -554,9 +548,12 @@ export async function PersonMonitoring({ overview, people, person, date, today }
                 <li key={item.day} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
                   <span className="min-w-0">
                     <Link href={personPath(person.id, item.day, today)} prefetch={false} aria-current={item.day === date ? "page" : undefined} className={link}>{dayLabel(item.day)}</Link>
-                    <span className={`block ${muted}`}>{durationLabel(item.active)} active · {item.screenshots} screenshot{item.screenshots === 1 ? "" : "s"}{item.desktopSeconds ? ` · ${secondsLabel(item.desktopSeconds)} computer use` : ""}</span>
+                    <span className={`block ${muted}`}>{durationLabel(item.active)} active · saved live video{item.desktopSeconds ? ` · ${secondsLabel(item.desktopSeconds)} computer use` : ""}</span>
                   </span>
-                  <DeleteDayButton userId={person.id} name={person.name} day={item.day} />
+                  <span className="inline-flex items-center gap-2">
+                    <DownloadRecordingButton userId={person.id} day={item.day} name={person.name} />
+                    <DeleteDayButton userId={person.id} name={person.name} day={item.day} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -663,34 +660,25 @@ export async function DeviceBoard({ overview, staff, date, today, href }: Monito
 
 export async function HistoryBoard({ overview, staff, today }: MonitoringProps) {
   if (!overview) return <NotReady />;
-  const [history, deletions] = await Promise.all([loadMonitoringHistory(null, 300), loadMonitoringDeletions()]);
+  const [history, deletions] = await Promise.all([loadMonitoringHistory(null, 5000), loadMonitoringDeletions()]);
   const byId = new Map(staff.map((item) => [item.id, item.name]));
   const name = (id: string | null) => (id && byId.get(id)) || "Staff member";
+  const rows = (history ?? []).map((item) => ({
+    userId: item.userId,
+    name: name(item.userId),
+    day: item.day,
+    dayLabel: dayLabel(item.day),
+    active: durationLabel(item.active),
+    desktop: item.desktopSeconds ? secondsLabel(item.desktopSeconds) : "-",
+    screenshots: item.screenshots,
+  }));
   return (
     <div className="grid grid-cols-1 items-start gap-5 @5xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-      <Box title="Monitoring history" note="Every saved day, newest first. History stays here until an admin deletes it.">
-        {history === null ? <Empty>History could not be loaded. Refresh to try again.</Empty> : history.length ? (
-          <div className="max-h-[42rem] overflow-auto">
-            <table className="w-full min-w-[40rem] text-left text-sm">
-              <thead className={`text-xs ${muted}`}><tr className="border-b border-slate-200 dark:border-slate-800">{["Date", "Staff", "Active", "Computer use", "Screenshots", ""].map((label, i) => <th key={i} className="py-2 pr-3 font-semibold">{label}</th>)}</tr></thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {history.map((item) => (
-                  <tr key={`${item.userId}-${item.day}`} className={`text-xs ${strong}`}>
-                    <td className="whitespace-nowrap py-2.5 pr-3"><Link href={personPath(item.userId, item.day, today)} prefetch={false} className={link}>{dayLabel(item.day)}</Link></td>
-                    <td className="py-2.5 pr-3 font-semibold">{name(item.userId)}</td>
-                    <td className="py-2.5 pr-3 tabular-nums">{durationLabel(item.active)}</td>
-                    <td className="py-2.5 pr-3 tabular-nums">{item.desktopSeconds ? secondsLabel(item.desktopSeconds) : "-"}</td>
-                    <td className="py-2.5 pr-3 tabular-nums">{item.screenshots}</td>
-                    <td className="py-2.5 text-right"><DeleteDayButton userId={item.userId} name={name(item.userId)} day={item.day} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <Empty>No monitoring history saved yet.</Empty>}
+      <Box title="Staff live history" note="Choose a staff member to play their saved live screen video or download it. Nothing is deleted automatically. Only an admin can delete it.">
+        {history === null ? <Empty>History could not be loaded. Refresh to try again.</Empty> : <HistoryBrowser rows={rows} today={today} />}
       </Box>
       <div className="min-w-0 space-y-5">
-        <Box title="Delete history" note="Permanently removes activity, apps and screenshots for the dates you choose.">
+        <Box title="Delete history" note="Permanently removes activity, apps and the saved screen video for the dates you choose.">
           <DeleteRangeForm people={staff.map(({ id, name }) => ({ id, name }))} today={today} earliest={history?.at(-1)?.day ?? today} />
         </Box>
         <Box title="Deletion log">

@@ -37,7 +37,7 @@ export function LiveScreen({ userId, name, available, reason, lastShot, lastShot
     let peer: RTCPeerConnection | null = null;
     let timer = 0;
     let live = false;
-    let relay = typeof RTCPeerConnection === "undefined";
+    let relay = true;
     let misses = 0;
     let started = Date.now();
     const element = video.current;
@@ -105,7 +105,7 @@ export function LiveScreen({ userId, name, available, reason, lastShot, lastShot
       if (cancelled || !id) return;
       const result = await liveCall<{ ended?: boolean; offer?: string | null; hidden?: boolean; frame?: string | null }>({ action: "view", id, ...(relay ? { relay: true } : {}) });
       if (cancelled) return;
-      if (result.data?.ended) return end("Screen sharing has stopped.");
+      if (result.data?.ended) return end("The Windows screen is no longer available.");
       if (result.status === 403) return end("Live view is only available to admins.");
       misses = result.ok ? 0 : misses + 1;
       if (misses >= 8) return end("The connection was lost. Try reconnecting.");
@@ -125,7 +125,7 @@ export function LiveScreen({ userId, name, available, reason, lastShot, lastShot
       if (!live) {
         const waited = Date.now() - started;
         if (!relay && waited > 15_000) fallBack();
-        else if (relay && waited > 40_000) return end("This screen didn't respond. Make sure the staff member is still sharing.");
+        else if (relay && waited > 45_000) return end("The Windows screen did not respond. Make sure GG Work Monitor is running.");
       }
       if (!cancelled) timer = window.setTimeout(() => void poll(iceServers), relay ? 1_000 : live ? 5_000 : 1_000);
     }
@@ -137,13 +137,14 @@ export function LiveScreen({ userId, name, available, reason, lastShot, lastShot
       setFrameImage(null);
       await starting.get(userId);
       if (cancelled) return;
-      const request = liveCall<{ id: string; iceServers: RTCIceServer[] }>({ action: "watch", userId });
+      const request = liveCall<{ id: string; relay?: boolean; iceServers: RTCIceServer[] }>({ action: "watch", userId });
       starting.set(userId, request);
       const result = await request;
       if (starting.get(userId) === request) starting.delete(userId);
       if (!result.ok || !result.data?.id) return end(result.data?.error ?? "Live view could not be started.");
       if (cancelled) return void liveCall({ action: "stop", id: result.data.id });
       id = result.data.id;
+      relay = result.data.relay !== false;
       started = Date.now();
       await poll(result.data.iceServers ?? []);
     })();
@@ -196,7 +197,7 @@ export function LiveScreen({ userId, name, available, reason, lastShot, lastShot
               <img src={`/api/monitoring/screenshot?id=${lastShot}`} alt="" className="absolute inset-0 h-full w-full object-contain opacity-40" />
             ) : <MonitorOff className="size-8 text-slate-400" />}
             <p role="status" className="relative mx-4 max-w-md rounded-lg bg-slate-950/80 px-3 py-2">
-              {!available && reason ? reason : message ?? "Ready to watch this screen live."}
+              {!available && reason ? reason : message ?? "Ready to watch this Windows screen live."}
               {lastShot && lastShotTime ? <span className="block text-xs text-slate-400">Last saved screenshot at {lastShotTime}</span> : null}
             </p>
           </div>

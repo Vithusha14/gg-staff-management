@@ -5,10 +5,21 @@ const MAX_DEVICES = 3;
 
 export async function GET(request: Request) {
   return withMonitoredUser(request, async (db, profile) => {
-    const { data, error } = await db.from("staff_monitor_devices").select("id, computer, created_at, last_seen_at")
+    const selected = await db.from("staff_monitor_devices").select("id, computer, created_at, last_seen_at, agent_version")
       .eq("user_id", profile.id).is("revoked_at", null).order("created_at", { ascending: false });
-    if (error) return monitoringJson({ devices: [] });
-    return monitoringJson({ devices: (data ?? []).map((row) => ({ id: String(row.id), computer: row.computer, createdAt: row.created_at, lastSeen: row.last_seen_at })) });
+    const fallback = selected.error
+      ? await db.from("staff_monitor_devices").select("id, computer, created_at, last_seen_at").eq("user_id", profile.id).is("revoked_at", null).order("created_at", { ascending: false })
+      : selected;
+    if (fallback.error) return monitoringJson({ devices: [] });
+    return monitoringJson({
+      devices: (fallback.data ?? []).map((row) => ({
+        id: String(row.id),
+        computer: row.computer,
+        createdAt: row.created_at,
+        lastSeen: row.last_seen_at,
+        version: "agent_version" in row ? row.agent_version : null,
+      })),
+    });
   });
 }
 

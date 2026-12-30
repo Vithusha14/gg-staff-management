@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Loader2, Trash2, Unplug, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2, Trash2, Unplug, X } from "lucide-react";
 import { deleteMonitoringHistoryAction, deleteScreenshotAction, removeMonitorDeviceAction, saveMonitoringSettingsAction } from "@/app/monitoring-actions";
+import { downloadDayVideo } from "@/components/monitoring/recording-player";
 import { useMailConfirm } from "@/components/comms/mail-confirm";
 import { agreementText, type MonitoringSettings } from "@/lib/monitoring/policy";
 
@@ -77,10 +78,10 @@ export function MonitoringSettingsForm({ settings }: { settings: MonitoringSetti
 
       <div className="space-y-3">
         <label className={check}><input type="checkbox" checked={form.desktopEnabled} onChange={(event) => set("desktopEnabled", event.target.checked)} /> Record apps, browser tabs and websites with GG Work Monitor</label>
-        <label className={check}><input type="checkbox" checked={form.screenshotsEnabled} onChange={(event) => set("screenshotsEnabled", event.target.checked)} /> Live screen view and saved screenshots</label>
-        <label className="block max-w-56 text-xs font-semibold text-[var(--text-secondary)]">Minutes between saved screenshots<input type="number" min={5} max={60} required disabled={!form.screenshotsEnabled} value={form.screenshotMinutes || ""} onChange={(event) => set("screenshotMinutes", Number(event.target.value))} className={field} /></label>
+        <label className={check}><input type="checkbox" checked={form.screenshotsEnabled} onChange={(event) => set("screenshotsEnabled", event.target.checked)} /> Live screen view and saved screen video</label>
+        <label className="block max-w-56 text-xs font-semibold text-[var(--text-secondary)]">Minutes between older screenshot saves<input type="number" min={5} max={60} required disabled={!form.screenshotsEnabled} value={form.screenshotMinutes || ""} onChange={(event) => set("screenshotMinutes", Number(event.target.value))} className={field} /></label>
       </div>
-      <p className="text-xs text-[var(--text-muted)]">Monitoring history is kept until an admin deletes it from the History tab.</p>
+      <p className="text-xs text-[var(--text-muted)]">Monitoring history, including live screen recordings, is kept until an admin deletes it. Nothing is deleted automatically.</p>
 
       <details className="rounded-xl border border-[var(--border)] px-3 py-2.5">
         <summary className="cursor-pointer text-xs font-semibold text-[var(--text-primary)]">Preview the agreement staff will see</summary>
@@ -111,13 +112,40 @@ function useDelete() {
   return { run, dialog, pending, result };
 }
 
+export function DownloadRecordingButton({ userId, day, name }: { userId: string; day: string; name: string }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function download() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await downloadDayVideo(userId, day, name);
+      setMessage(null);
+    } catch (error: unknown) {
+      setMessage(error instanceof Error ? error.message : "The video could not be downloaded. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button type="button" disabled={busy} onClick={() => void download()} className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline disabled:opacity-60 dark:text-sky-300">
+        {busy ? <Loader2 className="size-3 animate-spin" /> : <Download className="size-3" />} Download video
+      </button>
+      {message ? <span className="max-w-40 text-right text-[11px] font-normal text-slate-500 dark:text-slate-400">{message}</span> : null}
+    </span>
+  );
+}
+
 export function DeleteDayButton({ userId, name, day, label }: { userId: string; name: string; day: string; label?: string }) {
   const { run, dialog, pending, result } = useDelete();
   return (
     <span className="inline-flex flex-col items-end gap-1">
       {dialog}
       <button type="button" disabled={pending} aria-label={`Delete ${name}'s monitoring history for ${day}`} className={danger}
-        onClick={() => void run("Delete this day's history?", `${name}'s activity, apps and screenshots for ${day} will be permanently deleted.`, () => deleteMonitoringHistoryAction({ userId, from: day, to: day }))}>
+        onClick={() => void run("Delete this day's history?", `${name}'s activity, apps and screen video for ${day} will be permanently deleted.`, () => deleteMonitoringHistoryAction({ userId, from: day, to: day }))}>
         {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} {label ?? "Delete"}
       </button>
       {result && !result.ok ? <Result result={result} /> : null}
@@ -137,7 +165,7 @@ export function DeleteRangeForm({ people, today, earliest }: { people: { id: str
       onSubmit={(event) => {
         event.preventDefault();
         if (!userId) return;
-        void run("Delete monitoring history?", `All monitoring activity, apps and screenshots for ${who} from ${from} to ${to} will be permanently deleted.`,
+        void run("Delete monitoring history?", `All monitoring activity, apps and screen video for ${who} from ${from} to ${to} will be permanently deleted.`,
           () => deleteMonitoringHistoryAction({ userId: userId === "all" ? null : userId, from, to }));
       }}
     >

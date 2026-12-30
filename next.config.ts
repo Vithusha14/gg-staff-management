@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  serverExternalPackages: ["imapflow", "nodemailer"],
+  serverExternalPackages: ["imapflow", "nodemailer", "ffmpeg-static"],
   experimental: {
     agentFeedback: true,
     serverActions: {
