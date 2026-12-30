@@ -5,6 +5,7 @@ import { CalendarDays, ChevronDown, UserRound } from "lucide-react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { AttendanceStatusControl } from "@/components/dashboard/attendance-status-control";
+import { CommsMenu } from "@/components/dashboard/comms-menu";
 import { ColomboDateTime } from "@/components/dashboard/colombo-datetime";
 import {
   PositionMobileNav,
@@ -112,6 +113,8 @@ async function PositionHeader({
                 attendancePath={paths.attendance}
                 canCheckout={profile.role !== "admin"}
               />
+
+              <CommsMenu profile={profile} />
 
               <details className="group relative hidden sm:block">
                 <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-2.5 text-xs font-semibold text-[var(--text-primary)]">
