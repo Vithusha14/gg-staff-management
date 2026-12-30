@@ -137,6 +137,7 @@ const FOLDER_LABELS: Record<MailFolder, string | null> = {
   sent: "SENT",
   drafts: "DRAFT",
   all: null,
+  archived: null,
   spam: "SPAM",
   trash: "TRASH",
 };
@@ -154,7 +155,8 @@ export async function listThreads(box: Mailbox, folder: MailFolder, query: strin
   const label = FOLDER_LABELS[folder];
   if (label) params.set("labelIds", label);
   if (folder === "spam" || folder === "trash") params.set("includeSpamTrash", "true");
-  if (query) params.set("q", query);
+  if (folder === "archived") params.set("q", [query, "-in:inbox -in:spam -in:trash -in:drafts"].filter(Boolean).join(" "));
+  else if (query) params.set("q", query);
   if (page) params.set("pageToken", page);
   const list = await gmail<{ threads?: GmailThread[]; nextPageToken?: string }>(box, `/threads?${params}`);
   const meta = "format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject";

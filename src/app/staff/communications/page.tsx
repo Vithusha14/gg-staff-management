@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { CommunicationCentre } from "@/components/comms/communication-centre";
 import { requireEmployee } from "@/lib/auth/server";
 import { commRoleLabel, connectHrefForLead, legacyChatRedirect, loadCommunicationsHubData } from "@/lib/comms/load-hub";
+import { canUseUnifiedMailbox } from "@/lib/email/unified-access";
+import { getHomePath } from "@/lib/positions/paths";
 
 export const instant = false;
 
@@ -29,6 +31,8 @@ export default async function StaffCommunicationsPage({
       initialTab={tab}
       gmailFlash={gmailFlash}
       connectHref={connectHrefForLead(lead)}
+      unifiedMail={await canUseUnifiedMailbox(profile)}
+      homeHref={getHomePath(profile)}
       {...data}
     />
   );

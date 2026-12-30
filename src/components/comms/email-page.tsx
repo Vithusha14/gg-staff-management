@@ -2,6 +2,9 @@ import Link from "next/link";
 import { MessageSquare } from "lucide-react";
 import { AdminEmailTabs } from "@/components/comms/admin-email-tabs";
 import { EmailPanel } from "@/components/comms/email-panel";
+import { UnifiedEmailPanel } from "@/components/comms/unified-email-panel";
+import { canUseUnifiedMailbox } from "@/lib/email/unified-access";
+import { getHomePath } from "@/lib/positions/paths";
 import { loadStaffMailDirectory } from "@/lib/email/staff-directory";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { commRoleLabel, loadCommunicationsHubData } from "@/lib/comms/load-hub";
@@ -14,7 +17,18 @@ export async function EmailPage({ profile, searchParams }: { profile: Authentica
     profile.role === "admin" ? loadStaffMailDirectory() : null,
   ]);
   const gmailFlash = typeof params.gmail === "string" ? params.gmail : null;
-  const panel = (
+  const unified = await canUseUnifiedMailbox(profile);
+  const panel = unified ? (
+    <UnifiedEmailPanel
+      leads={data.leads}
+      mailAccounts={data.mailAccounts}
+      templates={data.templates}
+      staffName={profile.fullName}
+      mailSetup={data.mailSetup}
+      gmailFlash={gmailFlash}
+      homeHref={getHomePath(profile)}
+    />
+  ) : (
     <EmailPanel
       leads={data.leads}
       mailAccounts={data.mailAccounts}

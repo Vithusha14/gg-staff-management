@@ -35,6 +35,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function MailCompose({
   accountId,
   from,
+  fromAccounts,
+  onFromChange,
   initial,
   leads,
   templates,
@@ -44,6 +46,8 @@ export function MailCompose({
 }: {
   accountId: string;
   from: string;
+  fromAccounts?: Array<{ id: string; email: string }>;
+  onFromChange?: (accountId: string) => void;
   initial: ComposeDraft;
   leads: CommLead[];
   templates: CommEmailTemplate[];
@@ -137,7 +141,23 @@ export function MailCompose({
         <header className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-[var(--text-primary)]">{title}</h3>
-            <p className="truncate text-xs text-[var(--text-muted)]">From {from}</p>
+            {fromAccounts && fromAccounts.length > 1 && onFromChange ? (
+              <label className="mt-1 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                From
+                <select
+                  aria-label="Send from"
+                  className="max-w-[16rem] rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-primary)]"
+                  value={accountId}
+                  onChange={(event) => onFromChange(event.target.value)}
+                >
+                  {fromAccounts.map((item) => (
+                    <option key={item.id} value={item.id}>{item.email}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="truncate text-xs text-[var(--text-muted)]">From {from}</p>
+            )}
           </div>
           <button type="button" aria-label="Close" disabled={Boolean(busy)} onClick={() => void close()} className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"><X className="size-4" /></button>
         </header>
