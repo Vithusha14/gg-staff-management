@@ -31,7 +31,7 @@ export type MonitoringSummary = {
 
 export type MonitoringConsent = { state: "accepted" | "outdated" | "withdrawn" | "none"; at: string | null };
 export type MonitoringDevice = { userId: string; browser: string; os: string; type: string; screen: string | null; firstSeen: string; lastSeen: string };
-export type MonitorComputer = { id: string; userId: string; computer: string | null; createdAt: string; lastSeen: string | null };
+export type MonitorComputer = { id: string; userId: string; computer: string | null; createdAt: string; lastSeen: string | null; version: number | null };
 
 export type MonitoringOverview = {
   settings: MonitoringSettings;
@@ -68,9 +68,12 @@ export const loadMonitoringOverview = cache(async (day: string): Promise<Monitor
     db.rpc("staff_monitoring_summary", { day }),
     all((from, to) => db.from("staff_monitoring_consents").select("user_id, agreement_version, agreement_text, accepted_at, withdrawn_at").order("accepted_at", { ascending: false }).order("id").range(from, to), 5000),
     db.from("staff_monitoring_devices").select("user_id, browser, os, device_type, screen_size, first_seen_at, last_seen_at").eq("work_date", day).order("last_seen_at", { ascending: false }),
-    db.from("staff_monitor_devices").select("id, user_id, computer, created_at, last_seen_at").is("revoked_at", null).order("created_at", { ascending: false }),
+    db.from("staff_monitor_devices").select("id, user_id, computer, created_at, last_seen_at, agent_version").is("revoked_at", null).order("created_at", { ascending: false }),
   ]);
-  if (summary.error || !consents || devices.error || computers.error) return null;
+  const computerRows = computers.error
+    ? await db.from("staff_monitor_devices").select("id, user_id, computer, created_at, last_seen_at").is("revoked_at", null).order("created_at", { ascending: false })
+    : computers;
+  if (summary.error || !consents || devices.error || computerRows.error) return null;
   const text = agreementSource(settings);
   const consentMap = new Map<string, MonitoringConsent>();
   for (const row of consents) {
@@ -89,9 +92,10 @@ export const loadMonitoringOverview = cache(async (day: string): Promise<Monitor
       userId: String(row.user_id), browser: String(row.browser), os: String(row.os), type: String(row.device_type),
       screen: (row.screen_size as string | null) ?? null, firstSeen: String(row.first_seen_at), lastSeen: String(row.last_seen_at),
     })),
-    computers: (computers.data ?? []).map((row) => ({
+    computers: (computerRows.data ?? []).map((row) => ({
       id: String(row.id), userId: String(row.user_id), computer: (row.computer as string | null) ?? null,
       createdAt: String(row.created_at), lastSeen: (row.last_seen_at as string | null) ?? null,
+      version: "agent_version" in row && row.agent_version != null ? Number(row.agent_version) : null,
     })),
   };
 });
@@ -213,12 +217,31 @@ export async function loadScreenshots(day: string, userId: string) {
   }));
 }
 
+export type RecordingFrame = { id: string; at: string };
+
+export async function loadRecordingFrames(day: string, userId: string) {
+  const access = await monitoringAdmin();
+  if (!access) return null;
+  const [from, to] = dayRange(day);
+  const rows = await all((start, end) => access.db
+    .from("staff_monitoring_screenshots")
+    .select("id, captured_at")
+    .eq("user_id", userId)
+    .gte("captured_at", from)
+    .lt("captured_at", to)
+    .order("captured_at")
+    .order("id")
+    .range(start, end), 20_000);
+  if (!rows) return null;
+  return rows.map((row): RecordingFrame => ({ id: String(row.id), at: String(row.captured_at) }));
+}
+
 export type HistoryDay = { userId: string; day: string; active: number; minutes: number; screenshots: number; desktopSeconds: number };
 
 export async function loadMonitoringHistory(userId: string | null, limit = 200) {
   const access = await monitoringAdmin();
   if (!access) return null;
-  const { data, error } = await access.db.rpc("staff_monitoring_history", { person: userId, max_rows: limit });
+  const { data, error } = await access.db.rpc("staff_monitoring_history", { person: userId, max_rows: Math.min(Math.max(limit, 1), 5000) });
   if (error) return null;
   return (data ?? []) as HistoryDay[];
 }

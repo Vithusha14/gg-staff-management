@@ -326,6 +326,7 @@ const VIEWS: Record<MailFolder, FolderKey[]> = {
   sent: ["s"],
   drafts: ["d"],
   all: ["i", "s", "a"],
+  archived: ["a"],
   spam: ["j"],
   trash: ["t"],
 };

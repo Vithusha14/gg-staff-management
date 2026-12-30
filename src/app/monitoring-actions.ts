@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { monitoringDate, type MonitoringSettings } from "@/lib/monitoring/policy";
 import { agreementSource, loadMonitoringSettings, monitoringAdmin, removeScreenshots } from "@/lib/monitoring/server";
+import { removeDayVideos } from "@/lib/monitoring/video";
 
 type Outcome = { ok: boolean; message: string };
 
@@ -86,15 +87,20 @@ export async function deleteMonitoringHistoryAction(value: { userId: string | nu
   const starts = new Date(`${from}T00:00:00+05:30`).toISOString();
   const ends = new Date(Date.parse(`${to}T00:00:00+05:30`) + 86_400_000).toISOString();
 
-  for (let round = 0; round < 100; round += 1) {
-    let query = db.from("staff_monitoring_screenshots").select("id, storage_path").gte("captured_at", starts).lt("captured_at", ends).limit(100);
+  for (let round = 0; round < 2000; round += 1) {
+    let query = db.from("staff_monitoring_screenshots").select("id, storage_path").gte("captured_at", starts).lt("captured_at", ends).limit(200);
     if (userId) query = query.eq("user_id", userId);
     const { data, error } = await query;
     if (error || !(await removeScreenshots(db, data ?? []))) {
       refresh();
       return { ok: false, message: "Some screenshots could not be deleted. Try again." };
     }
-    if (!data || data.length < 100) break;
+    if (!data || data.length < 200) break;
+  }
+
+  if (!(await removeDayVideos(db, userId, from, to))) {
+    refresh();
+    return { ok: false, message: "Some screen videos could not be deleted. Try again." };
   }
 
   const { error } = await db.rpc("staff_monitoring_delete", { remover: admin.id, person: userId, from_day: from, to_day: to });

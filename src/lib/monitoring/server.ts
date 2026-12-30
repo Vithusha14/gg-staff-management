@@ -1,11 +1,11 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/server";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import {
-  BREAK_STATUSES, LIVE_TIMEOUT_MS, MONITORED_ROLES, agreementText, monitoringDate, withinWorkHours,
+  BREAK_STATUSES, LIVE_TIMEOUT_MS, MONITORED_ROLES, agreementText, isPrivatePage, monitoringDate, monitoringPage, withinWorkHours,
   type MonitoringSettings, type MonitoringStatus,
 } from "@/lib/monitoring/policy";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -198,6 +198,57 @@ export function newDeviceKey() {
 
 export function deviceKeyHash(key: string) {
   return createHash("sha256").update(key).digest("hex");
+}
+
+const SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Saves one monitoring screenshot when the interval has passed. */
+export async function saveMonitoringScreenshot(db: Db, userId: string, settings: MonitoringSettings, bytes: Uint8Array, surface: string, page: string | null) {
+  if (bytes.length > SCREENSHOT_MAX_BYTES) return { ok: false as const, error: "Screenshot is too large.", status: 413 };
+  if (bytes.length < 100 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return { ok: false as const, error: "Invalid screenshot.", status: 400 };
+  const last = await db.from("staff_monitoring_screenshots").select("captured_at").eq("user_id", userId).order("captured_at", { ascending: false }).limit(1).maybeSingle();
+  if (last.error) return { ok: false as const, error: "Screenshot could not be saved.", status: 500 };
+  const gap = settings.screenshotMinutes * 60_000 - 45_000;
+  if (last.data && Date.now() - Date.parse(String(last.data.captured_at)) < gap) return { ok: true as const, saved: false };
+  const storagePath = `${userId}/${monitoringDate()}/${randomUUID()}.jpg`;
+  const bucket = db.storage.from(SCREENSHOT_BUCKET);
+  const upload = await bucket.upload(storagePath, bytes, { contentType: "image/jpeg", upsert: false });
+  if (upload.error) return { ok: false as const, error: "Screenshot could not be saved.", status: 500 };
+  const saved = await db.from("staff_monitoring_screenshots").insert({ user_id: userId, storage_path: storagePath, surface, page });
+  if (saved.error) {
+    await bucket.remove([storagePath]);
+    return { ok: false as const, error: "Screenshot could not be saved.", status: 500 };
+  }
+  return { ok: true as const, saved: true };
+}
+
+const RECORDING_GAP_MS = 4_000;
+
+/** Saves a live-history frame, then folds it into that staff member's day video. */
+export async function saveMonitoringRecording(db: Db, userId: string, bytes: Uint8Array) {
+  if (bytes.length > SCREENSHOT_MAX_BYTES) return { ok: false as const, error: "Screen frame is too large.", status: 413 };
+  if (bytes.length < 100 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return { ok: false as const, error: "Invalid screen frame.", status: 400 };
+  const { lastHistoryFrameAt, scheduleDayVideoFlush } = await import("@/lib/monitoring/video");
+  const lastAt = await lastHistoryFrameAt(db, userId);
+  if (lastAt && Date.now() - lastAt < RECORDING_GAP_MS) return { ok: true as const, saved: false };
+  const storagePath = `${userId}/${monitoringDate()}/${randomUUID()}.jpg`;
+  const bucket = db.storage.from(SCREENSHOT_BUCKET);
+  const upload = await bucket.upload(storagePath, bytes, { contentType: "image/jpeg", upsert: false });
+  if (upload.error) return { ok: false as const, error: "Screen recording could not be saved.", status: 500 };
+  const saved = await db.from("staff_monitoring_screenshots").insert({ user_id: userId, storage_path: storagePath, surface: "monitor", page: null });
+  if (saved.error) {
+    await bucket.remove([storagePath]);
+    return { ok: false as const, error: "Screen recording could not be saved.", status: 500 };
+  }
+  scheduleDayVideoFlush(db, userId);
+  return { ok: true as const, saved: true };
+}
+
+export function screenshotPage(value: string | null) {
+  const [path = "", query = ""] = (value ?? "").split("?");
+  const validPage = path.startsWith("/") ? monitoringPage(path, query) : null;
+  if (validPage && isPrivatePage(path)) return { private: true as const, page: null };
+  return { private: false as const, page: validPage };
 }
 
 /** Removes screenshots from storage and then their records. */

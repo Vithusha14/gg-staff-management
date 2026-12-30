@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { History, Mail, MessageCircle, MessagesSquare, Phone, Users } from "lucide-react";
 import { EmailPanel } from "@/components/comms/email-panel";
+import { UnifiedEmailPanel } from "@/components/comms/unified-email-panel";
 import { HistoryPanel } from "@/components/comms/history-panel";
 import { VoiceCallsPanel } from "@/components/comms/voice-calls-panel";
+import { WhatsAppInbox } from "@/components/comms/whatsapp-inbox";
 import { WhatsAppPanel } from "@/components/comms/whatsapp-panel";
 import type {
   CommEmailTemplate,
@@ -35,6 +37,8 @@ export function CommunicationCentre({
   initialTab,
   gmailFlash,
   connectHref = "/workspace/team-chat",
+  unifiedMail = false,
+  homeHref = "/staff/dashboard",
 }: {
   roleLabel: string;
   currentUserName: string;
@@ -46,6 +50,8 @@ export function CommunicationCentre({
   initialTab?: string | null;
   gmailFlash?: string | null;
   connectHref?: string;
+  unifiedMail?: boolean;
+  homeHref?: string;
 }) {
   const [tab, setTab] = useState<CentreTab>(() => {
     const match = TABS.find((t) => t.id === initialTab);
@@ -91,7 +97,12 @@ export function CommunicationCentre({
         </div>
       </header>
 
-      {tab === "whatsapp" ? <WhatsAppPanel leads={leads} /> : null}
+      {tab === "whatsapp" ? (
+        <div className="space-y-4">
+          <WhatsAppInbox />
+          <WhatsAppPanel leads={leads} />
+        </div>
+      ) : null}
       {tab === "voice" ? <VoiceCallsPanel /> : null}
       {tab === "email" ? (
         <div className="space-y-3">
@@ -100,14 +111,26 @@ export function CommunicationCentre({
               <Users className="size-3.5" /> View staff mailboxes
             </Link>
           ) : null}
-          <EmailPanel
-            leads={leads}
-            mailAccounts={mailAccounts}
-            templates={templates}
-            staffName={currentUserName}
-            mailSetup={mailSetup}
-            gmailFlash={gmailFlash}
-          />
+          {unifiedMail ? (
+            <UnifiedEmailPanel
+              leads={leads}
+              mailAccounts={mailAccounts}
+              templates={templates}
+              staffName={currentUserName}
+              mailSetup={mailSetup}
+              gmailFlash={gmailFlash}
+              homeHref={homeHref}
+            />
+          ) : (
+            <EmailPanel
+              leads={leads}
+              mailAccounts={mailAccounts}
+              templates={templates}
+              staffName={currentUserName}
+              mailSetup={mailSetup}
+              gmailFlash={gmailFlash}
+            />
+          )}
         </div>
       ) : null}
       {tab === "history" ? <HistoryPanel items={history} /> : null}

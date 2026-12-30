@@ -23,19 +23,25 @@ const TABLE = "staff_live_sessions";
 const fresh = () => new Date(Date.now() - LIVE_TIMEOUT_MS).toISOString();
 
 async function canWatch(db: Db, userId: string): Promise<string | null> {
-  const [person, share] = await Promise.all([
-    monitoringPerson(db, userId),
-    db.from("staff_screen_shares").select("seen_at").eq("user_id", userId).maybeSingle(),
-  ]);
-  if (missingSetup(share.error)) return `Live view setup is not finished yet. Run the ${MONITORING_UPDATE} database update.`;
-  if (share.error) throw new MonitoringUnavailable("share");
+  const person = await monitoringPerson(db, userId);
   if (!person) return "This staff member can't be viewed.";
   const status = await getMonitoringStatus(db, person);
   if (status.state === "off") return (await loadMonitoringSettings(db)) ? "Monitoring is turned off." : `Live view setup is not finished yet. Run the ${MONITORING_UPDATE} database update.`;
   if (status.state === "consent") return "This staff member hasn't accepted the current monitoring agreement.";
-  if (!status.settings.screenshotsEnabled) return "Screen sharing is turned off.";
+  if (!status.settings.screenshotsEnabled) return "Live screen view is turned off.";
+  if (!status.settings.desktopEnabled) return "Windows monitoring is turned off.";
   if (status.paused) return `Monitoring is paused for this staff member: ${status.paused.replace(/^You are /, "").replace(/^You have /, "")}`;
-  if (!share.data || Date.parse(String(share.data.seen_at)) < Date.now() - LIVE_TIMEOUT_MS) return "This staff member isn't sharing their screen right now.";
+  const selected = await db.from("staff_monitor_devices").select("last_seen_at, agent_version").eq("user_id", userId).is("revoked_at", null).order("last_seen_at", { ascending: false }).limit(1).maybeSingle();
+  const computer = selected.error
+    ? await db.from("staff_monitor_devices").select("last_seen_at").eq("user_id", userId).is("revoked_at", null).order("last_seen_at", { ascending: false }).limit(1).maybeSingle()
+    : selected;
+  if (computer.error) throw new MonitoringUnavailable("computer");
+  if (!computer.data?.last_seen_at || Date.parse(String(computer.data.last_seen_at)) < Date.now() - 2 * 60_000) {
+    return "GG Work Monitor is not connected right now.";
+  }
+  if ("agent_version" in computer.data && computer.data.agent_version != null && Number(computer.data.agent_version) < 4) {
+    return "This staff member needs to install the updated GG Work Monitor.";
+  }
   return null;
 }
 
@@ -100,7 +106,7 @@ export async function POST(request: Request) {
         db.from(TABLE).delete().eq("user_id", body.userId).eq("admin_id", admin.id),
         db.from(TABLE).delete().lt("viewer_seen_at", fresh()),
       ]);
-      const row = await db.from(TABLE).insert({ user_id: body.userId, admin_id: admin.id }).select("id").maybeSingle();
+      const row = await db.from(TABLE).insert({ user_id: body.userId, admin_id: admin.id, relay: true }).select("id").maybeSingle();
       if (row.error || !row.data) {
         return monitoringJson({ error: missingSetup(row.error) ? `Live view setup is not finished yet. Run the ${MONITORING_UPDATE} database update.` : "Live view could not be started. Try again." }, 503);
       }
@@ -108,7 +114,7 @@ export async function POST(request: Request) {
         await db.from(TABLE).delete().eq("id", row.data.id);
         return monitoringJson({ error: "Live view could not be started." }, 500);
       }
-      return monitoringJson({ id: String(row.data.id), iceServers: (await loadIceConfig()).iceServers });
+      return monitoringJson({ id: String(row.data.id), relay: true, iceServers: [] });
     }
 
     if (body.action === "stop") {

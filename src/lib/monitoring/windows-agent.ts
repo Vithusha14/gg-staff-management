@@ -16,28 +16,36 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 if (-not $Run) {
-  $answer = [System.Windows.Forms.MessageBox]::Show(
-    ('Install GG Work Monitor on this computer?' + [Environment]::NewLine + 'While you are monitored under your work monitoring agreement, it records the app, window or browser tab title and website name you are using. It shows an icon near the clock and does not record what you type.'),
-    'GG Work Monitor', 'YesNo', 'Question')
-  if ($answer -ne 'Yes') { exit }
+  try {
+    Write-Host 'GG Work Monitor'
+    Write-Host 'Opening the install question...'
+    $answer = [System.Windows.Forms.MessageBox]::Show(
+      ('Install GG Work Monitor on this computer?' + [Environment]::NewLine + 'While you are monitored under your work monitoring agreement, it records the app, window or browser tab title, website name and screen you are using. It shows an icon near the clock and does not record what you type.'),
+      'GG Work Monitor', 'YesNo', 'Question')
+    if ($answer -ne 'Yes') { exit }
 
-  New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*GGWorkMonitor.ps1*-Run*' } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  if ($PSCommandPath -and ($PSCommandPath -ne $Target)) { Copy-Item -LiteralPath $PSCommandPath -Destination $Target -Force }
-  Unblock-File -LiteralPath $Target -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*GGWorkMonitor.ps1*-Run*' } |
+      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($PSCommandPath -and ($PSCommandPath -ne $Target)) { Copy-Item -LiteralPath $PSCommandPath -Destination $Target -Force }
+    Unblock-File -LiteralPath $Target -ErrorAction SilentlyContinue
 
-  $shell = New-Object -ComObject WScript.Shell
-  $link = $shell.CreateShortcut($Startup)
-  $link.TargetPath = Join-Path $PSHOME 'powershell.exe'
-  $link.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Target + '" -Run'
-  $link.WindowStyle = 7
-  $link.Description = 'GG Work Monitor'
-  $link.Save()
-  Start-Process -FilePath $link.TargetPath -ArgumentList $link.Arguments -WindowStyle Hidden
-  [void][System.Windows.Forms.MessageBox]::Show('GG Work Monitor is installed. Look for its icon near the clock.', 'GG Work Monitor')
-  exit
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut($Startup)
+    $link.TargetPath = Join-Path $PSHOME 'powershell.exe'
+    $link.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Target + '" -Run'
+    $link.WindowStyle = 7
+    $link.Description = 'GG Work Monitor'
+    $link.Save()
+    Start-Process -FilePath $link.TargetPath -ArgumentList $link.Arguments -WindowStyle Hidden
+    [void][System.Windows.Forms.MessageBox]::Show('GG Work Monitor is installed. Look for its icon near the clock.', 'GG Work Monitor')
+    exit
+  } catch {
+    Write-Host $_.Exception.Message
+    [void][System.Windows.Forms.MessageBox]::Show(('GG Work Monitor could not be installed.' + [Environment]::NewLine + $_.Exception.Message), 'GG Work Monitor')
+    exit 1
+  }
 }
 
 $created = $false
@@ -61,6 +69,46 @@ public static class GGWin {
     var info = new LASTINPUTINFO(); info.cbSize = (uint)Marshal.SizeOf(info);
     if (!GetLastInputInfo(ref info)) return 0;
     return ((uint)Environment.TickCount - info.dwTime) / 1000;
+  }
+}
+"@
+
+Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @"
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+public static class GGScreen {
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest, int x, int y, int width, int height, IntPtr src, int srcX, int srcY, int rop);
+  public static byte[] CaptureJpeg(int maxWidth, long quality) {
+    var screen = SystemInformation.VirtualScreen;
+    int width = Math.Max(1, screen.Width);
+    int height = Math.Max(1, screen.Height);
+    using (var bitmap = new Bitmap(width, height))
+    using (var graphics = Graphics.FromImage(bitmap)) {
+      IntPtr dest = graphics.GetHdc();
+      IntPtr src = GetDC(IntPtr.Zero);
+      try { BitBlt(dest, 0, 0, width, height, src, screen.Left, screen.Top, 0x00CC0020 | 0x40000000); }
+      finally { ReleaseDC(IntPtr.Zero, src); graphics.ReleaseHdc(dest); }
+      double scale = Math.Min(1.0, maxWidth / (double)Math.Max(1, bitmap.Width));
+      int smallWidth = Math.Max(1, (int)(bitmap.Width * scale));
+      int smallHeight = Math.Max(1, (int)(bitmap.Height * scale));
+      using (var small = new Bitmap(smallWidth, smallHeight))
+      using (var draw = Graphics.FromImage(small))
+      using (var stream = new MemoryStream()) {
+        draw.DrawImage(bitmap, 0, 0, smallWidth, smallHeight);
+        ImageCodecInfo codec = null;
+        foreach (var encoder in ImageCodecInfo.GetImageEncoders()) if (encoder.MimeType == "image/jpeg") codec = encoder;
+        var parameters = new EncoderParameters(1);
+        parameters.Param[0] = new EncoderParameter(Encoder.Quality, quality);
+        small.Save(stream, codec, parameters);
+        return stream.ToArray();
+      }
+    }
   }
 }
 "@
@@ -120,7 +168,7 @@ function Get-Website($handle, $title) {
 }
 
 $items = New-Object System.Collections.ArrayList
-$state = @{ active = $false; next = [DateTime]::MinValue; last = [DateTime]::UtcNow }
+$state = @{ active = $false; live = $false; next = [DateTime]::MinValue; last = [DateTime]::UtcNow; liveAt = [DateTime]::MinValue; recordAt = [DateTime]::MinValue }
 
 function Add-Sample($seconds) {
   if ([GGWin]::IdleSeconds() -ge 300) { return }
@@ -156,6 +204,45 @@ function Remove-Monitor {
   [System.Windows.Forms.Application]::Exit()
 }
 
+function Test-PrivateScreen {
+  $handle = [GGWin]::GetForegroundWindow()
+  if ($handle -eq [IntPtr]::Zero) { return $false }
+  $title = [GGWin]::Title($handle)
+  if ($title -match 'Incognito|InPrivate|Private Browsing|Private window|1Password|KeePass|Bitwarden|LastPass') { return $true }
+  if ($title -match 'Email|Salary|Payslip|Pay slip|Password|Personal documents') { return $true }
+  return $false
+}
+
+function Get-ScreenJpeg([int]$maxWidth, [long]$quality) {
+  # The comma keeps the JPEG as one byte array. PowerShell otherwise splits it and the upload is rejected.
+  return ,([GGScreen]::CaptureJpeg($maxWidth, $quality))
+}
+
+function Send-Jpeg([string]$path, [byte[]]$bytes) {
+  if (-not $bytes -or $bytes.Length -lt 100) { return }
+  Invoke-RestMethod -UseBasicParsing -Method Post -Uri ($Server + $path) -Headers @{ Authorization = 'Bearer ' + $Key } -ContentType 'image/jpeg' -Body $bytes -TimeoutSec 20 | Out-Null
+}
+
+function Send-Screenshot {
+  if (Test-PrivateScreen) { return }
+  try { Send-Jpeg '/api/monitoring/desktop/screenshot' ([byte[]](Get-ScreenJpeg 1280 55)) } catch {}
+}
+
+function Send-LiveFrame {
+  try {
+    if (Test-PrivateScreen) {
+      Invoke-RestMethod -UseBasicParsing -Method Post -Uri ($Server + '/api/monitoring/desktop/history?hidden=1') -Headers @{ Authorization = 'Bearer ' + $Key } -TimeoutSec 10 | Out-Null
+      $state.recordAt = [DateTime]::UtcNow
+      return
+    }
+    $bytes = [byte[]](Get-ScreenJpeg 960 45)
+    if ($bytes.Length -gt 280000) { $bytes = [byte[]](Get-ScreenJpeg 720 35) }
+    Send-Jpeg '/api/monitoring/desktop/history' $bytes
+    $state.liveAt = [DateTime]::UtcNow
+    $state.recordAt = [DateTime]::UtcNow
+  } catch {}
+}
+
 function Send-Activity {
   $now = [DateTime]::UtcNow
   $batch = @()
@@ -164,7 +251,7 @@ function Send-Activity {
       $batch += @{ app = $item.app; title = $item.title; website = $item.website; seconds = $item.seconds; ago = [int][Math]::Floor(($now - $item.end).TotalSeconds) }
     }
   }
-  $body = ConvertTo-Json -InputObject @{ computer = $env:COMPUTERNAME; items = $batch } -Depth 4 -Compress
+  $body = ConvertTo-Json -InputObject @{ computer = $env:COMPUTERNAME; version = 4; items = $batch } -Depth 4 -Compress
   $bytes = [Text.Encoding]::UTF8.GetBytes($body)
   try {
     $reply = Invoke-RestMethod -UseBasicParsing -Method Post -Uri ($Server + '/api/monitoring/desktop') -Headers @{ Authorization = 'Bearer ' + $Key } -ContentType 'application/json; charset=utf-8' -Body $bytes -TimeoutSec 10
@@ -174,7 +261,10 @@ function Send-Activity {
     $label = if ($state.active) { 'GG Work Monitor: recording activity' } else { 'GG Work Monitor: paused' }
     $tray.Text = $label
     $statusItem.Text = if ($state.active) { 'Recording activity' } else { [string]$reply.reason }
-    $state.next = [DateTime]::UtcNow.AddSeconds([Math]::Max(15, [int]$reply.retry))
+    $state.live = [bool]$reply.live
+    $state.next = [DateTime]::UtcNow.AddSeconds([Math]::Max(5, [int]$reply.retry))
+    if ($state.active -and $reply.screenshotDue) { Send-Screenshot }
+    if ($state.active) { Send-LiveFrame }
   } catch {
     $code = 0
     if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
@@ -214,6 +304,7 @@ $timer.add_Tick({
     try { Add-Sample $elapsed } catch {}
   }
   if ($now -ge $state.next) { Send-Activity }
+  elseif ($state.active -and ($now - $state.recordAt).TotalSeconds -ge 5) { Send-LiveFrame }
 })
 $timer.Start()
 Send-Activity
@@ -280,12 +371,24 @@ export function windowsAgentPackage(server: string, key: string) {
     {
       name: "Install GG Work Monitor.cmd",
       content: crlf(`@echo off
+title GG Work Monitor
+echo Starting GG Work Monitor...
+echo.
 if not exist "%~dp0GGWorkMonitor.ps1" (
   echo Extract this zip file first, then run Install GG Work Monitor again.
+  echo.
   pause
   exit /b 1
 )
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0GGWorkMonitor.ps1"
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0GGWorkMonitor.ps1"
+if errorlevel 1 (
+  echo.
+  echo GG Work Monitor did not start.
+  echo If Windows Security blocked the file, download it again from the staff portal after this update.
+  echo.
+  pause
+  exit /b 1
+)
 `),
     },
     { name: "GGWorkMonitor.ps1", content: crlf(windowsAgentScript(server, key)) },
@@ -296,10 +399,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0GGWorkMonitor.ps1"
 1. Extract all files from this zip.
 2. Double-click "Install GG Work Monitor.cmd".
 3. If Windows shows a warning, choose More info and then Run anyway.
-4. Choose Yes to install.
+4. A setup window opens. Choose Yes to install.
+If the black window closes or shows an error, extract the zip again and run the installer from the extracted folder.
 
+After installation, monitoring continues while you work, including when the browser is closed, until you check out.
 An icon near the clock shows whether activity is being recorded. Right-click it to exit or uninstall.
-This download is linked to your account. Do not share it with anyone else.
+This download is linked to your account. Do not share it with anyone else. Install it once.
 `),
     },
   ]);

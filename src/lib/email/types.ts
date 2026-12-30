@@ -1,4 +1,4 @@
-export const MAIL_FOLDERS = ["inbox", "starred", "sent", "drafts", "all", "spam", "trash"] as const;
+export const MAIL_FOLDERS = ["inbox", "starred", "sent", "drafts", "all", "archived", "spam", "trash"] as const;
 export type MailFolder = (typeof MAIL_FOLDERS)[number];
 
 export const MAIL_ACTIONS = ["read", "unread", "star", "unstar", "archive", "inbox", "trash", "restore", "spam"] as const;

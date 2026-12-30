@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { cleanDesktopItem, monitoringDate } from "@/lib/monitoring/policy";
 import { deviceKeyHash, guarded, hasCurrentConsent, loadMonitoringSettings, monitoringJson, monitoringPerson, workState } from "@/lib/monitoring/server";
+import { lastHistoryFrameAt } from "@/lib/monitoring/video";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const input = z.object({
   computer: z.string().max(80).nullish(),
+  version: z.number().int().min(1).max(100).nullish(),
   items: z.array(z.object({
     app: z.string().max(200),
     title: z.string().max(400).nullish(),
@@ -25,16 +27,24 @@ export async function POST(request: Request) {
   if (!db) return monitoringJson({ error: "Not available." }, 503);
 
   return guarded(async () => {
-    const device = await db.from("staff_monitor_devices").select("id, user_id, revoked_at, computer").eq("token_hash", deviceKeyHash(key)).maybeSingle();
+    const selected = await db.from("staff_monitor_devices").select("id, user_id, revoked_at, computer, agent_version").eq("token_hash", deviceKeyHash(key)).maybeSingle();
+    const device = selected.error
+      ? await db.from("staff_monitor_devices").select("id, user_id, revoked_at, computer").eq("token_hash", deviceKeyHash(key)).maybeSingle()
+      : selected;
     if (device.error) return monitoringJson({ error: "Not available." }, 503);
     if (!device.data || device.data.revoked_at) return monitoringJson({ removed: true, active: false, reason: "Removed", retry: 60 });
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return monitoringJson({ error: "Invalid activity." }, 400);
     const userId = String(device.data.user_id);
+    const deviceId = device.data.id;
     const computer = parsed.data.computer?.replace(/[^\w .-]/g, "").slice(0, 80) || (device.data.computer as string | null);
 
+    const seen = { last_seen_at: new Date().toISOString(), computer, ...(parsed.data.version ? { agent_version: parsed.data.version } : {}) };
     const [, settings, person] = await Promise.all([
-      db.from("staff_monitor_devices").update({ last_seen_at: new Date().toISOString(), computer }).eq("id", device.data.id),
+      db.from("staff_monitor_devices").update(seen).eq("id", deviceId).then(async (result) => {
+        if (!result.error || !parsed.data.version) return result;
+        return db.from("staff_monitor_devices").update({ last_seen_at: seen.last_seen_at, computer }).eq("id", deviceId);
+      }),
       loadMonitoringSettings(db),
       monitoringPerson(db, userId),
     ]);
@@ -67,6 +77,23 @@ export async function POST(request: Request) {
         return monitoringJson({ error: "Activity could not be saved." }, 503);
       }
     }
-    return monitoringJson({ active: true, reason: "Recording", retry: 30 });
+    const lastShot = settings.screenshotsEnabled ? await lastHistoryFrameAt(db, userId) : null;
+    const version = "agent_version" in device.data && device.data.agent_version != null ? Number(device.data.agent_version) : Number(parsed.data.version ?? 0);
+    const gap = version >= 4 ? settings.screenshotMinutes * 60_000 - 45_000 : 4_000;
+    const screenshotDue = Boolean(settings.screenshotsEnabled && (!lastShot || Date.now() - lastShot >= gap));
+    const watching = settings.screenshotsEnabled
+      ? await db.from("staff_live_sessions").select("id").eq("user_id", userId).gte("viewer_seen_at", new Date(Date.now() - 60_000).toISOString()).limit(1).maybeSingle()
+      : null;
+    const live = Boolean(watching?.data);
+    return monitoringJson({
+      active: true,
+      reason: "Recording",
+      retry: 5,
+      screenshots: settings.screenshotsEnabled,
+      screenshotMinutes: settings.screenshotMinutes,
+      screenshotDue,
+      live,
+      agentVersion: 4,
+    });
   });
 }
