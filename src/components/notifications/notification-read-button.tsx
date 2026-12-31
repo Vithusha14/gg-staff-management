@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { Check } from "lucide-react";
 import {
   markNotificationReadAction,
@@ -14,6 +14,12 @@ export function NotificationReadButton({ id }: { id: string }) {
     markNotificationReadAction,
     initialState,
   );
+
+  useEffect(() => {
+    if (state.status === "success") {
+      window.dispatchEvent(new Event("gg-notifications-changed"));
+    }
+  }, [state.status]);
 
   return (
     <div className="flex flex-col items-start gap-1">

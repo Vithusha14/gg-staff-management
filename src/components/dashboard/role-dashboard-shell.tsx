@@ -17,6 +17,7 @@ import { ReminderWatcher } from "@/components/reminders/reminder-watcher";
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { getRoleLabel } from "@/lib/auth/roles.config";
 import { getPositionLabel, isPositionCode } from "@/lib/positions/catalog";
+import { countUnreadNotifications } from "@/lib/notifications/server";
 import type { WorkStatus } from "@/lib/presence/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -40,14 +41,7 @@ async function loadPresence(userId: string): Promise<{ status: WorkStatus; branc
 }
 
 async function loadUnreadCount(userId: string): Promise<number> {
-  const supabase = await createClient();
-  const { count, error } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .is("read_at", null);
-  if (error) return 0;
-  return count ?? 0;
+  return countUnreadNotifications(userId);
 }
 
 export function RoleDashboardShell({

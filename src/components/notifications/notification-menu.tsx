@@ -3,7 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bell, BellOff, Loader2 } from "lucide-react";
+import { markNotificationRead } from "@/app/notification-actions";
 import { NotificationBadge } from "@/components/notifications/notification-badge";
+import { NotificationClearButton } from "@/components/notifications/notification-clear-button";
 import type { RecentNotifications } from "@/lib/notifications/recent";
 
 function timeAgo(iso: string, now: number) {
@@ -65,6 +67,32 @@ export function NotificationMenu({ userId, initial, href }: { userId: string; in
   }, [open, attempt]);
 
   const close = () => setOpen(false);
+
+  const markRead = (id: string, unread: boolean) => {
+    if (!unread) return;
+    setData((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        unread: Math.max(0, current.unread - 1),
+        items: current.items.map((item) => (item.id === id ? { ...item, unread: false } : item)),
+      };
+    });
+    void markNotificationRead(id).then((result) => {
+      if (result.status === "success") {
+        window.dispatchEvent(new Event("gg-notifications-changed"));
+        return;
+      }
+      setData((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          unread: current.unread + 1,
+          items: current.items.map((item) => (item.id === id ? { ...item, unread: true } : item)),
+        };
+      });
+    });
+  };
 
   return (
     <div
@@ -138,28 +166,39 @@ export function NotificationMenu({ userId, initial, href }: { userId: string; in
                   <li key={item.id}>
                     <Link
                       href={item.href ?? href}
-                      onClick={close}
-                      className={`flex gap-3 px-4 py-3 transition hover:bg-[var(--bg-elevated)] ${item.unread ? "bg-[var(--accent)]/5" : ""}`}
+                      onClick={() => {
+                        markRead(item.id, item.unread);
+                        close();
+                      }}
+                      className={`flex gap-3 px-4 py-3 transition ${
+                        item.unread
+                          ? "border-l-4 border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_18%,var(--bg-card))] hover:bg-[color-mix(in_srgb,var(--accent)_26%,var(--bg-card))]"
+                          : "border-l-4 border-l-transparent bg-[var(--bg-elevated)] hover:bg-[var(--bg-card)]"
+                      }`}
                     >
                       <span
                         className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${
-                          item.unread ? "bg-[var(--accent)]/10 text-[var(--accent)]" : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                          item.unread
+                            ? "bg-[var(--accent)] text-white"
+                            : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
                         }`}
                       >
                         <Bell className="size-3.5" aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className={`line-clamp-2 text-[13px] leading-5 text-[var(--text-primary)] ${item.unread ? "font-bold" : "font-medium"}`}>{item.title}</span>
+                        <span className={`line-clamp-2 text-[13px] leading-5 text-[var(--text-primary)] ${item.unread ? "font-bold" : "font-semibold"}`}>{item.title}</span>
                         {item.body ? <span className="mt-0.5 line-clamp-2 text-xs leading-4 text-[var(--text-secondary)]">{item.body}</span> : null}
                         <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
                           {timeAgo(item.createdAt, data.loadedAt)} · <span className="capitalize">{item.type}</span>
                         </span>
                       </span>
                       {item.unread ? (
-                        <span className="mt-2 size-2 shrink-0 rounded-full bg-[var(--accent)]">
+                        <span className="mt-2 size-2 shrink-0 rounded-full bg-sky-600">
                           <span className="sr-only">Unread</span>
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="sr-only">Read</span>
+                      )}
                     </Link>
                   </li>
                 ))}
@@ -167,13 +206,21 @@ export function NotificationMenu({ userId, initial, href }: { userId: string; in
             )}
           </div>
 
-          <Link
-            href={href}
-            onClick={close}
-            className="flex shrink-0 items-center justify-center gap-1.5 border-t border-[var(--border)] px-4 py-3 text-sm font-semibold text-[var(--accent)] transition hover:bg-[var(--bg-elevated)]"
-          >
-            See more <ArrowRight className="size-4" aria-hidden />
-          </Link>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-3">
+            <NotificationClearButton
+              disabled={!data || data.items.length === 0}
+              onCleared={() => {
+                setData((current) => (current ? { ...current, unread: 0, total: 0, items: [] } : current));
+              }}
+            />
+            <Link
+              href={href}
+              onClick={close}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] transition hover:underline"
+            >
+              See more <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </div>
         </section>
       ) : null}
     </div>
