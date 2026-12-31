@@ -100,7 +100,7 @@ export default async function StudentProfilePage() {
           </p>
         </section>
       ) : null}
-      <ProfileSettingsForm initial={settings} info={info} />
+      <ProfileSettingsForm initial={settings} info={info} allowPasswordChange={false} />
     </div>
   );
 }

@@ -134,7 +134,7 @@ export function parseSettings(
   }
 
   return {
-    displayName: text(s.displayName, fallback.displayName),
+    displayName: fallback.displayName.trim() || text(s.displayName),
     mobile: pickMobile(s.mobile, fallback.mobile),
     avatarStyle: AVATAR_STYLES.some((a) => a.id === s.avatarStyle)
       ? (s.avatarStyle as string)

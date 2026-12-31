@@ -7,7 +7,6 @@ import {
   Bell,
   Check,
   Info,
-  KeyRound,
   Loader2,
   LogOut,
   Monitor,
@@ -15,7 +14,6 @@ import {
   RotateCcw,
   Search,
   Settings,
-  ShieldCheck,
   SlidersHorizontal,
   User,
   UserCircle2,
@@ -23,7 +21,6 @@ import {
 } from "lucide-react";
 import { ProfilePhotoUpload } from "@/components/profile/profile-photo-upload";
 import {
-  changePassword,
   saveProfileSettings,
   signOutOtherSessions,
 } from "@/lib/profile/actions";
@@ -203,8 +200,7 @@ function Toggle({
 
 const SECTION_META: Record<string, string> = {
   personal: "personal information display name email mobile username role",
-  avatar: "avatar style gradient colour color",
-  password: "change password security",
+  avatar: "avatar style gradient colour color photo",
   notifications: "notification preferences email push whatsapp digest sound",
   preferences: "preferences language theme time zone working hours status message",
   sessions: "active sessions sign out devices browser",
@@ -213,7 +209,6 @@ const SECTION_META: Record<string, string> = {
 export function ProfileSettingsForm({
   initial,
   info,
-  allowPasswordChange = true,
 }: {
   initial: ProfileSettings;
   info: ProfileInfo;
@@ -224,10 +219,6 @@ export function ProfileSettingsForm({
   const [form, setForm] = useState<ProfileSettings>(initial);
   const [notice, setNotice] = useState<Notice>(null);
   const [saving, startSaving] = useTransition();
-
-  const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
-  const [pwNotice, setPwNotice] = useState<Notice>(null);
-  const [pwPending, startPw] = useTransition();
 
   const [sessionNotice, setSessionNotice] = useState<Notice>(null);
   const [sessionPending, startSession] = useTransition();
@@ -259,7 +250,6 @@ export function ProfileSettingsForm({
 
   const q = query.trim().toLowerCase();
   const show = (id: string) => {
-    if (id === "password" && !allowPasswordChange) return false;
     return !q || `${id} ${SECTION_META[id]}`.includes(q);
   };
   const anyVisible = Object.keys(SECTION_META).some(show);
@@ -293,27 +283,6 @@ export function ProfileSettingsForm({
     setNotice(null);
   }
 
-  function handlePassword() {
-    setPwNotice(null);
-    if (!pw.current || !pw.next || !pw.confirm) {
-      setPwNotice({ kind: "error", text: "Fill in all three password fields." });
-      return;
-    }
-    if (pw.next.length < 8) {
-      setPwNotice({ kind: "error", text: "New password must be at least 8 characters." });
-      return;
-    }
-    if (pw.next !== pw.confirm) {
-      setPwNotice({ kind: "error", text: "New password and confirmation do not match." });
-      return;
-    }
-    startPw(async () => {
-      const res = await changePassword({ current: pw.current, next: pw.next });
-      setPwNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      if (res.ok) setPw({ current: "", next: "", confirm: "" });
-    });
-  }
-
   function handleSignOutOthers() {
     setSessionNotice(null);
     startSession(async () => {
@@ -335,9 +304,7 @@ export function ProfileSettingsForm({
           My Profile
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[var(--text-primary)]">
-          {allowPasswordChange
-            ? "Manage your personal profile, password and notification preferences. For organisation-wide settings, contact the CEO/COO or Super Admin."
-            : "Manage your personal profile and notification preferences. Login passwords are managed by Admin. For organisation-wide settings, contact the CEO/COO or Super Admin."}
+          Manage your personal profile, photo and notification preferences. Username and password cannot be changed here. For organisation-wide settings, contact the CEO/COO or Super Admin.
         </p>
         <div className="mt-4 flex flex-wrap gap-2.5">
           {[
@@ -406,9 +373,7 @@ export function ProfileSettingsForm({
               <div>
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">My profile</h2>
                 <p className="mt-0.5 text-sm text-[var(--text-muted)]">
-                  {allowPasswordChange
-                    ? "Manage your personal details, avatar, password and notification preferences."
-                    : "Manage your personal details, avatar and notification preferences. Request a password change below if needed."}
+                  Update your display name and profile photo. Username and password stay locked.
                 </p>
               </div>
             </div>
@@ -426,12 +391,25 @@ export function ProfileSettingsForm({
           <div className="mt-5 space-y-4">
             {/* Hero */}
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
-              <ProfilePhotoUpload name={form.displayName || "You"} initialUrl={info.photoUrl} large />
-              <div className="min-w-0">
-                <p className="truncate text-xl font-semibold text-[var(--text-primary)]">
-                  {form.displayName || "Your name"}
-                </p>
-                {heroLine ? <p className="mt-0.5 text-sm font-medium text-[var(--text-secondary)]">{heroLine}</p> : null}
+              <ProfilePhotoUpload
+                name={form.displayName || "You"}
+                initialUrl={info.photoUrl}
+                large
+                avatarStyle={form.avatarStyle}
+              />
+              <div className="min-w-0 flex-1">
+                <label className="block">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Display name
+                  </span>
+                  <input
+                    className={`${inputCls} mt-1 max-w-sm text-base font-semibold`}
+                    value={form.displayName}
+                    maxLength={80}
+                    onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+                  />
+                </label>
+                {heroLine ? <p className="mt-1.5 text-sm font-medium text-[var(--text-secondary)]">{heroLine}</p> : null}
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
                   {info.accessLevel ? (
                     <span className="rounded-md border border-sky-200 bg-sky-100 px-2 py-1 text-sky-900">
@@ -469,7 +447,7 @@ export function ProfileSettingsForm({
                     onChange={(e) => setForm({ ...form, displayName: e.target.value })}
                   />
                 </Row>
-                <Row label="Email address" hint={allowPasswordChange ? "Used for notifications and password resets" : "Used for notifications"}>
+                <Row label="Email address" hint="Used for notifications">
                   <input className={inputCls} value={info.email} disabled readOnly />
                 </Row>
                 <Row label="Mobile number" hint="Optional. Examples: 0771234567 or +94 77 123 4567">
@@ -493,7 +471,7 @@ export function ProfileSettingsForm({
                     </p>
                   ) : null}
                 </Row>
-                <Row label="Username" hint="Your login username, managed by admin">
+                <Row label="Username" hint="Login username cannot be changed">
                   <input className={inputCls} value={info.username} disabled readOnly />
                 </Row>
                 <Row label="Role" hint="Your role, managed by admin">
@@ -532,53 +510,6 @@ export function ProfileSettingsForm({
                       </button>
                     );
                   })}
-                </div>
-              </Section>
-            )}
-
-            {/* Password */}
-            {allowPasswordChange && show("password") && (
-              <Section title="Change password" icon={KeyRound}>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {(
-                    [
-                      ["current", "Current password", "Enter current password", "current-password"],
-                      ["next", "New password", "Min 8 characters", "new-password"],
-                      ["confirm", "Confirm new", "Repeat new password", "new-password"],
-                    ] as const
-                  ).map(([key, label, placeholder, auto]) => (
-                    <label key={key} className="block">
-                      <span className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                        {label}
-                      </span>
-                      <input
-                        type="password"
-                        autoComplete={auto}
-                        className={inputCls}
-                        placeholder={placeholder}
-                        value={pw[key]}
-                        onChange={(e) => setPw({ ...pw, [key]: e.target.value })}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <NoticeBar notice={pwNotice} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handlePassword}
-                    disabled={pwPending}
-                    className={primaryBtn}
-                  >
-                    {pwPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="h-4 w-4" />
-                    )}
-                    Update password
-                  </button>
                 </div>
               </Section>
             )}

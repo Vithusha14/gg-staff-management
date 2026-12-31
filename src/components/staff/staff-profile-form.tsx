@@ -63,6 +63,11 @@ export function StaffProfileForm({
             userId={profile.id}
             initialUrl={profilePhotoUrl(profile.avatar_path)}
             large
+            avatarStyle={
+              profile.avatar_path?.startsWith("style:")
+                ? profile.avatar_path.slice("style:".length)
+                : undefined
+            }
           />
         </div>
 

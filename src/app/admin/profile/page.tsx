@@ -81,5 +81,5 @@ export default async function AdminProfilePage() {
     photoUrl: profilePhotoUrl(avatarPath),
   };
 
-  return <ProfileSettingsForm initial={settings} info={info} />;
+  return <ProfileSettingsForm initial={settings} info={info} allowPasswordChange={false} />;
 }

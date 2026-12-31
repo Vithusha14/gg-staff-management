@@ -3,11 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/auth/server";
 import type { AppRole } from "@/lib/auth/types";
-import { logStaffAccountEvent } from "@/lib/auth/staff-username";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { hasDelegationContext, readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
-import { validateSettings, type ProfileSettings } from "./settings-config";
+import { AVATAR_STYLES, validateSettings, type ProfileSettings } from "./settings-config";
 
 export type ActionResult = { ok: boolean; message: string; photoUrl?: string };
 
@@ -156,59 +155,16 @@ export async function saveProfileSettings(input: ProfileSettings): Promise<Actio
   return { ok: true, message: "Your changes have been saved." };
 }
 
-export async function changePassword(input: {
+export async function changePassword(_input: {
   current: string;
   next: string;
 }): Promise<ActionResult> {
   const actor = await requireProfileActor();
   if (!actor.ok) return actor;
-  if (actor.role === "staff" || actor.role === "hr_manager") {
-    return { ok: false, message: "Ask Admin to change your password. Employees cannot change passwords themselves." };
-  }
-  if (await hasDelegationContext()) {
-    return { ok: false, message: "Password changes are unavailable during impersonation." };
-  }
-
-  const current = typeof input?.current === "string" ? input.current : "";
-  const next = typeof input?.next === "string" ? input.next : "";
-
-  if (!current) return { ok: false, message: "Enter your current password." };
-  if (next.length < 8) {
-    return { ok: false, message: "New password must be at least 8 characters." };
-  }
-  if (next.length > 72) {
-    return { ok: false, message: "New password must be 72 characters or fewer." };
-  }
-  if (next === current) {
-    return { ok: false, message: "New password must be different from the current one." };
-  }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user?.email || user.id !== actor.id) {
-    return { ok: false, message: "Your session has expired. Please sign in again." };
-  }
-
-  const { error: verifyError } = await supabase.auth.signInWithPassword({
-    email: user.email,
-    password: current,
-  });
-  if (verifyError) return { ok: false, message: "Current password is incorrect." };
-
-  const { error } = await supabase.auth.updateUser({ password: next });
-  if (error) return { ok: false, message: `Could not update password: ${error.message}` };
-
-  // Audit metadata only: who, when and from where. Never the password itself.
-  await logStaffAccountEvent({
-    actorId: user.id,
-    subjectUserId: user.id,
-    eventType: "password_changed",
-    metadata: { source: "self_service" },
-  });
-
-  return { ok: true, message: "Password updated. Use it the next time you sign in." };
+  return {
+    ok: false,
+    message: "Username and password cannot be changed from My Profile. Ask Admin if you need a password reset.",
+  };
 }
 
 const PHOTO_TYPES: Record<string, string> = {
@@ -281,6 +237,73 @@ export async function uploadProfilePhoto(formData: FormData): Promise<ActionResu
     message: "Profile photo updated.",
     photoUrl: photoUrl ? `${photoUrl}?v=${Date.now()}` : undefined,
   };
+}
+
+const PHOTO_OBJECT_NAMES = ["avatar.jpg", "avatar.png", "avatar.webp"] as const;
+
+/** Removes the uploaded profile photo and restores the gradient avatar. */
+export async function removeProfilePhoto(formData: FormData): Promise<ActionResult> {
+  const actor = await requireProfileActor();
+  if (!actor.ok) return actor;
+
+  const requested = String(formData.get("userId") ?? "").trim();
+  const target = requested || actor.id;
+  if (target !== actor.id && actor.role !== "admin" && actor.role !== "hr_manager") {
+    return { ok: false, message: "You can only change your own profile photo." };
+  }
+
+  const delegated = await hasDelegationContext();
+  if (delegated && !(await readDelegationStatusForRequest()).active) {
+    return { ok: false, message: "The impersonation session has expired. Exit impersonation before continuing." };
+  }
+  const admin = delegated ? null : createAdminClient();
+  const supabase = admin ?? (await createClient());
+
+  const { data: row } = await supabase
+    .from("profiles")
+    .select("avatar_path")
+    .eq("id", target)
+    .maybeSingle();
+  const currentPath = typeof row?.avatar_path === "string" ? row.avatar_path : "";
+  if (!currentPath || currentPath.startsWith("style:")) {
+    return { ok: false, message: "There is no uploaded profile photo to remove." };
+  }
+
+  const toRemove = PHOTO_OBJECT_NAMES.map((name) => `${target}/${name}`);
+  if (!toRemove.includes(currentPath) && !currentPath.startsWith("style:")) {
+    toRemove.push(currentPath);
+  }
+  const { error: removeError } = await supabase.storage.from("profile-photos").remove(toRemove);
+  if (removeError) {
+    console.error("Profile photo remove failed.", removeError.message);
+    return { ok: false, message: "The profile photo could not be removed. Try again." };
+  }
+
+  const requestedStyle = String(formData.get("avatarStyle") ?? "").trim();
+  const styleId = AVATAR_STYLES.some((style) => style.id === requestedStyle)
+    ? requestedStyle
+    : "indigo";
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ avatar_path: `style:${styleId}` })
+    .eq("id", target);
+  if (error) {
+    console.error("Profile photo path clear failed.", error.message);
+    return { ok: false, message: "The file was removed, but the profile could not be updated." };
+  }
+
+  revalidatePath("/admin/staff");
+  revalidatePath(`/admin/staff/${target}`);
+  revalidatePath("/hr/staff");
+  revalidatePath(`/hr/staff/${target}`);
+  revalidatePath("/staff/profile");
+  revalidatePath("/hr/profile");
+  revalidatePath("/admin/profile");
+  revalidatePath("/student/profile");
+  revalidatePath("/", "layout");
+
+  return { ok: true, message: "Profile photo removed." };
 }
 
 export async function signOutOtherSessions(): Promise<ActionResult> {

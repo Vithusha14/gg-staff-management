@@ -54,14 +54,28 @@ export default async function HrProfilePage() {
   const metaName =
     typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
 
+  const fromParts = [str(row, ["first_name"]), str(row, ["last_name"])]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
   const fallbackName =
-    str(row, ["full_name", "name", "display_name"]) ?? metaName ?? email.split("@")[0] ?? "";
+    fromParts ||
+    str(row, ["full_name", "name", "display_name"]) ||
+    metaName ||
+    email.split("@")[0] ||
+    "";
   const fallbackMobile = str(row, ["phone", "mobile", "mobile_number", "phone_number"]) ?? "";
 
   const settings = parseSettings(user?.user_metadata, {
     displayName: fallbackName,
     mobile: fallbackMobile,
   });
+
+  const avatarPath = str(row, ["avatar_path"]);
+  if (avatarPath?.startsWith("style:")) {
+    settings.avatarStyle = avatarPath.slice("style:".length);
+  }
 
   const status = str(row, ["employment_status", "status"]);
 
@@ -74,7 +88,7 @@ export default async function HrProfilePage() {
     accessLevel: accessLevel(row),
     status: status ? status.replace(/_/g, " ") : null,
     lastSignIn: user?.last_sign_in_at ?? null,
-    photoUrl: profilePhotoUrl(str(row, ["avatar_path"])),
+    photoUrl: profilePhotoUrl(avatarPath),
   };
 
   const passwordRequest = await loadLatestPasswordRequest(profile.id);
