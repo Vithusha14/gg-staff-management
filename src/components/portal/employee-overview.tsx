@@ -17,6 +17,7 @@ import { colomboClock, colomboDate, getTodayAttendance } from "@/lib/attendance/
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { getPositionDefinition, getPositionLabel } from "@/lib/positions/catalog";
+import { isMissingClearedAt } from "@/lib/notifications/query";
 import { commonModulePaths } from "@/lib/positions/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +27,25 @@ function nowMs() {
 }
 
 const card = "rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm";
+
+async function loadOverviewNotifications(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+) {
+  const load = (hideCleared: boolean) => {
+    let query = supabase
+      .from("notifications")
+      .select("id, title, body, read_at, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (hideCleared) query = query.is("cleared_at", null);
+    return query;
+  };
+  const filtered = await load(true);
+  if (!filtered.error || !isMissingClearedAt(filtered.error)) return filtered;
+  return load(false);
+}
 function hoursBetween(from: string, to: string | null) {
   const end = to ? new Date(to).getTime() : Date.now();
   const hours = Math.max(0, (end - new Date(from).getTime()) / 3_600_000);
@@ -112,12 +132,7 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
       .eq("assigned_to", profile.id)
       .eq("status", "completed")
       .gte("updated_at", dayStart),
-    supabase
-      .from("notifications")
-      .select("id, title, body, read_at, created_at")
-      .eq("user_id", profile.id)
-      .order("created_at", { ascending: false })
-      .limit(5),
+    loadOverviewNotifications(supabase, profile.id),
     listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 3, withImages: false }),
     supabase
       .from("attendance")

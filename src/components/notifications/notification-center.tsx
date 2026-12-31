@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, Phone } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { NotificationClearButton } from "@/components/notifications/notification-clear-button";
+import { NotificationOpenLink } from "@/components/notifications/notification-open-link";
 import { NotificationReadButton } from "@/components/notifications/notification-read-button";
 import type { AppRole } from "@/lib/auth/types";
 import { getNotificationHref, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
@@ -56,9 +58,12 @@ export async function NotificationCenter({
         description="Inbox plus upcoming lead calls and company events. Keep this tab open for phone-style alerts at the scheduled time."
         action={
           result.ok ? (
-            <span className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)]">
-              {result.unread} unread
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)]">
+                {result.unread} unread
+              </span>
+              <NotificationClearButton disabled={result.notifications.length === 0 && result.count === 0} />
+            </div>
           ) : undefined
         }
       />
@@ -150,38 +155,45 @@ export async function NotificationCenter({
               return (
               <article
                 key={notification.id}
-                className={`flex flex-col gap-4 bg-transparent p-5 sm:flex-row sm:items-start sm:justify-between ${
-                  notification.read_at ? "opacity-80" : "border-l-4 border-l-sky-500"
+                className={`flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between ${
+                  notification.read_at
+                    ? "bg-[var(--bg-elevated)]"
+                    : "border-l-4 border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_16%,var(--bg-card))]"
                 }`}
               >
                 <div className="flex min-w-0 gap-3">
                   <span
-                    className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border bg-transparent ${
+                    className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border ${
                       notification.read_at
-                        ? "border-[var(--border)] text-[var(--text-muted)]"
-                        : "border-sky-500 text-sky-600"
+                        ? "border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                        : "border-[var(--accent)] bg-[var(--accent)] text-white"
                     }`}
                   >
                     <Bell aria-hidden="true" className="size-4" />
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                      <h2 className={`text-sm text-[var(--text-primary)] ${notification.read_at ? "font-semibold" : "font-bold"}`}>
                         {action ? (
-                          <Link href={action.href} className="hover:underline">
+                          <NotificationOpenLink
+                            href={action.href}
+                            id={notification.id}
+                            unread={!notification.read_at}
+                            className="hover:underline"
+                          >
                             {notificationTitle(notification)}
-                          </Link>
+                          </NotificationOpenLink>
                         ) : (
                           notificationTitle(notification)
                         )}
                       </h2>
                       {!notification.read_at ? (
-                        <span className="rounded-full border border-sky-500 bg-transparent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-600">
+                        <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                           New
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-secondary)]">
                       {notification.body}
                     </p>
                     <p className="mt-2 text-xs capitalize text-[var(--text-secondary)]">
@@ -189,12 +201,14 @@ export async function NotificationCenter({
                       {formatColombo(notification.created_at)}
                     </p>
                     {action ? (
-                      <Link
+                      <NotificationOpenLink
                         href={action.href}
+                        id={notification.id}
+                        unread={!notification.read_at}
                         className="mt-3 inline-flex h-9 items-center rounded-lg bg-sky-800 px-3 text-xs font-bold text-white hover:bg-sky-900"
                       >
                         {action.label}
-                      </Link>
+                      </NotificationOpenLink>
                     ) : null}
                   </div>
                 </div>
@@ -205,10 +219,13 @@ export async function NotificationCenter({
               );
             })}
           </div>
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3">
-            <p className="text-xs text-[var(--text-secondary)]">
-              Page {Math.min(page, pageCount)} of {pageCount}
-            </p>
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3">
+            <div className="flex items-center gap-4">
+              <p className="text-xs text-[var(--text-secondary)]">
+                Page {Math.min(page, pageCount)} of {pageCount}
+              </p>
+              <NotificationClearButton />
+            </div>
             <div className="flex gap-2">
               <Link
                 href={`${basePath}${page > 2 ? `?page=${page - 1}` : ""}`}

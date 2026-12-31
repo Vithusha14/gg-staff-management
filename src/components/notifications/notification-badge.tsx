@@ -1,23 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isMissingClearedAt } from "@/lib/notifications/query";
 import { createClient } from "@/lib/supabase/client";
+
+async function loadUnreadCount(userId: string) {
+  const supabase = createClient();
+  const filtered = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("read_at", null)
+    .is("cleared_at", null);
+  if (!filtered.error) return filtered.count ?? 0;
+  if (!isMissingClearedAt(filtered.error)) return null;
+  const fallback = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("read_at", null);
+  if (fallback.error) return null;
+  return fallback.count ?? 0;
+}
 
 export function NotificationBadge({ userId, initial }: { userId: string; initial: number }) {
   const [live, setLive] = useState<{ base: number; count: number } | null>(null);
   const unread = live && live.base === initial ? live.count : initial;
 
   useEffect(() => {
-    const supabase = createClient();
     let stopped = false;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
-      const { count, error } = await supabase
-        .from("notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .is("read_at", null);
-      if (!stopped && !error) setLive({ base: initial, count: count ?? 0 });
+      const count = await loadUnreadCount(userId);
+      if (!stopped && count !== null) setLive({ base: initial, count });
     };
     const timer = window.setInterval(() => void check(), 10000);
     const wake = () => void check();

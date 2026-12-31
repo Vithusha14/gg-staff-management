@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isMissingClearedAt } from "@/lib/notifications/query";
 import { createClient } from "@/lib/supabase/server";
 import { PIPELINE_STAGES } from "@/lib/leads/pipeline-stages";
 
@@ -118,11 +119,19 @@ export async function getStudentAdmissions(
 
 export async function getRecentNotifications(userId: string, limit = 5) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("notifications")
-    .select("id, title, body, created_at, read_at")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  return data ?? [];
+  const load = (hideCleared: boolean) => {
+    let query = supabase
+      .from("notifications")
+      .select("id, title, body, created_at, read_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (hideCleared) query = query.is("cleared_at", null);
+    return query;
+  };
+  const filtered = await load(true);
+  if (!filtered.error) return filtered.data ?? [];
+  if (!isMissingClearedAt(filtered.error)) return [];
+  const fallback = await load(false);
+  return fallback.data ?? [];
 }
