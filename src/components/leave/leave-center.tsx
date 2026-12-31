@@ -81,7 +81,7 @@ export async function LeaveCenter({
         description={
           role === "staff"
             ? "Submit requests and track their HR and Admin review status."
-            : "Review leave requests through the database-enforced approval stages."
+            : "Open leave requests can be accepted or rejected by Admin. HR can still send a recommendation first."
         }
       />
       {role === "staff" ? <LeaveRequestForm /> : null}
@@ -134,7 +134,7 @@ export async function LeaveCenter({
               {role === "hr_manager" && request.status === "pending_hr" ? (
                 <LeaveReviewForm id={request.id} mode="hr" />
               ) : null}
-              {role === "admin" && request.status === "pending_admin" ? (
+              {role === "admin" && (request.status === "pending_hr" || request.status === "pending_admin") ? (
                 <LeaveReviewForm id={request.id} mode="admin" />
               ) : null}
             </article>

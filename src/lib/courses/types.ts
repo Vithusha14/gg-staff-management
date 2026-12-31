@@ -16,6 +16,8 @@ export type Programme = {
   scholarship: string;
   ranking: string;
   website: string;
+  /** University homepage when the programme row has its own page URL. */
+  university_website?: string;
   field: string;
   application_route: string;
   staff_notes: string;

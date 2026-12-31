@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Programme } from "@/lib/courses/types";
+import { normalizeUniversityName, universityNamesMatch } from "@/lib/courses/university-name";
 import { createClient } from "@/lib/supabase/server";
 
 const USER_AGENT =
@@ -213,22 +214,83 @@ async function commonsThumb(file: string, width: number) {
   return cleanWikimediaUrl(image?.thumburl || image?.url || "");
 }
 
-async function resolveImages(name: string, city: string) {
-  const entity = await findEntity(name, city);
-  if (!entity) return { logo: null as string | null, cover: null as string | null };
+async function wikipediaCover(title: string) {
   await sleep(150);
   const json = await getJson(
-    `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(entity.qid)}&props=claims&format=json`,
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
   );
-  const entities = json?.entities as Record<string, { claims?: Record<string, unknown> }> | undefined;
-  const claims = entities?.[entity.qid]?.claims;
-  const logoFile = claimFile(claims, "P154");
-  const coverFile = claimFile(claims, "P18");
-  const logo =
-    logoFile && !/campus|building|aerial|photograph/i.test(logoFile)
-      ? await commonsThumb(logoFile, 320)
-      : null;
-  const cover = coverFile && !MARK_FILE.test(coverFile) ? await commonsThumb(coverFile, 800) : null;
+  const original = (json?.originalimage as { source?: string } | undefined)?.source;
+  const thumb = (json?.thumbnail as { source?: string } | undefined)?.source;
+  return cleanWikimediaUrl(original || thumb || "");
+}
+
+async function websiteCover(website: string) {
+  const href = website.trim()
+    ? website.trim().startsWith("http")
+      ? website.trim()
+      : `https://${website.trim()}`
+    : "";
+  if (!href.startsWith("https://") && !href.startsWith("http://")) return null;
+  try {
+    const response = await fetch(href, {
+      headers: { "User-Agent": USER_AGENT, Accept: "text/html" },
+      redirect: "follow",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    const html = (await response.text()).slice(0, 180000);
+    const raw =
+      html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1] ||
+      "";
+    if (!raw) return null;
+    const absolute = new URL(raw, response.url);
+    if (absolute.protocol !== "https:") return null;
+    return absolute.toString();
+  } catch {
+    return null;
+  }
+}
+
+function findUniversityRow<T extends { name?: string | null }>(
+  rows: Map<string, T>,
+  name: string,
+) {
+  const exact = rows.get(name.trim().toLowerCase());
+  if (exact) return exact;
+  for (const row of rows.values()) {
+    if (universityNamesMatch(String(row.name ?? ""), name)) return row;
+  }
+  const wanted = normalizeUniversityName(name);
+  for (const row of rows.values()) {
+    if (normalizeUniversityName(String(row.name ?? "")) === wanted) return row;
+  }
+  return undefined;
+}
+
+async function resolveImages(name: string, city: string, website = "") {
+  const entity = await findEntity(name, city);
+  let logo: string | null = null;
+  let cover: string | null = null;
+  if (entity) {
+    await sleep(150);
+    const json = await getJson(
+      `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(entity.qid)}&props=claims&format=json`,
+    );
+    const entities = json?.entities as Record<string, { claims?: Record<string, unknown> }> | undefined;
+    const claims = entities?.[entity.qid]?.claims;
+    const logoFile = claimFile(claims, "P154");
+    const coverFile = claimFile(claims, "P18");
+    logo =
+      logoFile && !/campus|building|aerial|photograph/i.test(logoFile)
+        ? await commonsThumb(logoFile, 320)
+        : null;
+    cover = coverFile && !MARK_FILE.test(coverFile) ? await commonsThumb(coverFile, 800) : null;
+    if (!cover) cover = await wikipediaCover(entity.title);
+  }
+  if (!cover) cover = await wikipediaCover(name.replace(/\(.*?\)/g, " ").trim() || name);
+  if (!cover) cover = await websiteCover(website);
   return { logo, cover };
 }
 
@@ -317,12 +379,23 @@ async function rememberCover(
 ) {
   for (const supabase of clients) {
     if (id) {
-      const { error } = await supabase
+      const pending = await supabase
         .from("universities")
         .update({ cover_url: coverUrl })
         .eq("id", id)
-        .is("cover_url", null);
-      if (!error || error.code === "42703" || /cover_url/i.test(error.message)) return;
+        .is("cover_url", null)
+        .select("id");
+      if (!pending.error && pending.data?.length) return;
+      if (coverUrl) {
+        const replaced = await supabase
+          .from("universities")
+          .update({ cover_url: coverUrl })
+          .eq("id", id)
+          .eq("cover_url", "")
+          .select("id");
+        if (!replaced.error && replaced.data?.length) return;
+      }
+      if (!pending.error || pending.error.code === "42703" || /cover_url/i.test(pending.error.message)) return;
       continue;
     }
     const { error } = await supabase.from("universities").insert({
@@ -376,14 +449,14 @@ export async function attachStoredUniversityLogos(programmes: Programme[]): Prom
     if (!data) return programmes;
 
     const rows = new Map(
-      data.map((row) => [String(row.name ?? "").trim().toLowerCase(), row as { logo_url?: string | null; cover_url?: string | null }]),
+      data.map((row) => [String(row.name ?? "").trim().toLowerCase(), row as { name?: string | null; logo_url?: string | null; cover_url?: string | null }]),
     );
     const logos = new Map<string, string>();
     const covers = new Map<string, string>();
 
     for (const uni of seeds) {
       const key = uni.name.toLowerCase();
-      const row = rows.get(key);
+      const row = findUniversityRow(rows, uni.name);
       const known = (row ? knownLogo(row.logo_url) : null) ?? memoryLogos.get(key) ?? null;
       const cover = (row ? knownLogo(row.cover_url) : null) ?? memoryCovers.get(key) ?? null;
       if (known != null) logos.set(key, known);
@@ -428,28 +501,28 @@ export async function ensureUniversityLogos(seeds: UniSeed[]): Promise<{
     ? (await supabase.from("universities").select("id, name, logo_url").limit(1000)).data
     : selected.data;
   const rows = new Map(
-    (data ?? []).map((row) => [String(row.name ?? "").trim().toLowerCase(), row as { id?: string; logo_url?: string | null; cover_url?: string | null }]),
+    (data ?? []).map((row) => [String(row.name ?? "").trim().toLowerCase(), row as { id?: string; name?: string | null; logo_url?: string | null; cover_url?: string | null }]),
   );
   const logos: Record<string, string> = {};
   const covers: Record<string, string> = {};
   const pending: Array<UniSeed & { id: string | null; logo: string | null; cover: string | null }> = [];
 
   for (const [key, uni] of unique) {
-    const row = rows.get(key);
+    const row = findUniversityRow(rows, uni.name);
     const logo = (row ? knownLogo(row.logo_url) : null) ?? memoryLogos.get(key) ?? null;
     const cover = (row ? knownLogo(row.cover_url) : null) ?? memoryCovers.get(key) ?? null;
     if (logo != null) logos[key] = logo;
     if (cover != null) covers[key] = cover;
     const campusRetry = logo === "" && campusParentName(uni.name, uni.city) != null;
     if (pending.length >= LOOKUPS_PER_REQUEST) continue;
-    if (logo != null && !campusRetry && cover != null) continue;
+    if (logo != null && !campusRetry && cover) continue;
     pending.push({ ...uni, id: row?.id ?? null, logo, cover });
   }
 
   for (const uni of pending) {
     const key = uni.name.toLowerCase();
     try {
-      const images = await resolveImages(uni.name, uni.city);
+      const images = await resolveImages(uni.name, uni.city, uni.website);
       const logoValue = uni.logo && uni.logo !== "" ? uni.logo : images.logo ?? uni.logo ?? "";
       const coverValue = uni.cover && uni.cover !== "" ? uni.cover : images.cover ?? uni.cover ?? "";
       if (uni.logo == null || uni.logo === "") {
@@ -458,7 +531,7 @@ export async function ensureUniversityLogos(seeds: UniSeed[]): Promise<{
         else if (uni.logo == null) await rememberMiss(clients, uni.id, uni);
         logos[key] = logoValue;
       }
-      if (uni.cover == null) {
+      if (!uni.cover) {
         memoryCovers.set(key, coverValue);
         if (uni.id || coverValue) await rememberCover(clients, uni.id, uni, coverValue);
         covers[key] = coverValue;

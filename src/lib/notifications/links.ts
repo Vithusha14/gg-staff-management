@@ -36,6 +36,18 @@ export function getNotificationHref(
     return { href, label: "Open in GG Connect" };
   }
 
+  if (notification.notification_type === "admin_calendar_reminder") {
+    if (role === "admin") return { href: "/admin/planner", label: "Open calendar" };
+    return null;
+  }
+
+  if (notification.notification_type === "leave_request") {
+    if (role === "admin") return { href: "/admin/leave", label: "Open leave management" };
+    if (role === "hr_manager") return { href: "/hr/leave", label: "Open leave review" };
+    if (role === "staff") return { href: "/staff/leave", label: "Open my leave" };
+    return null;
+  }
+
   if (notification.notification_type !== "password_change_request") {
     return null;
   }

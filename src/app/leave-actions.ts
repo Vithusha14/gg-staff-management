@@ -39,6 +39,9 @@ function revalidateLeave() {
   revalidatePath("/staff/leave");
   revalidatePath("/hr/leave");
   revalidatePath("/admin/leave");
+  revalidatePath("/admin/notifications");
+  revalidatePath("/hr/notifications");
+  revalidatePath("/staff/notifications");
 }
 
 export async function createLeaveRequestAction(
@@ -99,7 +102,7 @@ export async function createLeaveRequestAction(
     status: "success",
     message: isManager
       ? "Leave request submitted for Admin review."
-      : "Leave request submitted for HR review.",
+      : "Leave request submitted. Admin can accept it, and HR can recommend first.",
   };
 }
 
@@ -203,7 +206,7 @@ export async function decideLeaveRequestAction(
       admin_decision_note: parsed.data.note || null,
     })
     .eq("id", parsed.data.id)
-    .eq("status", "pending_admin")
+    .in("status", ["pending_hr", "pending_admin"])
     .select("id")
     .maybeSingle();
 
