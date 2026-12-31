@@ -220,7 +220,7 @@ export function LeadAttachmentPanel({
             }}
           />
           <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-            {description || "PDF, Word, Excel, or image · max 15MB · saved to database"}
+            {description || "PDF, Word, Excel, or image · max 15MB"}
           </p>
         </label>
         {file ? (

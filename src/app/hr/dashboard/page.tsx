@@ -20,7 +20,6 @@ import { CheckInControl, CheckOutControl } from "@/components/attendance/attenda
 import { requireRole } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { createClient } from "@/lib/supabase/server";
-import { readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import { colomboDate as attendanceToday } from "@/lib/attendance/today";
 import { HrDateFilter } from "./date-filter";
 
@@ -32,8 +31,8 @@ export const metadata: Metadata = {
 
 /* ------------------------------------------------------------------ */
 /* Defensive row helpers                                               */
-/* Columns are read with fallbacks, so a missing column never breaks   */
-/* the whole page (select("*") is used instead of a fixed column list) */
+/* Columns are read with fallbacks so a missing optional field does    */
+/* not break the whole page.                                           */
 /* ------------------------------------------------------------------ */
 
 type Row = Record<string, unknown>;
@@ -69,7 +68,7 @@ const POLICY_KEYS = [
   "policies_accepted_at",
   "hr_policies_accepted_at",
 ];
-const JOIN_KEYS = ["join_date", "joined_at", "date_of_joining", "hire_date"];
+const JOIN_KEYS = ["hired_on", "join_date", "joined_at", "date_of_joining", "hire_date"];
 
 type Person = {
   id: string;
@@ -83,9 +82,10 @@ type Person = {
 };
 
 function toPerson(r: Row): Person {
+  const fromParts = [str(r, ["first_name"]), str(r, ["last_name"])].filter(Boolean).join(" ").trim();
   return {
     id: String(r.id),
-    name: str(r, NAME_KEYS) ?? "Unnamed",
+    name: fromParts || str(r, NAME_KEYS) || "Unnamed",
     title: str(r, ["job_title", "designation", "position"]),
     department: str(r, ["department", "team"]),
     code: str(r, ["employee_code", "employee_id", "staff_code", "employee_no"]),
@@ -377,21 +377,18 @@ export default async function HrDashboardPage({
   const selected = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? (sp.date as string) : today;
   const yearStart = `${selected.slice(0, 4)}-01-01`;
 
-  const { data: { user: authUser } } = await supabase.auth.getUser();
-  const delegated = (await readDelegationStatusForRequest()).active;
-  const user = delegated ? null : authUser;
   const effectiveUserId = profile.id;
 
   const [profilesRes, attendanceRes, dailyReportsRes, leaveRes, announcementsRes, companyEvents] =
     await Promise.all([
-      supabase.from("profiles").select("*"),
-      supabase.from("attendance").select("*").eq("work_date", selected),
+      supabase.from("profiles").select("id, first_name, last_name, role, job_title, department, employment_status, hired_on"),
+      supabase.from("attendance").select("id, employee_id, work_date, check_in_at, check_out_at").eq("work_date", selected),
       supabase
         .from("staff_daily_attendance")
         .select("eod_submitted_at")
         .eq("work_date", selected),
-      supabase.from("leave_requests").select("*").limit(500),
-      supabase.from("announcements").select("*").limit(20),
+      supabase.from("leave_requests").select("id, employee_id, leave_type, start_date, end_date, status").limit(500),
+      supabase.from("announcements").select("id, title, body, created_at").limit(20),
       listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 12 }),
     ]);
 
@@ -413,11 +410,10 @@ export default async function HrDashboardPage({
 
   const meRow = profileRows.find((r) => String(r.id) === effectiveUserId) ?? null;
   const me = meRow ? toPerson(meRow) : null;
-  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
   const myName =
     me?.name && me.name !== "Unnamed"
       ? me.name
-      : ((meta.full_name as string | undefined) ?? user?.email?.split("@")[0] ?? "HR Manager");
+      : profile.fullName || "HR Manager";
 
   /* ---- attendance ---- */
   const checkedIn = new Set(

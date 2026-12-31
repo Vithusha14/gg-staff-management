@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
-import { ImpersonationBoundary } from "@/components/auth/impersonation-banner";
+import { ImpersonationGate } from "@/components/auth/impersonation-gate";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col"><ImpersonationBoundary>{children}</ImpersonationBoundary></body>
+      <body className="min-h-full flex flex-col"><ImpersonationGate>{children}</ImpersonationGate></body>
     </html>
   );
 }

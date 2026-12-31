@@ -347,14 +347,14 @@ function LogForm({
             setDuration("");
             setDueAt("");
             setOk(true);
-            setMsg(res.message ?? "Saved to database.");
+            setMsg(res.message ?? "Saved successfully.");
             if (res.followup) onSaved?.(res.followup);
             router.refresh();
           } else {
             const detail = res.fieldErrors
               ? Object.values(res.fieldErrors).filter(Boolean).join(" · ")
               : null;
-            setMsg(detail || res.message || "Could not save to database.");
+            setMsg(detail || res.message || "Could not save. Try again.");
           }
         });
       }}
@@ -534,7 +534,7 @@ function ProfileSaveForm({
           });
           if (res.ok) {
             setOk(true);
-            setMsg(res.message || "Profile saved to database.");
+            setMsg(res.message || "Saved successfully.");
             onSaved({
               student_phone: phone || null,
               student_email: email || null,
@@ -551,7 +551,7 @@ function ProfileSaveForm({
         });
       }}
     >
-      <p className="text-xs font-semibold text-[var(--text-secondary)]">Edit &amp; save profile to database</p>
+      <p className="text-xs font-semibold text-[var(--text-secondary)]">Edit and save profile</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {(
           [

@@ -227,8 +227,16 @@ export default async function StaffDashboardPage({
     reminders,
     upcomingEvents,
   ] = await Promise.all([
-    supabase.from("leads").select("*").eq("assigned_to", profile.id).limit(200),
-    supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(250),
+    supabase
+      .from("leads")
+      .select("id, student_name, status, pipeline_stage")
+      .eq("assigned_to", profile.id)
+      .limit(200),
+    supabase
+      .from("tasks")
+      .select("id, title, description, status, priority, category, progress_percent, progress_notes, due_at, work_date, created_at, completed_at, sort_order")
+      .eq("assigned_to", profile.id)
+      .limit(250),
     inPortal
       ? Promise.resolve(SKIPPED_QUERY)
       : supabase
@@ -244,7 +252,7 @@ export default async function StaffDashboardPage({
       .maybeSingle(),
     supabase
       .from("staff_daily_attendance")
-      .select("*")
+      .select("check_in_at, work_mode, mood, mood_label, focus, is_late, eod_summary, eod_blockers, eod_tomorrow, eod_incomplete, eod_incomplete_reason, eod_achievements, eod_completion, eod_leads_contacted, eod_registrations, eod_offers, eod_declaration, eod_status, eod_submitted_at, eod_review_comment, eod_total_tasks, eod_completed_tasks, eod_in_progress_tasks, eod_pending_tasks, eod_overdue_tasks, report_data, pdf_path")
       .eq("user_id", profile.id)
       .eq("work_date", workDate)
       .maybeSingle(),

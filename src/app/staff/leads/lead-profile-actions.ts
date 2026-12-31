@@ -99,7 +99,9 @@ export async function saveStaffLeadAction(input: LeadProfileInput): Promise<Lead
           error.code === "23505"
             ? "Another lead already uses this email or phone number."
             : error.code === "42501"
-              ? "This lead is not assigned to you."
+              ? /not assigned/i.test(error.message)
+                ? "This lead is not assigned to you."
+                : "This lead could not be saved with the current account permissions."
               : "The lead could not be saved. Please try again.",
       };
     }
@@ -154,7 +156,7 @@ export async function saveStaffLeadAction(input: LeadProfileInput): Promise<Lead
   }
 
   refresh(d.leadId);
-  return { ok: true, message: "Lead details saved." };
+  return { ok: true, message: "Saved successfully." };
 }
 
 export async function flagLeadAction(leadId: string, reason: string): Promise<LeadProfileResult> {
@@ -177,7 +179,9 @@ export async function flagLeadAction(leadId: string, reason: string): Promise<Le
       ok: false,
       message:
         error.code === "42501"
-          ? "You can only flag leads assigned to you (or use HR/Admin)."
+          ? /not assigned|not available/i.test(error.message)
+            ? "You can only flag leads assigned to you (or use HR/Admin)."
+            : "The lead could not be marked as important."
           : "The lead could not be marked as important.",
     };
   }

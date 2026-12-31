@@ -53,17 +53,31 @@ export type BrowserDelegationAuth = {
   subjectName: string | null;
 };
 
-let cachedDelegation: BrowserDelegationAuth = { token: null, required: false, active: false, subjectName: null };
+const NO_DELEGATION: BrowserDelegationAuth = { token: null, required: false, active: false, subjectName: null };
+let cachedDelegation: BrowserDelegationAuth = NO_DELEGATION;
 let cachedDelegationUntil = 0;
 let delegationTokenRequest: Promise<BrowserDelegationAuth> | null = null;
+let delegationCookiePresent: boolean | null = null;
+
+export function primeBrowserDelegationCookie(present: boolean) {
+  delegationCookiePresent = present;
+  if (!present) {
+    cachedDelegation = NO_DELEGATION;
+    cachedDelegationUntil = Number.POSITIVE_INFINITY;
+    delegationTokenRequest = null;
+    return;
+  }
+  if (cachedDelegationUntil === Number.POSITIVE_INFINITY) cachedDelegationUntil = 0;
+}
 
 export function invalidateBrowserDelegationAuth() {
-  cachedDelegation = { token: null, required: false, active: false, subjectName: null };
+  cachedDelegation = NO_DELEGATION;
   cachedDelegationUntil = 0;
   delegationTokenRequest = null;
 }
 
 export async function getBrowserDelegationAuth(force = false): Promise<BrowserDelegationAuth> {
+  if (delegationCookiePresent === false) return NO_DELEGATION;
   if (!force && Date.now() < cachedDelegationUntil) return cachedDelegation;
   if (!delegationTokenRequest) {
     delegationTokenRequest = fetch("/api/admin-impersonation/token", {
@@ -75,12 +89,12 @@ export async function getBrowserDelegationAuth(force = false): Promise<BrowserDe
         const active = Boolean(response.ok && body.active && typeof body.token === "string");
         return {
           token: active ? body.token ?? null : null,
-          required: Boolean(body.required || body.active || !response.ok),
+          required: Boolean(body.required || (body.active && !active)),
           active,
           subjectName: typeof body.subjectName === "string" ? body.subjectName : null,
         };
       })
-      .catch(() => ({ token: null, required: true, active: false, subjectName: null }))
+      .catch(() => NO_DELEGATION)
       .then((delegation) => {
         cachedDelegation = delegation;
         // Cache only a confirmed result, and only briefly. Start and exit reload
