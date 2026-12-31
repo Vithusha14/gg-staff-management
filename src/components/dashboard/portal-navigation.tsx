@@ -265,7 +265,7 @@ function useSidebarCollapsed() {
 
 function navigationGroups(role: AppRole, positionCode?: string | null): NavigationGroup[] {
   const groups = groupByRole[role];
-  if (role !== "staff" || positionCode === "student_counsellor") return groups;
+  if (role !== "staff" || positionCode === "student_counsellor" || positionCode === "front_desk") return groups;
   return groups.map((group) => ({
     ...group,
     items: group.items.filter((item) => item.href !== "/staff/leads/new"),

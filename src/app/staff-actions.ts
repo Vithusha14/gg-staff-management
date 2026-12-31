@@ -19,6 +19,7 @@ import {
 } from "@/lib/leads/types";
 import { parseCsv } from "@/lib/leads/csv";
 import { isLeadWorkflowReady } from "@/lib/leads/server";
+import { canCreateLead } from "@/lib/positions/paths";
 import {
   STAFF_EMPLOYMENT_STATUSES,
   type StaffFormState,
@@ -1637,10 +1638,10 @@ export async function saveLeadAction(
     };
   }
 
-  if (isStaff && actor.positionCode !== "student_counsellor") {
+  if (isStaff && !canCreateLead(actor)) {
     return {
       status: "error",
-      message: "Only a Student Counsellor can create a lead.",
+      message: "Only a Student Counsellor or Front Desk can create a lead.",
     };
   }
 
@@ -2281,7 +2282,7 @@ export async function addLeadFollowupAction(
 
   return {
     status: "success",
-    message: "Saved to database.",
+    message: "Saved successfully.",
     followup: data,
   };
 }

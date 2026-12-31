@@ -46,6 +46,9 @@ export default async function FrontDeskDashboard() {
           ["Visitor log", "/portal/front-desk/visitors"],
           ["Appointments", "/portal/front-desk/appointments"],
           ["Visitor history", "/portal/front-desk/history"],
+          ["Lead Centre", "/staff/leads/centre"],
+          ["Red Flags", "/staff/leads/red-flags"],
+          ["Add Lead", "/staff/leads/new"],
           ["Petty cash", "/staff/petty-cash"],
           ["Daily report", "/portal/front-desk/reports"],
         ].map(([label, href]) => (

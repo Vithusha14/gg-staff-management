@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { endImpersonation } from "@/app/admin/staff/impersonation-actions";
-import { MonitoringAgent } from "@/components/monitoring/monitoring-agent";
-import { createClient, getBrowserDelegationAuth } from "@/lib/supabase/client";
+import { createClient, getBrowserDelegationAuth, primeBrowserDelegationCookie } from "@/lib/supabase/client";
+
+const MonitoringAgent = dynamic(
+  () => import("@/components/monitoring/monitoring-agent").then((mod) => mod.MonitoringAgent),
+  { ssr: false },
+);
 
 type Status = { active: boolean; required?: boolean; token?: string | null; subjectName?: string | null };
 
@@ -21,12 +26,25 @@ export function ImpersonationExitForm({ className }: { className: string }) {
   );
 }
 
-export function ImpersonationBoundary({ children }: { children: ReactNode }) {
+export function ImpersonationBoundary({
+  children,
+  waitForDelegation = false,
+}: {
+  children: ReactNode;
+  waitForDelegation?: boolean;
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(!waitForDelegation);
   const pathname = usePathname();
+  primeBrowserDelegationCookie(waitForDelegation);
   useEffect(() => {
+    if (!waitForDelegation) {
+      setStatus({ active: false });
+      setReady(true);
+      setFailed(false);
+      return;
+    }
     let stopped = false;
     let active = false;
     const supabase = createClient();
@@ -55,7 +73,7 @@ export function ImpersonationBoundary({ children }: { children: ReactNode }) {
       } catch {
         if (!stopped) {
           await supabase.removeAllChannels();
-          setFailed(true);
+          setFailed(waitForDelegation);
           setReady(true);
         }
       }
@@ -65,10 +83,10 @@ export function ImpersonationBoundary({ children }: { children: ReactNode }) {
       void refresh(active);
     }, 15_000);
     return () => { stopped = true; window.clearInterval(interval); };
-  }, [pathname]);
+  }, [pathname, waitForDelegation]);
 
   const blocked = failed || Boolean(status?.required && !status.active);
-  if (!ready || blocked) {
+  if ((waitForDelegation && !ready) || blocked) {
     return <main role="status" className="grid min-h-screen place-items-center p-6 text-center text-sm text-slate-700"><div>{blocked ? "Portal authorization could not be verified." : "Verifying portal access…"}{blocked ? <div className="mt-4 flex justify-center gap-3"><button type="button" onClick={() => window.location.reload()} className="rounded-lg border px-3 py-2">Retry</button><ImpersonationExitForm className="impersonation-exit" /></div> : null}</div></main>;
   }
   return (
@@ -78,7 +96,7 @@ export function ImpersonationBoundary({ children }: { children: ReactNode }) {
         <ImpersonationExitForm className="impersonation-exit" />
       </div> : null}
       {children}
-      {status && !status.active ? <MonitoringAgent /> : null}
+      {!waitForDelegation || (ready && status && !status.active) ? <MonitoringAgent /> : null}
     </>
   );
 }
