@@ -116,7 +116,11 @@ export function ReminderWatcher() {
             {toast.body}
           </p>
           <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-400">
-            {toast.kind === "lead_followup" ? "Lead follow-up" : "Company event"} · Asia/Colombo
+            {toast.kind === "lead_followup"
+              ? "Lead follow-up"
+              : toast.kind === "admin_calendar"
+                ? "Admin calendar"
+                : "Company event"} · Asia/Colombo
           </p>
         </div>
         <button

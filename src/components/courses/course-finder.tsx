@@ -20,7 +20,6 @@ import {
   FileText,
   Handshake,
   Heart,
-  MapPin,
   Search,
   UserPlus,
   X,
@@ -37,13 +36,19 @@ import {
   trackProgrammeDetailViewAction,
 } from "@/app/course-finder-actions";
 import { markAppNavigation } from "@/components/navigation/history-back";
+import { CountryFlag } from "@/components/courses/country-flag";
 import { universityInterestId } from "@/lib/student/interest-ids";
 import {
-  countryCode,
   formatTuition,
+  officialHref,
   summarizeIntakes,
+  universityFaviconUrl,
   universityInitials,
 } from "@/lib/courses/format";
+import {
+  programmePassesFilters,
+  universityMatchesQuery,
+} from "@/lib/courses/finder-match";
 import type { Programme, StudyLevel } from "@/lib/courses/types";
 
 type LevelTab = "all" | StudyLevel | "universities" | "shortlist";
@@ -64,13 +69,6 @@ function parseLevelTab(raw: string | null): LevelTab {
 }
 
 const PAGE_SIZE = 20;
-const CARD_TONES = [
-  "from-orange-700 via-rose-800 to-slate-950",
-  "from-sky-700 via-indigo-900 to-slate-950",
-  "from-violet-700 via-fuchsia-900 to-slate-950",
-  "from-emerald-700 via-teal-900 to-slate-950",
-  "from-amber-700 via-orange-900 to-slate-950",
-];
 const UNI_AVATAR = [
   "bg-sky-600",
   "bg-indigo-600",
@@ -88,23 +86,41 @@ function avatarTone(name: string) {
   return UNI_AVATAR[hash];
 }
 
-function LogoPlate({ name, logoUrl }: { name: string; logoUrl: string | null }) {
-  const [broken, setBroken] = useState(false);
-  const showLogo = Boolean(logoUrl) && !broken;
+function LogoPlate({
+  name,
+  logoUrl,
+  website,
+}: {
+  name: string;
+  logoUrl: string | null;
+  website?: string | null;
+}) {
+  const favicon = universityFaviconUrl(website);
+  const sources = [logoUrl, favicon].filter((value): value is string => Boolean(value));
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const src = sources[sourceIndex] ?? null;
+  useEffect(() => {
+    setSourceIndex(0);
+  }, [logoUrl, website]);
   return (
-    <span className="relative z-10 flex h-[4.75rem] w-36 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
-      {showLogo ? (
+    <span
+      className="relative z-10 flex h-[4.75rem] w-36 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 shadow-[0_10px_24px_rgba(15,23,42,0.16)]"
+      style={{ backgroundColor: "#ffffff" }}
+    >
+      {src ? (
         <img
-          src={logoUrl ?? ""}
-          alt=""
+          src={src}
+          alt={`${name} logo`}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           className="h-full max-h-full min-h-0 w-full max-w-full min-w-0 object-contain"
-          onError={() => setBroken(true)}
+          onError={() => setSourceIndex((index) => index + 1)}
         />
       ) : (
-        <span className="text-sm font-black tracking-tight text-slate-800">{universityInitials(name)}</span>
+        <span className="text-base font-black tracking-tight" style={{ color: "#0f172a" }}>
+          {universityInitials(name)}
+        </span>
       )}
     </span>
   );
@@ -133,17 +149,35 @@ function partnerPlace(city: string, country: string) {
   return [city, short].filter(Boolean).join(", ");
 }
 
+function programmeOfficialLinks(programme: Programme) {
+  const programmeHref = officialHref(programme.website);
+  const universityHref = officialHref(programme.university_website || programme.website);
+  return {
+    programmeHref,
+    universityHref,
+    same: Boolean(programmeHref && universityHref && programmeHref === universityHref),
+  };
+}
+
 function UniversityMark({
   name,
   logoUrl,
+  website,
   box = "h-9 w-16",
 }: {
   name: string;
   logoUrl?: string | null;
+  website?: string | null;
   box?: string;
 }) {
-  const [broken, setBroken] = useState(false);
-  if (!logoUrl || broken) {
+  const favicon = universityFaviconUrl(website);
+  const sources = [logoUrl, favicon].filter((value): value is string => Boolean(value));
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const src = sources[sourceIndex] ?? null;
+  useEffect(() => {
+    setSourceIndex(0);
+  }, [logoUrl, website]);
+  if (!src) {
     return (
       <span
         className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-black tracking-tight text-white ${avatarTone(name)}`}
@@ -154,16 +188,17 @@ function UniversityMark({
   }
   return (
     <span
-      className={`inline-flex ${box} shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white p-1`}
+      className={`inline-flex ${box} shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 p-1`}
+      style={{ backgroundColor: "#ffffff" }}
     >
       <img
-        src={logoUrl}
-        alt=""
+        src={src}
+        alt={`${name} logo`}
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         className="max-h-full max-w-full object-contain"
-        onError={() => setBroken(true)}
+        onError={() => setSourceIndex((index) => index + 1)}
       />
     </span>
   );
@@ -339,6 +374,7 @@ export function CourseFinder({
         count: number;
         intakes: Set<string>;
         website: string;
+        ranking: string;
         logoUrl: string | null;
         logoKnown: boolean;
         coverUrl: string | null;
@@ -355,7 +391,8 @@ export function CourseFinder({
           city: p.city,
           count: 1,
           intakes: new Set(p.intake ? [p.intake] : []),
-          website: p.website,
+          website: p.university_website || p.website,
+          ranking: p.ranking,
           logoUrl: p.logo_url?.startsWith("https://") ? p.logo_url : null,
           logoKnown: p.logo_url != null,
           coverUrl: p.cover_url?.startsWith("https://") ? p.cover_url : null,
@@ -364,7 +401,10 @@ export function CourseFinder({
       } else {
         existing.count += 1;
         if (p.intake) existing.intakes.add(p.intake);
-        if (!existing.website && p.website) existing.website = p.website;
+        if (!existing.website && (p.university_website || p.website)) {
+          existing.website = p.university_website || p.website;
+        }
+        if (!existing.ranking && p.ranking) existing.ranking = p.ranking;
         if (!existing.logoUrl && p.logo_url?.startsWith("https://")) existing.logoUrl = p.logo_url;
         if (p.logo_url != null) existing.logoKnown = true;
         if (!existing.coverUrl && p.cover_url?.startsWith("https://")) existing.coverUrl = p.cover_url;
@@ -394,8 +434,8 @@ export function CourseFinder({
     const pendingLogos = universityDirectory
       .filter((uni) => {
         const key = uni.name.trim().toLowerCase();
-        const logoPending = !uni.logoKnown && !(key in resolvedLogos);
-        const coverPending = !uni.coverKnown && !(key in resolvedCovers);
+        const logoPending = !uni.logoUrl && !(key in resolvedLogos);
+        const coverPending = !uni.coverUrl && !(key in resolvedCovers);
         const campusRetry =
           uni.logoKnown &&
           !uni.logoUrl &&
@@ -404,7 +444,12 @@ export function CourseFinder({
           !(key in resolvedLogos);
         return logoPending || coverPending || campusRetry;
       })
-      .sort((a, b) => b.count - a.count);
+      .sort((a, b) => {
+        const aFocus = universities.includes(a.name) ? 1 : 0;
+        const bFocus = universities.includes(b.name) ? 1 : 0;
+        if (aFocus !== bFocus) return bFocus - aFocus;
+        return b.count - a.count;
+      });
     if (!pendingLogos.length) return;
     let cancelled = false;
     const batch = pendingLogos.slice(0, 4).map((uni) => ({
@@ -419,17 +464,13 @@ export function CourseFinder({
         logoLookupStopped.current = true;
         return;
       }
-      if (!Object.keys(result.logos).length && !Object.keys(result.covers).length) {
-        logoLookupStopped.current = true;
-        return;
-      }
       setResolvedLogos((current) => ({ ...current, ...result.logos }));
       setResolvedCovers((current) => ({ ...current, ...result.covers }));
     });
     return () => {
       cancelled = true;
     };
-  }, [universityDirectory, resolvedLogos, resolvedCovers]);
+  }, [universityDirectory, resolvedLogos, resolvedCovers, universities, query]);
 
   const facets = useMemo(() => {
     const countryMap = new Map<string, number>();
@@ -463,8 +504,7 @@ export function CourseFinder({
     const q = query.trim().toLowerCase();
     const filteredUnis = universityDirectory.filter((u) => {
       if (countries.length && !countries.includes(u.country)) return false;
-      if (!q) return true;
-      return [u.name, u.city, u.country].join(" ").toLowerCase().includes(q);
+      return universityMatchesQuery(u, query);
     });
     const groups = new Map<string, typeof filteredUnis>();
     for (const u of filteredUnis) {
@@ -544,26 +584,16 @@ export function CourseFinder({
   }
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return programmes.filter((p) => {
-      if (levelTab === "shortlist" && !shortlist.has(p.id)) return false;
-      if (
-        levelTab !== "all" &&
-        levelTab !== "universities" &&
-        levelTab !== "shortlist" &&
-        p.study_level !== levelTab
-      ) {
-        return false;
-      }
-      if (countries.length && !countries.includes(p.country)) return false;
-      if (universities.length && !universities.includes(p.university)) return false;
-      if (levels.length && !levels.includes(p.study_level)) return false;
-      if (!q) return true;
-      return [p.program, p.university, p.country, p.city, p.field]
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    });
+    return programmes.filter((p) =>
+      programmePassesFilters(p, {
+        query,
+        countries,
+        universities,
+        levels,
+        levelTab,
+        shortlistIds: shortlist,
+      }),
+    );
   }, [programmes, query, countries, universities, levels, levelTab, shortlist]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -948,20 +978,14 @@ export function CourseFinder({
                   </div>
                   <div className="flex flex-1 flex-col px-4 pb-4">
                     <div className="relative z-10 -mt-10">
-                      <LogoPlate name={u.name} logoUrl={logoFor(u.name, u.logoUrl)} />
+                      <LogoPlate name={u.name} logoUrl={logoFor(u.name, u.logoUrl)} website={u.website} />
                     </div>
                     <p className="mt-3 line-clamp-2 min-h-12 text-base font-bold leading-6 text-slate-950">
                       {u.name}
                     </p>
                     <div className="mt-1 flex items-center justify-between gap-2 text-sm text-slate-500">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <img
-                          src={`https://flagcdn.com/24x18/${countryCode(u.country).toLowerCase()}.png`}
-                          alt=""
-                          width={20}
-                          height={14}
-                          className="h-3.5 w-5 shrink-0 rounded-sm object-cover"
-                        />
+                        <CountryFlag country={u.country} />
                         <span className="truncate">{place}</span>
                       </span>
                       <ChevronRight className="size-4 shrink-0" aria-hidden />
@@ -1037,24 +1061,61 @@ export function CourseFinder({
             ))}
           </div>
 
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              value={query}
-              onChange={(e) => {
-                const next = e.target.value;
-                setQuery(next);
-                setPage(1);
-                writeFinderParams({ q: next, page: 1 }, "replace");
-              }}
-              placeholder={
-                levelTab === "universities"
-                  ? "Search universities or cities…"
-                  : "Search programmes or universities…"
-              }
-              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-card)] pl-9 pr-3 text-sm text-[var(--text-primary)] shadow-sm outline-none placeholder:text-[var(--text-muted)] focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
-            />
-          </label>
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem]">
+            <label className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQuery(next);
+                  setPage(1);
+                  writeFinderParams({ q: next, page: 1 }, "replace");
+                }}
+                placeholder={
+                  levelTab === "universities"
+                    ? "Search universities, cities, or countries…"
+                    : "Search programmes, universities, or countries…"
+                }
+                className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg-card)] pl-9 pr-3 text-sm text-[var(--text-primary)] shadow-sm outline-none placeholder:text-[var(--text-muted)] focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+              />
+            </label>
+            <label className="relative block">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
+                {countries.length === 1 ? (
+                  <CountryFlag country={countries[0]} />
+                ) : (
+                  <span className="inline-flex h-3.5 w-5 items-center justify-center rounded-sm bg-[var(--bg-elevated)] text-[9px] font-bold text-[var(--text-muted)]">
+                    All
+                  </span>
+                )}
+              </span>
+              <select
+                value={countries.length === 1 ? countries[0] : ""}
+                onChange={(e) => {
+                  const next = e.target.value ? [e.target.value] : [];
+                  setCountries(next);
+                  setPage(1);
+                  writeFinderParams({ c: next, page: 1 }, "replace");
+                }}
+                className="h-11 w-full appearance-none rounded-xl border border-[var(--border)] bg-[var(--bg-card)] pl-10 pr-3 text-sm text-[var(--text-primary)] shadow-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                aria-label="Filter by country"
+              >
+                <option value="">All countries</option>
+                {facets.countries.map(([country, count]) => (
+                  <option key={country} value={country}>
+                    {country} ({count})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {countries.length === 1 ? (
+            <p className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+              <CountryFlag country={countries[0]} />
+              Showing {countries[0]}
+            </p>
+          ) : null}
 
           {levelTab === "universities" ? (
             <>
@@ -1087,21 +1148,13 @@ export function CourseFinder({
                         setPage(1);
                         writeFinderParams({ c: [country], page: 1 }, "replace");
                       }}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                         countries.length === 1 && countries[0] === country
                           ? "bg-sky-600 text-white shadow-sm"
                           : "border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-sky-500/40"
                       }`}
                     >
-                      <span
-                        className={`mr-1.5 rounded px-1 py-px text-[9px] font-bold tracking-wide ${
-                          countries.length === 1 && countries[0] === country
-                            ? "bg-white/20 text-white"
-                            : "bg-sky-600/15 text-sky-800 dark:text-sky-200"
-                        }`}
-                      >
-                        {countryCode(country)}
-                      </span>
+                      <CountryFlag country={country} />
                       {country}
                       <span className="ml-1 opacity-70">{count}</span>
                     </button>
@@ -1113,9 +1166,7 @@ export function CourseFinder({
                 {universitiesByCountry.map((group) => (
                   <section key={group.country}>
                     <div className="mb-3 flex items-center gap-2">
-                      <span className="inline-flex h-6 items-center rounded-md bg-sky-600 px-1.5 text-[10px] font-bold tracking-wide text-white">
-                        {countryCode(group.country)}
-                      </span>
+                      <CountryFlag country={group.country} className="h-4 w-6" />
                       <h3 className="text-sm font-bold text-[var(--text-primary)]">
                         {group.country}
                       </h3>
@@ -1127,22 +1178,30 @@ export function CourseFinder({
                       {group.unis.map((u) => (
                         <article
                           key={u.name}
-                          className="group flex h-full flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-sm transition hover:border-sky-500/50"
+                          className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm transition hover:border-sky-500/50"
                         >
                           <button
                             type="button"
                             onClick={() => openUniversityPrograms(u.name)}
-                            className="flex flex-1 items-start gap-3 text-left"
+                            className="flex flex-1 flex-col text-left"
                           >
-                            <UniversityMark name={u.name} logoUrl={logoFor(u.name, u.logoUrl)} box="h-11 w-20" />
-                            <div className="min-w-0 flex-1">
+                            <div className="relative h-32 overflow-hidden">
+                              <CampusPhoto src={coverFor(u.name, u.coverUrl)} />
+                              <div className="absolute bottom-2 left-2">
+                                <UniversityMark name={u.name} logoUrl={logoFor(u.name, u.logoUrl)} website={u.website} box="h-10 w-16" />
+                              </div>
+                            </div>
+                            <div className="flex flex-1 flex-col p-4">
                               <p className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--text-primary)]">
                                 {u.name}
                               </p>
-                              <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
-                                <MapPin className="size-3 shrink-0" />
-                                <span className="truncate">{u.city || u.country}</span>
+                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                                <CountryFlag country={u.country} />
+                                <span className="truncate">{[u.city, u.country].filter(Boolean).join(", ")}</span>
                               </p>
+                              {u.ranking ? (
+                                <p className="mt-1 text-[11px] text-[var(--text-muted)]">Ranking {u.ranking}</p>
+                              ) : null}
                               <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                                 <span className="inline-flex rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
                                   {u.count} program{u.count === 1 ? "" : "s"}
@@ -1155,7 +1214,7 @@ export function CourseFinder({
                               </div>
                             </div>
                           </button>
-                          <div className="mt-3 flex items-center gap-2 border-t border-[var(--border)] pt-3">
+                          <div className="mt-auto flex items-center gap-2 border-t border-[var(--border)] px-4 py-3">
                             {isStudent ? (
                               <button
                                 type="button"
@@ -1220,13 +1279,9 @@ export function CourseFinder({
                                 Express
                               </button>
                             ) : null}
-                            {u.website ? (
+                            {officialHref(u.website) ? (
                               <a
-                                href={
-                                  u.website.startsWith("http")
-                                    ? u.website
-                                    : `https://${u.website}`
-                                }
+                                href={officialHref(u.website) ?? "#"}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex size-9 items-center justify-center rounded-xl border border-[var(--border)] bg-transparent text-[var(--text-primary)] hover:border-sky-400/60 hover:bg-white/5"
@@ -1299,18 +1354,28 @@ export function CourseFinder({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {slice.map((p, i) => {
-              const tone = CARD_TONES[i % CARD_TONES.length];
+            {slice.map((p) => {
               const fav = shortlist.has(p.id);
+              const links = programmeOfficialLinks(p);
+              const cover = coverFor(
+                p.university,
+                p.cover_url?.startsWith("https://") ? p.cover_url : null,
+              );
               return (
                 <article
                   key={p.id}
                   className="flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-sm"
                 >
-                  <div className={`relative min-h-36 bg-gradient-to-br ${tone} p-3`}>
-                    <div className="flex items-center gap-2 pr-10">
-                      <UniversityMark name={p.university} logoUrl={logoFor(p.university, p.logo_url?.startsWith("https://") ? p.logo_url : null)} />
-                      <span className="inline-flex min-w-0 rounded-full bg-slate-950/85 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm ring-1 ring-white/20">
+                  <div className="relative h-36 overflow-hidden">
+                    <CampusPhoto src={cover} />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/10 to-transparent" />
+                    <div className="absolute left-3 top-3 flex items-center gap-2 pr-12">
+                      <UniversityMark
+                        name={p.university}
+                        logoUrl={logoFor(p.university, p.logo_url?.startsWith("https://") ? p.logo_url : null)}
+                        website={p.university_website || p.website}
+                      />
+                      <span className="inline-flex min-w-0 rounded-full bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] shadow-sm ring-1 ring-[var(--border)]">
                         <span className="truncate">{p.university}</span>
                       </span>
                     </div>
@@ -1320,22 +1385,26 @@ export function CourseFinder({
                       aria-pressed={fav}
                       disabled={pending}
                       onClick={() => onToggleShortlist(p)}
-                      className="absolute right-3 top-3 rounded-full bg-black/35 p-1.5 text-white hover:bg-black/50 disabled:opacity-60"
+                      className="absolute right-3 top-3 rounded-full bg-black/40 p-1.5 text-white hover:bg-black/55 disabled:opacity-60"
                     >
                       <Heart className={`size-4 ${fav ? "fill-rose-400 text-rose-400" : ""}`} />
                     </button>
-                    <h3 className="mt-3 line-clamp-2 min-h-14 text-lg font-bold leading-snug text-white">
-                      {p.program}
-                    </h3>
+                    <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] shadow-sm ring-1 ring-[var(--border)]">
+                      <CountryFlag country={p.country} />
+                      {p.country}
+                    </span>
                   </div>
                   <div className="flex flex-1 flex-col gap-2 p-3.5 text-sm text-[var(--text-secondary)]">
+                    <h3 className="line-clamp-2 min-h-12 text-base font-bold leading-snug text-[var(--text-primary)]">
+                      {p.program}
+                    </h3>
                     <p className="flex items-center gap-2">
                       <BookOpen className="size-3.5 shrink-0 text-sky-600" />
                       {p.study_level} - {p.duration}
                     </p>
                     <p className="flex items-center gap-2">
-                      <MapPin className="size-3.5 shrink-0 text-sky-600" />
-                      <span className="truncate">{p.city}, {p.country}</span>
+                      <CountryFlag country={p.country} />
+                      <span className="truncate">{[p.city, p.country].filter(Boolean).join(", ")}</span>
                     </p>
                     <p className="flex items-center gap-2">
                       <CalendarDays className="size-3.5 shrink-0 text-sky-600" />
@@ -1349,6 +1418,9 @@ export function CourseFinder({
                     {p.ielts ? (
                       <p className="text-xs font-medium text-[var(--text-muted)]">IELTS {p.ielts}</p>
                     ) : null}
+                    {p.ranking ? (
+                      <p className="text-xs text-[var(--text-muted)]">Ranking {p.ranking}</p>
+                    ) : null}
                     <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                       <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
                         <input
@@ -1359,13 +1431,26 @@ export function CourseFinder({
                         />
                         {isStudent ? "Compare" : "Compare / quote"}
                       </label>
-                      <button
-                        type="button"
-                        onClick={() => openProgrammeDetail(p)}
-                        className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
-                      >
-                        View Details →
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {links.universityHref ? (
+                          <a
+                            href={links.universityHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
+                          >
+                            Official site
+                            <ExternalLink className="size-3" />
+                          </a>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => openProgrammeDetail(p)}
+                          className="text-xs font-semibold text-sky-700 hover:text-sky-600 dark:text-sky-300"
+                        >
+                          View Details →
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -1417,15 +1502,7 @@ export function CourseFinder({
                     }`}
                   >
                     <span className="inline-flex items-center gap-2">
-                      <span
-                        className={`inline-flex h-5 min-w-7 items-center justify-center rounded text-[10px] font-bold ${
-                          countries.length === 1 && countries[0] === country
-                            ? "bg-white/20 text-white"
-                            : "bg-sky-600/15 text-sky-800 dark:text-sky-200"
-                        }`}
-                      >
-                        {countryCode(country)}
-                      </span>
+                      <CountryFlag country={country} />
                       {country}
                     </span>
                     <span className="text-xs opacity-80">{count}</span>
@@ -1449,9 +1526,7 @@ export function CourseFinder({
                         className="accent-sky-600"
                       />
                       <span className="inline-flex items-center gap-2">
-                        <span className="inline-flex h-5 min-w-7 items-center justify-center rounded bg-sky-600/15 text-[10px] font-bold text-sky-800 dark:text-sky-200">
-                          {countryCode(country)}
-                        </span>
+                        <CountryFlag country={country} />
                         {country}
                       </span>
                     </span>
@@ -1655,19 +1730,31 @@ export function CourseFinder({
             className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start gap-3">
-              <UniversityMark
-                name={detail.university}
-                logoUrl={logoFor(
+            <div className="relative mb-4 h-32 overflow-hidden rounded-xl">
+              <CampusPhoto
+                src={coverFor(
                   detail.university,
-                  detail.logo_url?.startsWith("https://") ? detail.logo_url : null,
+                  detail.cover_url?.startsWith("https://") ? detail.cover_url : null,
                 )}
-                box="h-10 w-16"
               />
+              <div className="absolute bottom-2 left-2">
+                <UniversityMark
+                  name={detail.university}
+                  logoUrl={logoFor(
+                    detail.university,
+                    detail.logo_url?.startsWith("https://") ? detail.logo_url : null,
+                  )}
+                  website={detail.university_website || detail.website}
+                  box="h-10 w-16"
+                />
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-[var(--text-primary)]">{detail.program}</h2>
-                <p className="text-sm text-[var(--text-muted)]">
-                  {detail.university} - {detail.city}, {detail.country}
+                <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-[var(--text-muted)]">
+                  <CountryFlag country={detail.country} />
+                  {detail.university} · {[detail.city, detail.country].filter(Boolean).join(", ")}
                 </p>
               </div>
               <button
@@ -1680,6 +1767,8 @@ export function CourseFinder({
             </div>
             <dl className="mt-4 space-y-2 text-sm">
               {[
+                ["University", detail.university],
+                ["Location", [detail.city, detail.country].filter(Boolean).join(", ") || "-"],
                 ["Level", detail.study_level],
                 ["Field", detail.field || "-"],
                 ["Duration", detail.duration || "-"],
@@ -1689,7 +1778,6 @@ export function CourseFinder({
                 ["Entry requirements", detail.entry_requirements || "-"],
                 ["Scholarship", detail.scholarship || "-"],
                 ["Ranking", detail.ranking || "-"],
-                ["Website", detail.website || "-"],
                 ...(!isStudent
                   ? ([
                       ["Application route (internal)", detail.application_route || "-"],
@@ -1708,6 +1796,36 @@ export function CourseFinder({
                 </div>
               ))}
             </dl>
+            {(() => {
+              const links = programmeOfficialLinks(detail);
+              if (!links.universityHref && !links.programmeHref) return null;
+              return (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {links.universityHref ? (
+                    <a
+                      href={links.universityHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-400/60"
+                    >
+                      Official university site
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  ) : null}
+                  {links.programmeHref && !links.same ? (
+                    <a
+                      href={links.programmeHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-sky-400/60"
+                    >
+                      Original programme page
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  ) : null}
+                </div>
+              );
+            })()}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
                 <input

@@ -3,6 +3,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import type { AppRole } from "@/lib/auth/types";
+import { adminCalendarKindLabel, formatAdminCalendarTime, type AdminCalendarKind } from "@/lib/planner/admin-calendar-shared";
+import { colomboDate } from "@/lib/attendance/today";
 import type { DueAlert } from "./types";
 
 export type { DueAlert } from "./types";
@@ -160,6 +162,57 @@ export async function dispatchDueReminders(opts: {
         body,
         at: fu.next_followup_at,
       });
+  }
+
+  if (opts.role === "admin" && !delegated.active) {
+    const today = colomboDate();
+    const overdueFrom = colomboDate(new Date(now - 14 * 24 * 60 * 60 * 1000));
+    const { data: calendarItems } = await client
+      .from("admin_calendar_items")
+      .select("id, kind, title, notes, work_date, start_time, remind_at, status")
+      .eq("owner_id", opts.userId)
+      .eq("status", "open")
+      .lte("remind_at", to)
+      .gte("work_date", overdueFrom)
+      .order("remind_at", { ascending: true })
+      .limit(20);
+
+    for (const item of calendarItems ?? []) {
+      const kind = (item.kind === "meeting" || item.kind === "work" ? item.kind : "task") as AdminCalendarKind;
+      const title = `${adminCalendarKindLabel(kind)} reminder: ${item.title}`;
+      const body = [
+        `${item.work_date} · ${formatAdminCalendarTime(item.start_time ? String(item.start_time) : null)}`,
+        item.notes?.trim() || null,
+        item.work_date < today ? "This item is still open." : "Due now.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const { error: dupErr } = await client.from("reminder_dispatches").insert({
+        kind: "admin_calendar",
+        source_id: item.id,
+        user_id: opts.userId,
+        title,
+        body,
+      });
+      if (dupErr) continue;
+
+      await client.from("notifications").insert({
+        user_id: opts.userId,
+        created_by: opts.userId,
+        notification_type: "admin_calendar_reminder",
+        title,
+        body,
+      });
+
+      dueForUser.push({
+        kind: "admin_calendar",
+        sourceId: item.id,
+        title,
+        body,
+        at: item.remind_at,
+      });
+    }
   }
 
   // Also surface events that are due for this user even if already marked

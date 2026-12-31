@@ -98,6 +98,7 @@ export async function loadProgrammesFromCsv(): Promise<Programme[]> {
       scholarship: cols[idx("scholarship")]?.trim() || "",
       ranking: cols[idx("ranking")]?.trim() || "",
       website: cols[idx("website")]?.trim() || "",
+      university_website: cols[idx("website")]?.trim() || "",
       field: cols[idx("field")]?.trim() || "",
       application_route: cols[idx("application_route")]?.trim() || "",
       staff_notes: cols[idx("staff_notes")]?.trim() || "",
@@ -181,6 +182,7 @@ async function loadProgrammesFromDb(): Promise<Programme[]> {
         scholarship: row.scholarship?.trim() || "",
         ranking: row.ranking?.trim() || uni?.ranking?.trim() || "",
         website: row.website?.trim() || uni?.website?.trim() || "",
+        university_website: uni?.website?.trim() || row.website?.trim() || "",
         field: row.subject_area?.trim() || "",
         application_route: portal
           ? `${portal.portal_code ?? ""} ${portal.full_name ?? ""}`.trim()

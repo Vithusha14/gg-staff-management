@@ -82,6 +82,57 @@ export function countryCode(country: string) {
   return COUNTRY_CODES[country] ?? country.slice(0, 2).toUpperCase();
 }
 
+const COUNTRY_SEARCH_ALIASES: Record<string, string> = {
+  "United Kingdom": "uk gb britain england scotland wales",
+  Australia: "au aus",
+  Canada: "ca can",
+  Ireland: "ie eire",
+  "New Zealand": "nz",
+  Malaysia: "my",
+  Netherlands: "nl holland",
+  France: "fr",
+  Germany: "de deutschland",
+  Malta: "mt",
+  Singapore: "sg",
+  "South Korea": "kr korea",
+  Italy: "it",
+  Spain: "es",
+  Sweden: "se",
+  "United States": "usa us america",
+};
+
+export function countrySearchText(country: string) {
+  return [country, countryCode(country), COUNTRY_SEARCH_ALIASES[country] ?? ""]
+    .join(" ")
+    .trim();
+}
+
+export function countryFlagUrl(country: string, width: 24 | 40 = 24) {
+  const code = countryCode(country).toLowerCase();
+  if (!/^[a-z]{2}$/.test(code)) return null;
+  const height = width === 40 ? 30 : 18;
+  return `https://flagcdn.com/${width}x${height}/${code}.png`;
+}
+
+export function officialHref(value: string | null | undefined) {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed.replace(/^\/+/, "")}`;
+}
+
+export function universityFaviconUrl(website: string | null | undefined) {
+  const href = officialHref(website);
+  if (!href) return null;
+  try {
+    const host = new URL(href).hostname.replace(/^www\./, "");
+    if (!host) return null;
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`;
+  } catch {
+    return null;
+  }
+}
+
 export const COUNTRY_FLAGS: Record<string, string> = {
   "United Kingdom": "🇬🇧",
   Australia: "🇦🇺",
