@@ -6,8 +6,9 @@ import { NotificationClearButton } from "@/components/notifications/notification
 import { NotificationOpenLink } from "@/components/notifications/notification-open-link";
 import { NotificationReadButton } from "@/components/notifications/notification-read-button";
 import type { AppRole } from "@/lib/auth/types";
-import { getNotificationHref, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
+import { getNotificationHref, isTaskMention, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
 import { getNotifications } from "@/lib/notifications/server";
+import { resolveTaskTargetsForUser } from "@/lib/notifications/task-target";
 import { loadLatestPasswordRequestIds } from "@/lib/password-requests/server";
 import { getNotificationReminders } from "@/lib/reminders/upcoming";
 
@@ -41,6 +42,7 @@ export async function NotificationCenter({
     : [];
   const requestIdsByEmployee =
     role === "admin" ? await loadLatestPasswordRequestIds(passwordEmployeeIds) : new Map<string, string>();
+  const taskTargets = result.ok ? await resolveTaskTargetsForUser(userId, result.notifications) : new Map<string, string>();
   const eventsPath =
     role === "admin" ? "/admin/events" : role === "hr_manager" ? "/hr/events" : "/staff/events";
   const followupsPath =
@@ -151,22 +153,36 @@ export async function NotificationCenter({
           </div>
           <div className="divide-y divide-[var(--border)]">
             {result.notifications.map((notification) => {
-              const action = getNotificationHref(notification, role, requestIdsByEmployee);
+              const action = getNotificationHref(
+                notification,
+                role,
+                requestIdsByEmployee,
+                taskTargets.get(notification.id),
+              );
+              const mention = isTaskMention(notification.notification_type);
               return (
               <article
                 key={notification.id}
                 className={`flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between ${
-                  notification.read_at
-                    ? "bg-[var(--bg-elevated)]"
-                    : "border-l-4 border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_16%,var(--bg-card))]"
+                  mention
+                    ? notification.read_at
+                      ? "border-l-4 border-l-[var(--success)] bg-[color-mix(in_srgb,var(--success)_10%,var(--bg-elevated))]"
+                      : "border-l-4 border-l-[var(--success)] bg-[color-mix(in_srgb,var(--success)_16%,var(--bg-card))]"
+                    : notification.read_at
+                      ? "bg-[var(--bg-elevated)]"
+                      : "border-l-4 border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_16%,var(--bg-card))]"
                 }`}
               >
                 <div className="flex min-w-0 gap-3">
                   <span
                     className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border ${
-                      notification.read_at
-                        ? "border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
-                        : "border-[var(--accent)] bg-[var(--accent)] text-white"
+                      mention
+                        ? notification.read_at
+                          ? "border-[var(--success)] bg-[color-mix(in_srgb,var(--success)_14%,var(--bg-card))] text-[var(--success)]"
+                          : "border-[var(--success)] bg-[var(--success)] text-white"
+                        : notification.read_at
+                          ? "border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                          : "border-[var(--accent)] bg-[var(--accent)] text-white"
                     }`}
                   >
                     <Bell aria-hidden="true" className="size-4" />
@@ -188,7 +204,7 @@ export async function NotificationCenter({
                         )}
                       </h2>
                       {!notification.read_at ? (
-                        <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white ${mention ? "bg-[var(--success)]" : "bg-[var(--accent)]"}`}>
                           New
                         </span>
                       ) : null}

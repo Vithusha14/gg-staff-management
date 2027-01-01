@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { TaskCardDialog } from "@/components/tasks/task-card-dialog";
 import {
@@ -125,6 +125,7 @@ function formatDue(iso: string | null | undefined) {
 
 type Props = {
   tasks: BoardTask[];
+  mentionedTaskIds?: string[];
   students: number;
   visaActive: number;
   dateLabel: string;
@@ -143,6 +144,7 @@ type Props = {
   currentUserId: string;
   currentUserName: string;
   directory?: StaffDirectoryPerson[];
+  openTaskId?: string | null;
 };
 
 type ViewMode = "grid" | "board" | "schedule" | "charts" | "matrix";
@@ -254,6 +256,7 @@ function Donut({ done, total }: { done: number; total: number }) {
 
 export function TaskBoard({
   tasks: initialTasks,
+  mentionedTaskIds = [],
   students,
   visaActive,
   dateLabel,
@@ -270,9 +273,15 @@ export function TaskBoard({
   currentUserId,
   currentUserName,
   directory = [],
+  openTaskId = null,
 }: Props) {
   void _attendanceId;
   const router = useRouter();
+  const pathname = usePathname();
+  const linkedTask = openTaskId ? initialTasks.find((task) => task.id === openTaskId) ?? null : null;
+  const [highlightId, setHighlightId] = useState(openTaskId);
+  const mentionedIds = useMemo(() => new Set(mentionedTaskIds), [mentionedTaskIds]);
+  if (openTaskId && openTaskId !== highlightId) setHighlightId(openTaskId);
   const [tasks, setTasks] = useState(initialTasks);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -282,12 +291,12 @@ export function TaskBoard({
   const [progress, setProgress] = useState<ProgressFilter>("all");
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
-  const [editing, setEditing] = useState<BoardTask | null>(null);
+  const [editing, setEditing] = useState<BoardTask | null>(linkedTask);
   const [editForm, setEditForm] = useState({
-    title: "",
-    description: "",
-    status: "todo" as BoardStatus,
-    dueAt: "",
+    title: linkedTask?.title ?? "",
+    description: linkedTask?.description ?? "",
+    status: linkedTask ? columnOf(linkedTask) : ("todo" as BoardStatus),
+    dueAt: linkedTask ? nowLocalDateTimeValue() : "",
   });
   const [columnDraft, setColumnDraft] = useState<Partial<Record<BoardStatus, string>>>({});
   const [dragOverCol, setDragOverCol] = useState<BoardStatus | null>(null);
@@ -307,6 +316,12 @@ export function TaskBoard({
     }, 45000);
     return () => window.clearInterval(timer);
   }, [router, editing]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const card = document.querySelector(`[data-task-id="${highlightId}"]`);
+    card?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [highlightId, view]);
 
   function prefetchCard(taskId: string) {
     if (cardCache.current.has(taskId)) return;
@@ -359,6 +374,11 @@ export function TaskBoard({
     return map;
   }, [filtered]);
 
+  function closeEdit() {
+    setEditing(null);
+    if (openTaskId) router.replace(pathname, { scroll: false });
+  }
+
   function openEdit(task: BoardTask) {
     setEditing(task);
     setCardPayload(cardCache.current.get(task.id) ?? null);
@@ -406,7 +426,7 @@ export function TaskBoard({
           : t,
       ),
     );
-    setEditing(null);
+    closeEdit();
     startTransition(async () => {
       const res = await updateBoardTaskAction({
         id: editing.id,
@@ -649,6 +669,17 @@ export function TaskBoard({
           Some tasks could not be loaded.
         </p>
       ) : null}
+      {mentionedIds.size > 0 ? (
+        <p className="inline-flex items-center gap-2 rounded-full border border-emerald-400/50 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <span className="size-2 rounded-full bg-emerald-500" aria-hidden />
+          Mentioned tasks are highlighted
+        </p>
+      ) : null}
+      {highlightId && !tasks.some((task) => task.id === highlightId) ? (
+        <p role="alert" className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]">
+          That mentioned task is not on your board.
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}
@@ -753,7 +784,17 @@ export function TaskBoard({
                   filtered.map((t) => {
                     const bucket = progressBucket(t, today);
                     return (
-                      <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <tr
+                        key={t.id}
+                        data-task-id={t.id}
+                        className={
+                          highlightId === t.id
+                            ? "bg-[color-mix(in_srgb,var(--success)_16%,var(--bg-card))]"
+                            : mentionedIds.has(t.id)
+                              ? "bg-emerald-50/80 hover:bg-emerald-100/80 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15"
+                              : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                        }
+                      >
                         <td className="px-2 py-2">
                           <label className="flex items-center gap-2">
                             <input
@@ -827,7 +868,14 @@ export function TaskBoard({
                           e.dataTransfer.setData("text/task-id", t.id);
                           e.dataTransfer.effectAllowed = "move";
                         }}
-                        className="cursor-grab rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 active:cursor-grabbing"
+                        data-task-id={t.id}
+                        className={`cursor-grab rounded-lg border p-2.5 active:cursor-grabbing ${
+                          highlightId === t.id
+                            ? "border-[var(--success)] bg-[color-mix(in_srgb,var(--success)_16%,var(--bg-surface))] ring-2 ring-[var(--success)]"
+                            : mentionedIds.has(t.id)
+                              ? "border-emerald-400/70 bg-emerald-50/80 dark:border-emerald-500/40 dark:bg-emerald-500/10"
+                              : "border-[var(--border)] bg-[var(--bg-surface)]"
+                        }`}
                         onMouseEnter={() => prefetchCard(t.id)}
                       >
                         <div className="flex items-start gap-2">
@@ -917,7 +965,17 @@ export function TaskBoard({
                   </div>
                   <ul className="space-y-1">
                     {list.map((t) => (
-                      <li key={t.id} className="flex items-center gap-2 text-xs">
+                      <li
+                        key={t.id}
+                        data-task-id={t.id}
+                        className={`flex items-center gap-2 rounded-md px-1 text-xs ${
+                          highlightId === t.id
+                            ? "bg-[color-mix(in_srgb,var(--success)_16%,transparent)] ring-1 ring-[var(--success)]"
+                            : mentionedIds.has(t.id)
+                              ? "bg-emerald-50/80 ring-1 ring-emerald-400/60 dark:bg-emerald-500/10 dark:ring-emerald-500/40"
+                              : ""
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           className="accent-emerald-600"
@@ -1059,7 +1117,17 @@ export function TaskBoard({
                   </div>
                   <ul className="max-h-44 space-y-1 overflow-y-auto">
                     {items.map((t) => (
-                      <li key={t.id} className="flex items-start gap-2 rounded-md bg-white/80 px-2 py-1.5 dark:bg-slate-950/50">
+                      <li
+                        key={t.id}
+                        data-task-id={t.id}
+                        className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${
+                          highlightId === t.id
+                            ? "bg-[color-mix(in_srgb,var(--success)_16%,var(--bg-card))] ring-1 ring-[var(--success)]"
+                            : mentionedIds.has(t.id)
+                              ? "bg-emerald-50/80 ring-1 ring-emerald-400/60 dark:bg-emerald-500/10 dark:ring-emerald-500/40"
+                              : "bg-white/80 dark:bg-slate-950/50"
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           className="mt-0.5 accent-emerald-600"
@@ -1119,14 +1187,14 @@ export function TaskBoard({
           onStatus={(value) => setEditForm((f) => ({ ...f, status: value }))}
           onDueAt={(value) => setEditForm((f) => ({ ...f, dueAt: value }))}
           onUseNow={() => setEditForm((f) => ({ ...f, dueAt: nowLocalDateTimeValue() }))}
-          onClose={() => setEditing(null)}
+          onClose={closeEdit}
           onCardSync={(payload) => {
             cardCache.current.set(editing.id, payload);
           }}
           onSave={saveEdit}
           onDelete={() => {
             const id = editing.id;
-            setEditing(null);
+            closeEdit();
             remove(id);
           }}
         />

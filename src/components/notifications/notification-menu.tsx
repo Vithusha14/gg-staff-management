@@ -171,16 +171,24 @@ export function NotificationMenu({ userId, initial, href }: { userId: string; in
                         close();
                       }}
                       className={`flex gap-3 px-4 py-3 transition ${
-                        item.unread
-                          ? "border-l-4 border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_18%,var(--bg-card))] hover:bg-[color-mix(in_srgb,var(--accent)_26%,var(--bg-card))]"
-                          : "border-l-4 border-l-transparent bg-[var(--bg-elevated)] hover:bg-[var(--bg-card)]"
+                        item.mention
+                          ? item.unread
+                            ? "border-l-4 border-l-[var(--success)] bg-[color-mix(in_srgb,var(--success)_18%,var(--bg-card))] hover:bg-[color-mix(in_srgb,var(--success)_26%,var(--bg-card))]"
+                            : "border-l-4 border-l-[var(--success)] bg-[color-mix(in_srgb,var(--success)_10%,var(--bg-elevated))] hover:bg-[color-mix(in_srgb,var(--success)_16%,var(--bg-card))]"
+                          : item.unread
+                            ? "border-l-4 border-l-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_18%,var(--bg-card))] hover:bg-[color-mix(in_srgb,var(--accent)_26%,var(--bg-card))]"
+                            : "border-l-4 border-l-transparent bg-[var(--bg-elevated)] hover:bg-[var(--bg-card)]"
                       }`}
                     >
                       <span
                         className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${
-                          item.unread
-                            ? "bg-[var(--accent)] text-white"
-                            : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                          item.mention
+                            ? item.unread
+                              ? "bg-[var(--success)] text-white"
+                              : "bg-[color-mix(in_srgb,var(--success)_16%,var(--bg-card))] text-[var(--success)]"
+                            : item.unread
+                              ? "bg-[var(--accent)] text-white"
+                              : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
                         }`}
                       >
                         <Bell className="size-3.5" aria-hidden />
@@ -193,7 +201,7 @@ export function NotificationMenu({ userId, initial, href }: { userId: string; in
                         </span>
                       </span>
                       {item.unread ? (
-                        <span className="mt-2 size-2 shrink-0 rounded-full bg-sky-600">
+                        <span className={`mt-2 size-2 shrink-0 rounded-full ${item.mention ? "bg-[var(--success)]" : "bg-sky-600"}`}>
                           <span className="sr-only">Unread</span>
                         </span>
                       ) : (

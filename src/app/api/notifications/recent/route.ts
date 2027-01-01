@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/server";
-import { getNotificationHref, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
+import { getNotificationHref, isTaskMention, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
 import type { RecentNotifications } from "@/lib/notifications/recent";
 import { getNotifications } from "@/lib/notifications/server";
+import { resolveTaskTargetsForUser } from "@/lib/notifications/task-target";
 import { loadLatestPasswordRequestIds } from "@/lib/password-requests/server";
 
 function json(body: unknown, status = 200) {
@@ -28,6 +29,7 @@ export async function GET() {
         )
       : new Map<string, string>();
 
+  const taskTargets = await resolveTaskTargetsForUser(profile.id, result.notifications);
   const body: RecentNotifications = {
     unread: result.unread,
     total: result.count,
@@ -38,7 +40,8 @@ export async function GET() {
       type: notificationTypeLabel(item.notification_type),
       createdAt: item.created_at,
       unread: !item.read_at,
-      href: getNotificationHref(item, profile.role, requestIds)?.href ?? null,
+      href: getNotificationHref(item, profile.role, requestIds, taskTargets.get(item.id))?.href ?? null,
+      mention: isTaskMention(item.notification_type),
     })),
   };
   return json(body);

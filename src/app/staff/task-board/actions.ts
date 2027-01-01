@@ -5,6 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
+import { notifyTaskParticipants } from "@/lib/tasks/notify";
 type Result = { ok: true; message: string; id?: string } | { ok: false; message: string };
 type DbError = { message: string; code?: string };
 
@@ -36,19 +37,35 @@ function refresh() {
 }
 
 async function setDone(ids: string[], done: boolean): Promise<Result> {
-  await requireAnyRole(["staff", "hr_manager"]);
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   if (ids.length === 0) return { ok: true, message: "Nothing to update." };
 
   let last: DbError = { message: "Unknown error" };
   for (const status of done ? DONE_VALUES : ["todo"]) {
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("tasks")
       .update({ status })
-      .in("id", ids);
+      .in("id", ids)
+      .select("id, title");
     if (!error) {
+      const notices = await Promise.all(
+        (updated ?? []).map((task) =>
+          notifyTaskParticipants(
+            supabase,
+            profile.id,
+            String(task.id),
+            "task_update",
+            done ? "Task completed" : "Task reopened",
+            `${profile.fullName || "A staff member"} marked “${String(task.title ?? "Task")}" ${done ? "completed" : "to do"}.`,
+          ),
+        ),
+      );
       refresh();
-      return { ok: true, message: done ? "Marked as done." : "Moved back to to-do." };
+      return {
+        ok: true,
+        message: `${updated?.length ? (done ? "Marked as done." : "Moved back to to-do.") : "No tasks were updated."}${notices.some((sent) => !sent) ? " Some staff notifications could not be sent." : ""}`,
+      };
     }
     last = error;
     if (error.code !== "23514") break;
@@ -167,6 +184,26 @@ export async function addColumnTaskAction(input: {
 }
 
 /** Edit title / description / due datetime / status from the board card modal. */
+function statusLabel(status: string) {
+  if (status === "in_progress") return "In Progress";
+  if (status === "blocked") return "Review / Blocked";
+  if (status === "completed") return "Completed";
+  return "To Do";
+}
+
+function dueLabel(iso: string | null) {
+  if (!iso) return "No due date";
+  return new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Asia/Colombo",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 export async function updateBoardTaskAction(input: {
   id: string;
   title: string;
@@ -174,7 +211,7 @@ export async function updateBoardTaskAction(input: {
   status: string;
   dueAt: string | null;
 }): Promise<Result> {
-  await requireAnyRole(["staff", "hr_manager"]);
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   const id = String(input.id ?? "");
@@ -196,9 +233,10 @@ export async function updateBoardTaskAction(input: {
     dueAt = d.toISOString();
   }
 
+  const description = String(input.description ?? "").trim().slice(0, 4000) || null;
   const patch: Record<string, unknown> = {
     title,
-    description: String(input.description ?? "").trim().slice(0, 4000) || null,
+    description,
     status,
     due_at: dueAt,
   };
@@ -224,13 +262,34 @@ export async function updateBoardTaskAction(input: {
     return { ok: false, message: "This task cannot be updated." };
   }
 
+  const actorName = profile.fullName?.trim() || "A staff member";
+  const detail = [
+    `${actorName} saved “${title}”.`,
+    `Status: ${statusLabel(status)}.`,
+    `Due: ${dueLabel(dueAt)}.`,
+    description ? `Details: ${description}` : null,
+  ]
+    .filter((line): line is string => Boolean(line))
+    .join(" ");
+  const notified = await notifyTaskParticipants(
+    supabase,
+    profile.id,
+    id,
+    "task_update",
+    "Task updated",
+    detail,
+  );
+
   refresh();
-  return { ok: true, message: "Task updated." };
+  return {
+    ok: true,
+    message: notified ? "Task updated." : "Task updated, but some staff notifications could not be sent.",
+  };
 }
 
 /** Move card between Kanban columns (status change only). */
 export async function moveBoardTaskAction(taskId: string, status: string): Promise<Result> {
-  await requireAnyRole(["staff", "hr_manager"]);
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const normalized =
     status === "in_progress" || status === "blocked" || status === "completed" || status === "todo"
@@ -243,10 +302,19 @@ export async function moveBoardTaskAction(taskId: string, status: string): Promi
   } else {
     patch.completed_at = null;
   }
-  const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
+  const { data, error } = await supabase.from("tasks").update(patch).eq("id", taskId).select("id, title");
   if (error) return fail("Could not move task", error);
+  if (!data?.length) return { ok: false, message: "This task cannot be updated." };
+  const notified = await notifyTaskParticipants(
+    supabase,
+    profile.id,
+    taskId,
+    "task_update",
+    "Task status changed",
+    `${profile.fullName || "A staff member"} moved “${String(data[0].title ?? "Task")}” to ${statusLabel(normalized)}.`,
+  );
   refresh();
-  return { ok: true, message: "Moved." };
+  return { ok: true, message: notified ? "Moved." : "Moved, but some staff notifications could not be sent." };
 }
 
 export async function deleteTaskAction(taskId: string): Promise<Result> {

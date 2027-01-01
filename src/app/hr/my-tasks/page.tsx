@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { loadVisibleTasks } from "@/lib/tasks/visible-tasks";
+import { loadMentionedTaskIds } from "@/lib/tasks/mentions";
 import { TIMEZONE, isDoneStatus, leadStage } from "@/app/staff/dashboard/daily-config";
 import { TaskBoard, type BoardTask, type Rank } from "@/app/staff/task-board/task-board";
 
@@ -28,8 +29,17 @@ function rankOf(priority: unknown): Rank {
   return 3;
 }
 
-export default async function HrMyTasksPage() {
+export default async function HrMyTasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ task?: string }>;
+}) {
   const profile = await requireRole("hr_manager");
+  const params = await searchParams;
+  const openTaskId =
+    typeof params.task === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.task)
+      ? params.task
+      : null;
   const supabase = await createClient();
   const now = new Date();
   const today = dayKey(now);
@@ -84,6 +94,15 @@ export default async function HrMyTasksPage() {
       createdAt: (t.created_at as string | null) ?? null,
     };
   });
+  const currentPerson = directory.find((person) => person.id === profile.id);
+  const mentionedTaskIds = currentPerson
+    ? [...(await loadMentionedTaskIds(
+        supabase,
+        tasks.map((task) => task.id),
+        currentPerson.username,
+        currentPerson.fullName,
+      ))]
+    : [];
 
   const leads = (leadsRes.data ?? []) as Record<string, unknown>[];
   const visaActive = leads.filter((l) => (leadStage(l) ?? "").toLowerCase().includes("visa")).length;
@@ -97,6 +116,7 @@ export default async function HrMyTasksPage() {
   return (
     <TaskBoard
       tasks={tasks}
+      mentionedTaskIds={mentionedTaskIds}
       directory={directory}
       students={leads.length}
       visaActive={visaActive}
@@ -119,6 +139,7 @@ export default async function HrMyTasksPage() {
       reportHref="/hr/end-of-day-report"
       currentUserId={profile.id}
       currentUserName={profile.fullName || "You"}
+      openTaskId={openTaskId}
     />
   );
 }
