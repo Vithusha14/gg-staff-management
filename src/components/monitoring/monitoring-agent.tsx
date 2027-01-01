@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Activity, Check, CheckCircle2, Clock, Download, Hand, Loader2, Monitor, ShieldCheck, X } from "lucide-react";
+import { shareLive } from "@/lib/monitoring/live-client";
 import {
-  HEARTBEAT_MS, IDLE_AFTER_MS, MONITORING_REFRESH_EVENT, agreementPoint, describeDevice, isMonitoredPath, isPrivatePage, monitoringPage,
+  DESKTOP_LIVE_MS, HEARTBEAT_MS, IDLE_AFTER_MS, MONITORING_REFRESH_EVENT, agreementPoint, describeDevice, isMonitoredPath, isPrivatePage, monitoringPage,
   type ActivityState, type MonitoringStatus,
 } from "@/lib/monitoring/policy";
 
@@ -78,6 +79,7 @@ function Agent({ pathname }: { pathname: string }) {
   const [elsewhere, setElsewhere] = useState(false);
   const [skipped, setSkipped] = useState(false);
   const [installed, setInstalled] = useState(false);
+  const [desktopOnline, setDesktopOnline] = useState(false);
   const [devicesReady, setDevicesReady] = useState(false);
   const lastInput = useRef(0);
   const share = useRef<Share | null>(null);
@@ -242,6 +244,7 @@ function Agent({ pathname }: { pathname: string }) {
     if (result?.ok && result.data?.devices) {
       const devices = result.data.devices;
       setInstalled(devices.some((device) => (device.version ?? 0) >= 4));
+      setDesktopOnline(devices.some((device) => Boolean(device.lastSeen && Date.now() - Date.parse(device.lastSeen) < DESKTOP_LIVE_MS)));
     }
     setDevicesReady(true);
   }, []);
@@ -249,8 +252,50 @@ function Agent({ pathname }: { pathname: string }) {
   useEffect(() => {
     if (!wantsDesktop) return;
     const timer = window.setTimeout(() => void loadDevices(), 0);
-    return () => window.clearTimeout(timer);
+    const poll = window.setInterval(() => void loadDevices(), 15_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+    };
   }, [wantsDesktop, panel, loadDevices]);
+
+  useEffect(() => {
+    if (desktopOnline) stopSharing();
+  }, [desktopOnline, stopSharing]);
+
+  async function startShare() {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setMessage("This browser cannot share the screen.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false });
+      const track = stream.getVideoTracks()[0];
+      if (!track) {
+        stream.getTracks().forEach((item) => item.stop());
+        setMessage("Screen share was not started.");
+        return;
+      }
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await video.play().catch(() => undefined);
+      const stopLive = shareLive(track, video, showingPrivate, (next) => apply(next));
+      share.current = { stream, video, timer: 0, surface: "monitor", since: Date.now(), stopLive };
+      holdShare();
+      setSharing(true);
+      setSkipped(false);
+      track.addEventListener("ended", () => stopSharing());
+      void beat();
+    } catch {
+      setMessage("Screen share was not started. Choose the whole screen, then Share.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const [setupClosed, setSetupClosed] = useState(false);
 
@@ -278,6 +323,7 @@ function Agent({ pathname }: { pathname: string }) {
   const { settings } = status;
   const windows = describeDevice(navigator.userAgent).os === "Windows";
   const needsInstall = status.state === "agreed" && settings.desktopEnabled && windows && devicesReady && !installed;
+  const needsShare = running && settings.screenshotsEnabled && installed && devicesReady && !desktopOnline && !sharing && !elsewhere;
   const primary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm shadow-[var(--accent)]/30 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none";
   const secondary = "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50";
   const overlay = "fixed inset-0 flex items-end justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:items-center sm:p-4";
@@ -285,14 +331,14 @@ function Agent({ pathname }: { pathname: string }) {
 
   return (
     <>
-      {status.state === "consent" || needsInstall ? (
+      {status.state === "consent" || needsInstall || needsShare ? (
         <button
           type="button"
           aria-expanded={panel !== "none" || (needsInstall && !setupClosed)}
           onClick={() => {
             setMessage(null);
             setChecked(false);
-            if (panel !== "none" || (needsInstall && !setupClosed)) {
+            if (panel !== "none" || ((needsInstall || needsShare) && !setupClosed)) {
               setSetupClosed(true);
               setPanel("none");
             } else if (status.state === "consent") setPanel("agreement");
@@ -300,7 +346,7 @@ function Agent({ pathname }: { pathname: string }) {
           className="fixed bottom-3 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-lg transition hover:border-[var(--accent)] md:left-auto md:right-3 md:translate-x-0"
         >
           <span className="size-2 rounded-full bg-amber-500" />
-          {status.state === "consent" ? "Monitoring agreement" : "Install GG Work Monitor"}
+          {status.state === "consent" ? "Monitoring agreement" : needsShare ? "Share screen for live view" : "Install GG Work Monitor"}
         </button>
       ) : (
         <p className="fixed bottom-3 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-lg md:left-auto md:right-3 md:translate-x-0">
@@ -308,6 +354,20 @@ function Agent({ pathname }: { pathname: string }) {
           {running ? "Monitoring on" : "Monitoring paused"}
         </p>
       )}
+
+      {needsShare && !setupClosed ? (
+        <section aria-label="Share screen for live view" className="fixed bottom-14 left-1/2 z-50 max-h-[80vh] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 space-y-3.5 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-2xl md:left-auto md:right-3 md:translate-x-0">
+          <header className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">Live view stopped</h3>
+              <p className="mt-0.5 text-xs leading-5 text-[var(--text-secondary)]">GG Work Monitor is already installed, but it stopped sending the screen. Share this screen so an admin can watch. You do not need to download or install it again.</p>
+            </div>
+            <button type="button" aria-label="Close share panel" onClick={() => { setSetupClosed(true); setPanel("none"); }} className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"><X className="size-4" /></button>
+          </header>
+          <button type="button" disabled={busy} onClick={() => void startShare()} className={`${primary} w-full`}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Monitor className="size-4" />} Share screen</button>
+          {message ? <p role="status" className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{message}</p> : null}
+        </section>
+      ) : null}
 
       {needsInstall && !setupClosed && status.state === "agreed" ? (
         <section aria-label="Install GG Work Monitor" className="fixed bottom-14 left-1/2 z-50 max-h-[80vh] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 space-y-3.5 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-2xl md:left-auto md:right-3 md:translate-x-0">

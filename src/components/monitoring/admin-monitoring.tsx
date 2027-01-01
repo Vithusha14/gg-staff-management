@@ -11,7 +11,7 @@ import {
   type DesktopTotal, type DesktopUse, type MonitoringConsent, type MonitoringOverview, type MonitoringSummary,
 } from "@/lib/monitoring/admin";
 import {
-  BREAK_STATUSES, MONITORING_TZ, MONITORING_UPDATE, ONLINE_WINDOW_MS, desktopLabel, durationLabel, hoursLabel, monitoringPersonPath, pageLabel, secondsLabel, withinWorkHours,
+  BREAK_STATUSES, MONITORING_TZ, MONITORING_UPDATE, ONLINE_WINDOW_MS, desktopConnected, desktopLabel, durationLabel, hoursLabel, monitoringPersonPath, pageLabel, secondsLabel, withinWorkHours,
   type ActivityState,
 } from "@/lib/monitoring/policy";
 import { clock } from "@/lib/staff-activity";
@@ -152,10 +152,20 @@ export function liveBlock(overview: MonitoringOverview, person: MonitorStaff, is
   if (person.checkOutAt || person.presence === "checked_out") return "Checked out for today.";
   if (person.presence && BREAK_STATUSES.includes(person.presence)) return "On a break.";
   if (!withinWorkHours(settings)) return "Outside working hours.";
-  const computer = overview.computers.find((item) => item.userId === person.id);
-  if (!computer?.lastSeen || Date.now() - Date.parse(computer.lastSeen) >= 2 * 60_000) return "GG Work Monitor is not connected right now.";
-  if (computer.version != null && computer.version < 4) return "This staff member needs to install the updated GG Work Monitor.";
-  return null;
+  const computer = overview.computers
+    .filter((item) => item.userId === person.id)
+    .sort((a, b) => (Date.parse(b.lastSeen ?? "") || 0) - (Date.parse(a.lastSeen ?? "") || 0) || Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  const sharing = Boolean(overview.summaries.get(person.id)?.screenSharing);
+  if (desktopConnected(computer?.lastSeen)) {
+    if (computer?.version != null && computer.version < 4) return "This staff member needs to install the updated GG Work Monitor.";
+    return null;
+  }
+  if (sharing) return null;
+  const portalSeen = overview.summaries.get(person.id)?.lastSeen;
+  if (portalSeen && Date.now() - Date.parse(portalSeen) < ONLINE_WINDOW_MS) {
+    return "GG Work Monitor stopped. Live view can continue after this staff member shares the screen from the portal. They do not need to install it again.";
+  }
+  return "GG Work Monitor is not connected right now.";
 }
 
 function personPath(id: string, date: string, today: string) {

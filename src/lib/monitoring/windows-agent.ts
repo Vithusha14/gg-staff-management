@@ -297,14 +297,16 @@ $tray.Visible = $true
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 5000
 $timer.add_Tick({
-  $now = [DateTime]::UtcNow
-  $elapsed = [int][Math]::Round(($now - $state.last).TotalSeconds)
-  $state.last = $now
-  if ($state.active -and $elapsed -ge 1 -and $elapsed -le 30) {
-    try { Add-Sample $elapsed } catch {}
-  }
-  if ($now -ge $state.next) { Send-Activity }
-  elseif ($state.active -and ($now - $state.recordAt).TotalSeconds -ge 5) { Send-LiveFrame }
+  try {
+    $now = [DateTime]::UtcNow
+    $elapsed = [int][Math]::Round(($now - $state.last).TotalSeconds)
+    $state.last = $now
+    if ($state.active -and $elapsed -ge 1 -and $elapsed -le 30) {
+      try { Add-Sample $elapsed } catch {}
+    }
+    if ($now -ge $state.next) { Send-Activity }
+    elseif ($state.active -and ($now - $state.recordAt).TotalSeconds -ge 5) { Send-LiveFrame }
+  } catch {}
 })
 $timer.Start()
 Send-Activity

@@ -199,6 +199,11 @@ export function describeDevice(agent: string) {
 }
 
 export const LIVE_TIMEOUT_MS = 60_000;
+export const DESKTOP_LIVE_MS = 2 * 60_000;
+
+export function desktopConnected(lastSeen: string | null | undefined, now = Date.now()) {
+  return Boolean(lastSeen && now - Date.parse(lastSeen) < DESKTOP_LIVE_MS);
+}
 
 export function monitoringPersonPath(id: string, date?: string) {
   return `/admin/staff/monitoring/${id}${date ? `?date=${date}` : ""}`;

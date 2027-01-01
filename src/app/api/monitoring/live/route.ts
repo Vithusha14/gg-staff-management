@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { loadIceConfig } from "@/lib/connect/ice";
-import { LIVE_TIMEOUT_MS, MONITORING_UPDATE, monitoringDate } from "@/lib/monitoring/policy";
+import { LIVE_TIMEOUT_MS, MONITORING_UPDATE, desktopConnected, monitoringDate } from "@/lib/monitoring/policy";
 import {
   MonitoringUnavailable, endLiveView, getMonitoringStatus, guarded, loadMonitoringSettings, logMonitoringView,
   missingSetup, monitoringAdmin, monitoringJson, monitoringPerson, sameOrigin, withMonitoredUser, type Db,
@@ -31,18 +31,21 @@ async function canWatch(db: Db, userId: string): Promise<string | null> {
   if (!status.settings.screenshotsEnabled) return "Live screen view is turned off.";
   if (!status.settings.desktopEnabled) return "Windows monitoring is turned off.";
   if (status.paused) return `Monitoring is paused for this staff member: ${status.paused.replace(/^You are /, "").replace(/^You have /, "")}`;
-  const selected = await db.from("staff_monitor_devices").select("last_seen_at, agent_version").eq("user_id", userId).is("revoked_at", null).order("last_seen_at", { ascending: false }).limit(1).maybeSingle();
+  const selected = await db.from("staff_monitor_devices").select("last_seen_at, agent_version").eq("user_id", userId).is("revoked_at", null).order("last_seen_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
   const computer = selected.error
-    ? await db.from("staff_monitor_devices").select("last_seen_at").eq("user_id", userId).is("revoked_at", null).order("last_seen_at", { ascending: false }).limit(1).maybeSingle()
+    ? await db.from("staff_monitor_devices").select("last_seen_at").eq("user_id", userId).is("revoked_at", null).order("last_seen_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle()
     : selected;
   if (computer.error) throw new MonitoringUnavailable("computer");
-  if (!computer.data?.last_seen_at || Date.parse(String(computer.data.last_seen_at)) < Date.now() - 2 * 60_000) {
-    return "GG Work Monitor is not connected right now.";
+  if (computer.data && desktopConnected(computer.data.last_seen_at ? String(computer.data.last_seen_at) : null)) {
+    if ("agent_version" in computer.data && computer.data.agent_version != null && Number(computer.data.agent_version) < 4) {
+      return "This staff member needs to install the updated GG Work Monitor.";
+    }
+    return null;
   }
-  if ("agent_version" in computer.data && computer.data.agent_version != null && Number(computer.data.agent_version) < 4) {
-    return "This staff member needs to install the updated GG Work Monitor.";
-  }
-  return null;
+  const share = await db.from("staff_screen_shares").select("seen_at").eq("user_id", userId).maybeSingle();
+  if (share.error) throw new MonitoringUnavailable("share");
+  if (share.data?.seen_at && Date.parse(String(share.data.seen_at)) > Date.now() - LIVE_TIMEOUT_MS) return null;
+  return "GG Work Monitor is not connected right now.";
 }
 
 export async function POST(request: Request) {
