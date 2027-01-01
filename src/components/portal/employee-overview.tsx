@@ -17,6 +17,7 @@ import { colomboClock, colomboDate, getTodayAttendance } from "@/lib/attendance/
 import type { AuthenticatedProfile } from "@/lib/auth/types";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { getPositionDefinition, getPositionLabel } from "@/lib/positions/catalog";
+import { loadVisibleTasks } from "@/lib/tasks/visible-tasks";
 import { isMissingClearedAt } from "@/lib/notifications/query";
 import { commonModulePaths } from "@/lib/positions/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -65,22 +66,6 @@ function shortDate(iso: string) {
   });
 }
 
-async function loadManagerName(managerId: string | null): Promise<string | null> {
-  if (!managerId) return null;
-  try {
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("profiles")
-      .select("first_name, last_name")
-      .eq("id", managerId)
-      .maybeSingle();
-    if (!data) return null;
-    return [data.first_name, data.last_name].filter(Boolean).join(" ") || null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Common employee block shown at the top of every position dashboard (shared implementation).
  * Shows only the signed-in employee's own data (RLS-scoped).
@@ -94,15 +79,8 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
   const dayEnd = new Date(new Date(dayStart).getTime() + 86_400_000).toISOString();
   const definition = getPositionDefinition(profile.positionCode);
 
-  const openTaskCount = () =>
-    supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("assigned_to", profile.id)
-      .not("status", "in", '("completed","cancelled")');
-
-  const [own, attendance, daily, openTasks, recentTasks, openCount, todayCount, overdueCount, doneCount, notifications, events, weekAttendance] = await Promise.all([
-    supabase.from("profiles").select("department, manager_id").eq("id", profile.id).maybeSingle(),
+  const [own, attendance, daily, visibleTasks, notifications, events, weekAttendance] = await Promise.all([
+    supabase.from("profiles").select("department").eq("id", profile.id).maybeSingle(),
     getTodayAttendance(supabase, profile.id),
     supabase
       .from("staff_daily_attendance")
@@ -110,28 +88,7 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
       .eq("user_id", profile.id)
       .eq("work_date", today)
       .maybeSingle(),
-    supabase
-      .from("tasks")
-      .select("id, title, status, priority, due_at, updated_at")
-      .eq("assigned_to", profile.id)
-      .not("status", "in", '("completed","cancelled")')
-      .order("due_at", { ascending: true, nullsFirst: false })
-      .limit(8),
-    supabase
-      .from("tasks")
-      .select("id, title, status, updated_at")
-      .eq("assigned_to", profile.id)
-      .order("updated_at", { ascending: false })
-      .limit(3),
-    openTaskCount(),
-    openTaskCount().gte("due_at", dayStart).lt("due_at", dayEnd),
-    openTaskCount().lt("due_at", dayStart),
-    supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("assigned_to", profile.id)
-      .eq("status", "completed")
-      .gte("updated_at", dayStart),
+    loadVisibleTasks(supabase, profile.id, "id, title, status, priority, due_at, updated_at"),
     loadOverviewNotifications(supabase, profile.id),
     listUpcomingEvents({ role: profile.role, includePastHours: 12, limit: 3, withImages: false }),
     supabase
@@ -142,10 +99,31 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
       .order("work_date", { ascending: false }),
   ]);
 
-  const managerName = await loadManagerName(own.data?.manager_id ? String(own.data.manager_id) : null);
-  const reportingTo =
-    managerName ??
-    (definition?.reportsTo ? getPositionLabel(definition.reportsTo) : "Founder & CEO");
+  const isOpen = (status: unknown) => !["completed", "cancelled", "done", "complete", "closed"].includes(String(status ?? "").toLowerCase());
+  const taskRows = visibleTasks.data;
+  const openRowsAll = taskRows
+    .filter((t) => isOpen(t.status))
+    .sort((a, b) => String(a.due_at ?? "9999").localeCompare(String(b.due_at ?? "9999")));
+  const openTasks = { data: openRowsAll.slice(0, 8), error: visibleTasks.error };
+  const recentTasks = {
+    data: [...taskRows].sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? ""))).slice(0, 3),
+    error: visibleTasks.error,
+  };
+  const openCount = { count: openRowsAll.length, error: visibleTasks.error };
+  const todayCount = {
+    count: openRowsAll.filter((t) => t.due_at && String(t.due_at) >= dayStart && String(t.due_at) < dayEnd).length,
+    error: visibleTasks.error,
+  };
+  const overdueCount = {
+    count: openRowsAll.filter((t) => t.due_at && String(t.due_at) < dayStart).length,
+    error: visibleTasks.error,
+  };
+  const doneCount = {
+    count: taskRows.filter(
+      (t) => String(t.status) === "completed" && t.updated_at && String(t.updated_at) >= dayStart,
+    ).length,
+    error: visibleTasks.error,
+  };
   const department = own.data?.department ? String(own.data.department) : (definition?.department ?? "-");
 
   const openRows = openTasks.data ?? [];
@@ -185,9 +163,7 @@ export async function EmployeeOverview({ profile }: { profile: AuthenticatedProf
           <p className="truncate text-sm text-[var(--text-secondary)]">
             {profile.jobTitle || getPositionLabel(profile.positionCode)}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {department} · Reports to {reportingTo}
-          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">{department}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5">

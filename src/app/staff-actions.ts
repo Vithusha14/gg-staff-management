@@ -1709,6 +1709,7 @@ function revalidateLeadPaths(
   revalidatePath("/staff/leads");
   revalidatePath("/staff/leads/centre");
   revalidatePath("/staff/follow-ups");
+  revalidatePath("/staff/reminders");
   const detailRole =
     role === "hr_manager" ? "hr" : role === "staff" ? "staff" : "admin";
   revalidatePath(`/${detailRole}/leads/${leadId}`);
@@ -2285,4 +2286,44 @@ export async function addLeadFollowupAction(
     message: "Saved successfully.",
     followup: data,
   };
+}
+
+export async function completeLeadReminderAction(
+  followupId: string,
+): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const actor = await requireRole("staff");
+  if (!z.string().uuid().safeParse(followupId).success) {
+    return { ok: false, message: "That reminder could not be found." };
+  }
+
+  const supabase = await createClient();
+  const { data: followup } = await supabase
+    .from("lead_followups")
+    .select("id, lead_id, next_followup_at")
+    .eq("id", followupId)
+    .maybeSingle();
+  if (!followup?.next_followup_at) {
+    return { ok: false, message: "That reminder is already done." };
+  }
+
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("id", followup.lead_id)
+    .eq("assigned_to", actor.id)
+    .maybeSingle();
+  if (!lead) return { ok: false, message: "This reminder is not on one of your leads." };
+
+  const { data: updated, error } = await supabase
+    .from("lead_followups")
+    .update({ next_followup_at: null })
+    .eq("id", followupId)
+    .select("id")
+    .maybeSingle();
+  if (error || !updated) {
+    return { ok: false, message: "Could not mark that reminder done." };
+  }
+
+  revalidateLeadPaths("staff", String(followup.lead_id));
+  return { ok: true, message: "Reminder done." };
 }

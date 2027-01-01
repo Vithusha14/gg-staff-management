@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { TaskCardDialog } from "@/components/tasks/task-card-dialog";
 import {
   AlertTriangle,
   BarChart3,
@@ -13,7 +15,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   addColumnTaskAction,
@@ -24,6 +25,8 @@ import {
   setTaskDoneAction,
   updateBoardTaskAction,
 } from "./actions";
+import type { StaffDirectoryPerson, TaskCardPayload } from "./card-actions";
+import { fetchTaskCard } from "@/lib/tasks/fetch-card";
 
 export type Rank = 1 | 2 | 3 | 4;
 export type BoardStatus = "todo" | "in_progress" | "blocked" | "completed";
@@ -137,6 +140,9 @@ type Props = {
   dashboardHref?: string;
   /** End-of-day report path (staff or HR). */
   reportHref?: string;
+  currentUserId: string;
+  currentUserName: string;
+  directory?: StaffDirectoryPerson[];
 };
 
 type ViewMode = "grid" | "board" | "schedule" | "charts" | "matrix";
@@ -261,8 +267,12 @@ export function TaskBoard({
   today,
   dashboardHref = "/staff/dashboard",
   reportHref = "/staff/end-of-day-report",
+  currentUserId,
+  currentUserName,
+  directory = [],
 }: Props) {
   void _attendanceId;
+  const router = useRouter();
   const [tasks, setTasks] = useState(initialTasks);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -281,6 +291,31 @@ export function TaskBoard({
   });
   const [columnDraft, setColumnDraft] = useState<Partial<Record<BoardStatus, string>>>({});
   const [dragOverCol, setDragOverCol] = useState<BoardStatus | null>(null);
+  const [cardPayload, setCardPayload] = useState<TaskCardPayload | null>(null);
+  const cardCache = useRef(new Map<string, TaskCardPayload>());
+
+  const [taskSource, setTaskSource] = useState(initialTasks);
+  if (initialTasks !== taskSource) {
+    setTaskSource(initialTasks);
+    if (!editing) setTasks(initialTasks);
+  }
+
+  useEffect(() => {
+    if (editing) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 45000);
+    return () => window.clearInterval(timer);
+  }, [router, editing]);
+
+  function prefetchCard(taskId: string) {
+    if (cardCache.current.has(taskId)) return;
+    void fetchTaskCard(taskId)
+      .then((payload) => {
+        cardCache.current.set(taskId, payload);
+      })
+      .catch(() => undefined);
+  }
 
   const total = tasks.length;
   const doneCount = tasks.filter((t) => t.done).length;
@@ -326,6 +361,7 @@ export function TaskBoard({
 
   function openEdit(task: BoardTask) {
     setEditing(task);
+    setCardPayload(cardCache.current.get(task.id) ?? null);
     setEditForm({
       title: task.title,
       description: task.description ?? "",
@@ -334,6 +370,12 @@ export function TaskBoard({
       dueAt: nowLocalDateTimeValue(),
     });
     setError(null);
+    void fetchTaskCard(task.id)
+      .then((payload) => {
+        cardCache.current.set(task.id, payload);
+        setCardPayload(payload);
+      })
+      .catch(() => setError("This card could not be loaded."));
   }
 
   function saveEdit() {
@@ -786,6 +828,7 @@ export function TaskBoard({
                           e.dataTransfer.effectAllowed = "move";
                         }}
                         className="cursor-grab rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 active:cursor-grabbing"
+                        onMouseEnter={() => prefetchCard(t.id)}
                       >
                         <div className="flex items-start gap-2">
                           <button
@@ -1059,120 +1102,34 @@ export function TaskBoard({
       </section>
 
       {editing ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-task-title"
-          onClick={() => setEditing(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <h2 id="edit-task-title" className="text-sm font-semibold text-[var(--text-primary)]">
-                Edit task
-              </h2>
-              <button
-                type="button"
-                className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
-                onClick={() => setEditing(null)}
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">Title</span>
-                <input
-                  className={`${input} w-full`}
-                  value={editForm.title}
-                  onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
-                  maxLength={160}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
-                  Updates / notes
-                </span>
-                <textarea
-                  className={`${input} min-h-20 w-full`}
-                  value={editForm.description}
-                  onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
-                  placeholder="Progress notes, updates…"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">Status</span>
-                  <select
-                    className={`${input} w-full`}
-                    value={editForm.status}
-                    onChange={(e) =>
-                      setEditForm((f) => ({ ...f, status: e.target.value as BoardStatus }))
-                    }
-                  >
-                    {KANBAN.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="mb-1 flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--text-muted)]">
-                    Date & time
-                    <button
-                      type="button"
-                      className="font-semibold text-[var(--accent)] hover:underline"
-                      onClick={() =>
-                        setEditForm((f) => ({ ...f, dueAt: nowLocalDateTimeValue() }))
-                      }
-                    >
-                      Use now
-                    </button>
-                  </span>
-                  <input
-                    type="datetime-local"
-                    className={`${input} w-full`}
-                    value={editForm.dueAt}
-                    onFocus={() => {
-                      if (!editForm.dueAt) {
-                        setEditForm((f) => ({ ...f, dueAt: nowLocalDateTimeValue() }));
-                      }
-                    }}
-                    onChange={(e) => setEditForm((f) => ({ ...f, dueAt: e.target.value }))}
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap justify-between gap-2">
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-lg border border-rose-300/50 px-3 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/10"
-                onClick={() => {
-                  const id = editing.id;
-                  setEditing(null);
-                  remove(id);
-                }}
-              >
-                <Trash2 className="size-3.5" />
-                Delete
-              </button>
-              <div className="flex gap-2">
-                <button type="button" className={ghostBtn} onClick={() => setEditing(null)}>
-                  Cancel
-                </button>
-                <button type="button" className={primaryBtn} disabled={pending} onClick={saveEdit}>
-                  Save changes
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <TaskCardDialog
+          key={editing.id}
+          task={editing}
+          initialCard={cardPayload}
+          directory={directory}
+          currentUserId={currentUserId}
+          currentUserName={currentUserName}
+          title={editForm.title}
+          description={editForm.description}
+          status={editForm.status}
+          dueAt={editForm.dueAt}
+          pending={pending}
+          onTitle={(value) => setEditForm((f) => ({ ...f, title: value }))}
+          onDescription={(value) => setEditForm((f) => ({ ...f, description: value }))}
+          onStatus={(value) => setEditForm((f) => ({ ...f, status: value }))}
+          onDueAt={(value) => setEditForm((f) => ({ ...f, dueAt: value }))}
+          onUseNow={() => setEditForm((f) => ({ ...f, dueAt: nowLocalDateTimeValue() }))}
+          onClose={() => setEditing(null)}
+          onCardSync={(payload) => {
+            cardCache.current.set(editing.id, payload);
+          }}
+          onSave={saveEdit}
+          onDelete={() => {
+            const id = editing.id;
+            setEditing(null);
+            remove(id);
+          }}
+        />
       ) : null}
     </div>
   );

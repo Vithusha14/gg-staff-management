@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadVisibleTasks } from "@/lib/tasks/visible-tasks";
 import { TIMEZONE, isDoneStatus, leadStage } from "@/app/staff/dashboard/daily-config";
 import { TaskBoard, type BoardTask, type Rank } from "@/app/staff/task-board/task-board";
 
@@ -33,8 +34,8 @@ export default async function HrMyTasksPage() {
   const now = new Date();
   const today = dayKey(now);
 
-  const [tasksRes, leadsRes, attendanceRes] = await Promise.all([
-    supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(500),
+  const [tasksRes, leadsRes, attendanceRes, directoryRes] = await Promise.all([
+    loadVisibleTasks(supabase, profile.id),
     supabase.from("leads").select("*").limit(50),
     supabase
       .from("attendance")
@@ -42,12 +43,32 @@ export default async function HrMyTasksPage() {
       .eq("employee_id", profile.id)
       .eq("work_date", today)
       .maybeSingle(),
+    supabase.rpc("list_task_staff_directory"),
   ]);
 
-  const tasks: BoardTask[] = ((tasksRes.data ?? []) as Record<string, unknown>[]).map((t) => {
+  const directory = ((directoryRes.data ?? []) as {
+    id: string;
+    full_name: string | null;
+    username?: string | null;
+    job_title?: string | null;
+    department?: string | null;
+  }[]).map((row) => {
+    const fullName = row.full_name?.trim() || "Staff";
+    return {
+      id: row.id,
+      fullName,
+      username: (row.username ?? "").trim() || fullName.toLowerCase().replace(/[^a-z0-9._-]/g, "") || "staff",
+      jobTitle: row.job_title ?? null,
+      department: row.department ?? null,
+    };
+  });
+  const names = new Map(directory.map((row) => [row.id, row.fullName]));
+
+  const tasks: BoardTask[] = tasksRes.data.map((t) => {
     const due = (t.due_at ?? t.due_date ?? t.due_on ?? t.deadline ?? null) as string | null;
     const workDate = t.work_date ? String(t.work_date).slice(0, 10) : null;
     const status = String(t.status ?? "todo");
+    const assigneeId = (t.assigned_to as string | null) ?? profile.id;
     return {
       id: String(t.id),
       title: String(t.title ?? "Untitled task"),
@@ -58,8 +79,8 @@ export default async function HrMyTasksPage() {
       category: (t.category as string | null) ?? null,
       due,
       workDate,
-      assigneeId: (t.assigned_to as string | null) ?? profile.id,
-      assigneeName: profile.fullName || "You",
+      assigneeId,
+      assigneeName: names.get(assigneeId) || (assigneeId === profile.id ? profile.fullName || "You" : "Staff"),
       createdAt: (t.created_at as string | null) ?? null,
     };
   });
@@ -76,6 +97,7 @@ export default async function HrMyTasksPage() {
   return (
     <TaskBoard
       tasks={tasks}
+      directory={directory}
       students={leads.length}
       visaActive={visaActive}
       dateLabel={now.toLocaleDateString("en-GB", {
@@ -95,6 +117,8 @@ export default async function HrMyTasksPage() {
       today={today}
       dashboardHref="/hr/dashboard"
       reportHref="/hr/end-of-day-report"
+      currentUserId={profile.id}
+      currentUserName={profile.fullName || "You"}
     />
   );
 }

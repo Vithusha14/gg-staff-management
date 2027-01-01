@@ -41,10 +41,31 @@ export function getNotificationHref(
     return null;
   }
 
+  if (notification.notification_type === "lead_followup_due") {
+    if (role === "staff") return { href: "/staff/reminders", label: "Open reminders" };
+    if (role === "hr_manager") return { href: "/hr/notifications", label: "Open notifications" };
+    if (role === "admin") return { href: "/admin/notifications", label: "Open notifications" };
+    return null;
+  }
+
+  if (notification.notification_type === "company_event") {
+    if (role === "admin") return { href: "/admin/events", label: "Open events" };
+    if (role === "hr_manager") return { href: "/hr/events", label: "Open events" };
+    if (role === "staff") return { href: "/staff/events", label: "Open events" };
+    return null;
+  }
+
   if (notification.notification_type === "leave_request") {
     if (role === "admin") return { href: "/admin/leave", label: "Open leave management" };
     if (role === "hr_manager") return { href: "/hr/leave", label: "Open leave review" };
     if (role === "staff") return { href: "/staff/leave", label: "Open my leave" };
+    return null;
+  }
+
+  if (notification.notification_type.startsWith("task_")) {
+    if (role === "admin") return { href: "/admin/tasks", label: "Open tasks" };
+    if (role === "hr_manager") return { href: "/hr/my-tasks", label: "Open my tasks" };
+    if (role === "staff") return { href: "/staff/task-board", label: "Open task board" };
     return null;
   }
 

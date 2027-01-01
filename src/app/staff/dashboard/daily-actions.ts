@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadVisibleTasks } from "@/lib/tasks/visible-tasks";
 import { buildDailyReportPdf } from "@/lib/staff-daily/pdf";
 import {
   DECLARATIONS,
@@ -532,7 +533,7 @@ export async function quickAddTaskAction(
 }
 
 export async function updateTaskStatusAction(taskId: string, status: string): Promise<ActionResult> {
-  const profile = await requireAnyRole(["staff", "hr_manager"]);
+  await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   if (!TASK_STATUSES.some((s) => s.value === status) && status !== "done") {
     return { ok: false, message: "Invalid status." };
@@ -554,11 +555,7 @@ export async function updateTaskStatusAction(taskId: string, status: string): Pr
     } else {
       patch.completed_at = null;
     }
-    const { error } = await supabase
-      .from("tasks")
-      .update(patch)
-      .eq("id", taskId)
-      .eq("assigned_to", profile.id);
+    const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
     if (!error) {
       refresh();
       return { ok: true, message: "Status updated." };
@@ -580,7 +577,7 @@ export async function updateTaskDetailsAction(
     dueAt?: string | null;
   },
 ): Promise<ActionResult> {
-  const profile = await requireAnyRole(["staff", "hr_manager"]);
+  await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const patch: Record<string, unknown> = {};
   if (input.title !== undefined) {
@@ -604,11 +601,7 @@ export async function updateTaskDetailsAction(
     if (!statusRes.ok) return statusRes;
   }
   if (Object.keys(patch).length) {
-    const { error } = await supabase
-      .from("tasks")
-      .update(patch)
-      .eq("id", taskId)
-      .eq("assigned_to", profile.id);
+    const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
     if (error) return { ok: false, message: failMessage("Task could not be updated", error) };
   }
   refresh();
@@ -689,11 +682,11 @@ export async function submitEveningReportAction(input: ReportInput): Promise<Act
     return { ok: false, message: "This daily report has already been submitted." };
   }
 
-  const taskResult = await supabase.from("tasks").select("*").eq("assigned_to", profile.id).limit(400);
+  const taskResult = await loadVisibleTasks(supabase, profile.id, "*", 400);
   if (taskResult.error) {
     return { ok: false, message: failMessage("Task totals could not be loaded for your report", taskResult.error) };
   }
-  const allTasks = (taskResult.data ?? []) as Record<string, unknown>[];
+  const allTasks = taskResult.data;
   const reportTasks = todayTasksFilter(allTasks, date, "due_at");
   const completedTasks = reportTasks.filter((task) => isDoneStatus(String(task.status ?? "todo")));
   const blockedTasks = reportTasks.filter((task) => String(task.status ?? "") === "blocked");

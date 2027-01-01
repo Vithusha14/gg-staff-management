@@ -55,7 +55,7 @@ export async function NotificationCenter({
       <SectionHeading
         eyebrow="Your updates"
         title="Notifications"
-        description="Inbox plus upcoming lead calls and company events. Keep this tab open for phone-style alerts at the scheduled time."
+        description="Inbox plus upcoming lead calls and company events. Due reminders and new notifications pop up at the bottom with a sound, including when you are on another page."
         action={
           result.ok ? (
             <div className="flex flex-wrap items-center gap-3">

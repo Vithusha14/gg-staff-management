@@ -22,6 +22,7 @@ import { SectionHeading } from "@/components/dashboard/section-heading";
 import { requireEmployee } from "@/lib/auth/server";
 import { listUpcomingEvents } from "@/lib/events/queries";
 import { createClient } from "@/lib/supabase/server";
+import { loadVisibleTasks } from "@/lib/tasks/visible-tasks";
 import { DailyPlanner } from "./daily-planner";
 import {
   TIMEZONE,
@@ -232,11 +233,12 @@ export default async function StaffDashboardPage({
       .select("id, student_name, status, pipeline_stage")
       .eq("assigned_to", profile.id)
       .limit(200),
-    supabase
-      .from("tasks")
-      .select("id, title, description, status, priority, category, progress_percent, progress_notes, due_at, work_date, created_at, completed_at, sort_order")
-      .eq("assigned_to", profile.id)
-      .limit(250),
+    loadVisibleTasks(
+      supabase,
+      profile.id,
+      "id, title, description, status, priority, category, progress_percent, progress_notes, due_at, work_date, created_at, completed_at, sort_order",
+      250,
+    ),
     inPortal
       ? Promise.resolve(SKIPPED_QUERY)
       : supabase

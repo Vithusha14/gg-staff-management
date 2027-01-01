@@ -160,10 +160,37 @@ self.addEventListener("push", (event) => {
   })());
 });
 
+self.addEventListener("message", (event) => {
+  const alert = event.data;
+  if (!alert || alert.type !== "gg-portal-alert") return;
+  const href = typeof alert.href === "string" && alert.href.startsWith("/") && !alert.href.startsWith("//") ? alert.href : "/";
+  event.waitUntil(self.registration.showNotification(String(alert.title || "Global Guidance").slice(0, 120), {
+    ...branding(),
+    body: String(alert.body || "").slice(0, 240),
+    tag: String(alert.tag || "gg-portal-alert").slice(0, 120),
+    renotify: true,
+    requireInteraction: true,
+    data: { alert: true, href },
+  }));
+});
+
 self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};
   event.notification.close();
   event.waitUntil((async () => {
+    if (data.alert) {
+      const href = typeof data.href === "string" && data.href.startsWith("/") && !data.href.startsWith("//") ? data.href : "/";
+      const windows = await portalWindows();
+      const open = windows[0];
+      if (open) {
+        await open.focus();
+        if ("navigate" in open) await open.navigate(href);
+        else open.postMessage({ type: "gg-portal-alert-open", href });
+        return;
+      }
+      await self.clients.openWindow(href);
+      return;
+    }
     if (event.action === "decline" && data.token) {
       const state = await callState(data.token, true);
       if (state) return;

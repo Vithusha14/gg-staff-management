@@ -32,10 +32,11 @@ function refresh() {
   revalidatePath("/staff/task-board");
   revalidatePath("/staff/dashboard");
   revalidatePath("/hr/my-tasks");
+  revalidatePath("/hr/dashboard");
 }
 
 async function setDone(ids: string[], done: boolean): Promise<Result> {
-  const profile = await requireAnyRole(["staff", "hr_manager"]);
+  await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   if (ids.length === 0) return { ok: true, message: "Nothing to update." };
 
@@ -44,8 +45,7 @@ async function setDone(ids: string[], done: boolean): Promise<Result> {
     const { error } = await supabase
       .from("tasks")
       .update({ status })
-      .in("id", ids)
-      .eq("assigned_to", profile.id);
+      .in("id", ids);
     if (!error) {
       refresh();
       return { ok: true, message: done ? "Marked as done." : "Moved back to to-do." };
@@ -174,7 +174,7 @@ export async function updateBoardTaskAction(input: {
   status: string;
   dueAt: string | null;
 }): Promise<Result> {
-  const profile = await requireAnyRole(["staff", "hr_manager"]);
+  await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
 
   const id = String(input.id ?? "");
@@ -209,24 +209,19 @@ export async function updateBoardTaskAction(input: {
     patch.completed_at = null;
   }
 
-  const { error } = await supabase
-    .from("tasks")
-    .update(patch)
-    .eq("id", id)
-    .eq("assigned_to", profile.id);
+  const { data: updated, error } = await supabase.from("tasks").update(patch).eq("id", id).select("id, title");
 
   if (error) {
     if (/description/i.test(error.message)) {
       delete patch.description;
-      const retry = await supabase
-        .from("tasks")
-        .update(patch)
-        .eq("id", id)
-        .eq("assigned_to", profile.id);
+      const retry = await supabase.from("tasks").update(patch).eq("id", id).select("id");
       if (retry.error) return fail("Task could not be updated", retry.error);
+      if (!retry.data?.length) return { ok: false, message: "This task cannot be updated." };
     } else {
       return fail("Task could not be updated", error);
     }
+  } else if (!updated?.length) {
+    return { ok: false, message: "This task cannot be updated." };
   }
 
   refresh();
@@ -235,7 +230,7 @@ export async function updateBoardTaskAction(input: {
 
 /** Move card between Kanban columns (status change only). */
 export async function moveBoardTaskAction(taskId: string, status: string): Promise<Result> {
-  const profile = await requireAnyRole(["staff", "hr_manager"]);
+  await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const normalized =
     status === "in_progress" || status === "blocked" || status === "completed" || status === "todo"
@@ -248,11 +243,7 @@ export async function moveBoardTaskAction(taskId: string, status: string): Promi
   } else {
     patch.completed_at = null;
   }
-  const { error } = await supabase
-    .from("tasks")
-    .update(patch)
-    .eq("id", taskId)
-    .eq("assigned_to", profile.id);
+  const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
   if (error) return fail("Could not move task", error);
   refresh();
   return { ok: true, message: "Moved." };

@@ -11,6 +11,50 @@ export type { DueAlert } from "./types";
 
 const WINDOW_MS = 2 * 60 * 1000; // fire within 2 minutes of due time
 
+type DueLeadFollowup = {
+  id: string;
+  interactionType: string;
+  notes: string | null;
+  nextFollowupAt: string;
+  studentName: string;
+};
+
+async function loadDueLeadFollowups(
+  client: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  from: string,
+  to: string,
+): Promise<DueLeadFollowup[]> {
+  const { data: leads, error: leadError } = await client
+    .from("leads")
+    .select("id, student_name")
+    .eq("assigned_to", userId);
+  if (leadError || !leads?.length) return [];
+
+  const names = new Map(leads.map((lead) => [String(lead.id), String(lead.student_name ?? "Lead")]));
+  const { data: followups, error } = await client
+    .from("lead_followups")
+    .select("id, lead_id, interaction_type, notes, next_followup_at")
+    .in("lead_id", [...names.keys()])
+    .not("next_followup_at", "is", null)
+    .gte("next_followup_at", from)
+    .lte("next_followup_at", to)
+    .order("next_followup_at", { ascending: true })
+    .limit(40);
+  if (error) {
+    console.error("Due lead reminders could not be loaded.", error.message);
+    return [];
+  }
+
+  return (followups ?? []).map((row) => ({
+    id: String(row.id),
+    interactionType: String(row.interaction_type ?? "other"),
+    notes: row.notes ? String(row.notes) : null,
+    nextFollowupAt: String(row.next_followup_at),
+    studentName: names.get(String(row.lead_id)) ?? "Lead",
+  }));
+}
+
 function roleAudiences(role: AppRole): string[] {
   if (role === "admin") return ["all", "admin", "staff", "hr"];
   if (role === "hr_manager") return ["all", "hr", "staff"];
@@ -38,13 +82,8 @@ export async function dispatchDueReminders(opts: {
   // Independent lookups start now and run alongside the event fan-out below.
   const audiences = roleAudiences(opts.role);
   const upcomingTo = new Date(now + WINDOW_MS).toISOString();
-  const dueFollowupsPromise = client
-    .from("lead_followups")
-    .select("id, lead_id, interaction_type, notes, next_followup_at, leads!inner(student_name, assigned_to)")
-    .eq("leads.assigned_to", opts.userId)
-    .not("next_followup_at", "is", null)
-    .gte("next_followup_at", from)
-    .lte("next_followup_at", to);
+  const overdueFrom = new Date(now - 14 * 24 * 60 * 60 * 1000).toISOString();
+  const dueFollowupsPromise = loadDueLeadFollowups(client, opts.userId, overdueFrom, to);
   const soonEventsPromise = client
     .from("company_events")
     .select("id, title, description, location, starts_at, audience")
@@ -123,44 +162,40 @@ export async function dispatchDueReminders(opts: {
     }
   }
 
-  // --- Lead follow-ups due now (for assigned staff) ---
-  const { data: followups } = await dueFollowupsPromise;
+  // --- Lead follow-ups that are due or overdue (for assigned staff) ---
+  const followups = await dueFollowupsPromise;
 
-  for (const fu of followups ?? []) {
-      const lead = Array.isArray(fu.leads) ? fu.leads[0] : fu.leads;
-      const student = lead?.student_name ?? "Lead";
-      const title = `Follow-up call: ${student}`;
+  for (const fu of followups) {
+      const title = `Follow-up call: ${fu.studentName}`;
       const body = [
-        `Type: ${String(fu.interaction_type).replace(/_/g, " ")}`,
+        `Type: ${fu.interactionType.replace(/_/g, " ")}`,
         fu.notes?.trim() || null,
-        `Scheduled: ${new Date(fu.next_followup_at).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })}`,
+        `Scheduled: ${new Date(fu.nextFollowupAt).toLocaleString("en-LK", { timeZone: "Asia/Colombo" })}`,
       ]
         .filter(Boolean)
         .join("\n");
 
-      const { error: dupErr } = await client.from("reminder_dispatches").insert({
-        kind: "lead_followup",
-        source_id: fu.id,
-        user_id: opts.userId,
-        title,
-        body,
-      });
-      if (dupErr) continue;
+      const fired = await client.rpc("fire_lead_followup_reminder", { p_followup_id: fu.id });
+      if (!fired.error) {
+        if (fired.data === true) {
+          dueForUser.push({
+            kind: "lead_followup",
+            sourceId: fu.id,
+            title,
+            body,
+            at: fu.nextFollowupAt,
+          });
+        }
+        continue;
+      }
 
-      await client.from("notifications").insert({
-        user_id: opts.userId,
-        created_by: opts.userId,
-        notification_type: "lead_followup_due",
-        title,
-        body,
-      });
-
+      // Until the reminder SQL is applied, still show the due alert to this person.
       dueForUser.push({
         kind: "lead_followup",
         sourceId: fu.id,
         title,
         body,
-        at: fu.next_followup_at,
+        at: fu.nextFollowupAt,
       });
   }
 

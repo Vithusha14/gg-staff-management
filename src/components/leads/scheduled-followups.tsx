@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { CalendarClock, Phone } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
+import { ReminderCardActions } from "@/components/leads/reminder-card-actions";
 import { createClient } from "@/lib/supabase/server";
 
 type ScheduledFollowup = {
@@ -60,7 +60,7 @@ export async function ScheduledFollowups({ userId }: { userId: string }) {
       <SectionHeading
         eyebrow="Lead follow-up schedule"
         title="My Reminders"
-        description="Scheduled next-contact times for your leads. Keep the portal open for phone-style alerts when due."
+        description="Scheduled next-contact times for your leads. When one is due, a popup and sound appear at the bottom, even if you are viewing another page."
       />
       {loadError ? (
         <p
@@ -123,15 +123,13 @@ export async function ScheduledFollowups({ userId }: { userId: string }) {
                   <div className="flex-1" />
                 )}
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                <div className="mt-4 flex items-center gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-medium capitalize text-[var(--text-muted)]">
                     <Phone className="size-3.5" aria-hidden />
                     {followup.interaction_type.replace(/_/g, " ")}
                   </span>
-                  <Link href="/staff/leads" className="gg-btn text-xs">
-                    Open leads
-                  </Link>
                 </div>
+                <ReminderCardActions followupId={followup.id} leadId={followup.lead_id} />
               </article>
             );
           })}
