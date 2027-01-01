@@ -3,6 +3,7 @@
 import { requireAnyRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { loadTaskCard, type StaffDirectoryPerson, type TaskCardPayload } from "@/lib/tasks/card-data";
+import { notifyTaskEvent, taskParticipantIds } from "@/lib/tasks/notify";
 
 export type {
   StaffDirectoryPerson,
@@ -82,28 +83,14 @@ async function notify(
   title: string,
   body: string,
 ) {
-  await supabase.rpc("notify_task_event", {
-    p_user_id: userId,
-    p_task_id: taskId,
-    p_type: type,
-    p_title: title,
-    p_body: body,
-  });
+  await notifyTaskEvent(supabase, userId, taskId, type, title, body);
 }
 
 async function participantIds(
   supabase: Awaited<ReturnType<typeof createClient>>,
   taskId: string,
 ): Promise<string[]> {
-  const [{ data: task }, { data: members }] = await Promise.all([
-    supabase.from("tasks").select("created_by, assigned_to").eq("id", taskId).maybeSingle(),
-    supabase.from("task_members").select("user_id").eq("task_id", taskId),
-  ]);
-  const ids = new Set<string>();
-  if (task?.created_by) ids.add(String(task.created_by));
-  if (task?.assigned_to) ids.add(String(task.assigned_to));
-  for (const row of members ?? []) ids.add(String(row.user_id));
-  return [...ids];
+  return taskParticipantIds(supabase, taskId);
 }
 
 function mentionedPeople(body: string, directory: StaffDirectoryPerson[]): StaffDirectoryPerson[] {
@@ -234,12 +221,14 @@ export async function addTaskCommentAction(formData: FormData): Promise<Result> 
   const mentioned = clean.includes("@")
     ? mentionedPeople(clean, [...(await directoryMap(supabase)).values()])
     : [];
-  await Promise.all(
+  const mentionResults = await Promise.all(
     mentioned.map(async (person) => {
-      await supabase.from("task_members").upsert(
-        { task_id: taskId, user_id: person.id, added_by: profile.id },
-        { onConflict: "task_id,user_id" },
-      );
+      const { error: memberError } = await supabase.from("task_members").insert({
+        task_id: taskId,
+        user_id: person.id,
+        added_by: profile.id,
+      });
+      if (memberError && memberError.code !== "23505") return false;
       await notify(
         supabase,
         person.id,
@@ -248,11 +237,12 @@ export async function addTaskCommentAction(formData: FormData): Promise<Result> 
         "You were mentioned on a task",
         `${profile.fullName} mentioned you on “${task.title}”.`,
       );
+      return true;
     }),
   );
 
   const people = await participantIds(supabase, taskId);
-  await Promise.all(
+  const commentResults = await Promise.all(
     people
       .filter((id) => !mentioned.some((person) => person.id === id))
       .map((id) =>
@@ -267,20 +257,76 @@ export async function addTaskCommentAction(formData: FormData): Promise<Result> 
       ),
   );
 
-  return { ok: true, message: "Comment added.", id: String(inserted.id) };
+  const notificationsSent = [...mentionResults, ...commentResults].every(Boolean);
+  return {
+    ok: true,
+    message: notificationsSent
+      ? "Comment added."
+      : "Comment added, but some staff notifications could not be sent.",
+    id: String(inserted.id),
+  };
 }
 
 export async function updateTaskCommentAction(commentId: string, body: string): Promise<Result> {
   const profile = await actor();
   const supabase = await createClient();
   const clean = body.trim().slice(0, 4000);
+  const { data: comment } = await supabase
+    .from("task_comments")
+    .select("task_id")
+    .eq("id", commentId)
+    .eq("author_id", profile.id)
+    .maybeSingle();
+  if (!comment) return { ok: false, message: "Comment could not be found." };
+  const { data: task } = await supabase.from("tasks").select("title").eq("id", comment.task_id).maybeSingle();
   const { error } = await supabase
     .from("task_comments")
     .update({ body: clean, edited_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq("id", commentId)
     .eq("author_id", profile.id);
   if (error) return { ok: false, message: "Comment could not be updated." };
-  return { ok: true, message: "Comment updated." };
+
+  const people = clean.includes("@")
+    ? mentionedPeople(clean, [...(await directoryMap(supabase)).values()])
+    : [];
+  const mentionResults = await Promise.all(
+    people.map(async (person) => {
+      const { error: memberError } = await supabase.from("task_members").insert({
+        task_id: comment.task_id,
+        user_id: person.id,
+        added_by: profile.id,
+      });
+      if (memberError && memberError.code !== "23505") return false;
+      return notify(
+        supabase,
+        person.id,
+        String(comment.task_id),
+        "task_mention",
+        "You were mentioned on a task",
+        `${profile.fullName} mentioned you on “${task?.title ?? "a task"}”.`,
+      );
+    }),
+  );
+  const recipients = await participantIds(supabase, String(comment.task_id));
+  const updateResults = await Promise.all(
+    recipients
+      .filter((id) => id !== profile.id && !people.some((person) => person.id === id))
+      .map((id) =>
+        notify(
+          supabase,
+          id,
+          String(comment.task_id),
+          "task_comment",
+          "Task comment updated",
+          `${profile.fullName} edited a comment on “${task?.title ?? "a task"}”.`,
+        ),
+      ),
+  );
+  const notificationsSent = [...mentionResults, ...updateResults].every(Boolean);
+  return {
+    ok: true,
+    message: notificationsSent ? "Comment updated." : "Comment updated, but some staff notifications could not be sent.",
+  };
 }
 
 export async function deleteTaskCommentAction(commentId: string): Promise<Result> {

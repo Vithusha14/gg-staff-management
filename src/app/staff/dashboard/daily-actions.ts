@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAnyRole, requireRole } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { loadVisibleTasks } from "@/lib/tasks/visible-tasks";
+import { notifyTaskParticipants } from "@/lib/tasks/notify";
 import { buildDailyReportPdf } from "@/lib/staff-daily/pdf";
 import {
   DECLARATIONS,
@@ -533,7 +534,7 @@ export async function quickAddTaskAction(
 }
 
 export async function updateTaskStatusAction(taskId: string, status: string): Promise<ActionResult> {
-  await requireAnyRole(["staff", "hr_manager"]);
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   if (!TASK_STATUSES.some((s) => s.value === status) && status !== "done") {
     return { ok: false, message: "Invalid status." };
@@ -555,10 +556,23 @@ export async function updateTaskStatusAction(taskId: string, status: string): Pr
     } else {
       patch.completed_at = null;
     }
-    const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
+    const { data, error } = await supabase.from("tasks").update(patch).eq("id", taskId).select("id, title");
     if (!error) {
+      const notified = data?.length
+        ? await notifyTaskParticipants(
+            supabase,
+            profile.id,
+            taskId,
+            "task_update",
+            normalized === "completed" ? "Task completed" : "Task status changed",
+            `${profile.fullName || "A staff member"} updated “${String(data[0].title ?? "Task")}" to ${normalized.replace(/_/g, " ")}.`,
+          )
+        : true;
       refresh();
-      return { ok: true, message: "Status updated." };
+      return {
+        ok: true,
+        message: notified ? "Status updated." : "Status updated, but some staff notifications could not be sent.",
+      };
     }
     lastError = error;
     if (error.code !== "23514" && error.code !== "PGRST204") break;
@@ -577,7 +591,7 @@ export async function updateTaskDetailsAction(
     dueAt?: string | null;
   },
 ): Promise<ActionResult> {
-  await requireAnyRole(["staff", "hr_manager"]);
+  const profile = await requireAnyRole(["staff", "hr_manager"]);
   const supabase = await createClient();
   const patch: Record<string, unknown> = {};
   if (input.title !== undefined) {
@@ -596,16 +610,35 @@ export async function updateTaskDetailsAction(
     patch.progress_notes = input.progressNotes.trim().slice(0, 4000) || null;
   }
   if (input.dueAt !== undefined) patch.due_at = input.dueAt;
+  let statusWarning = false;
   if (input.status !== undefined) {
     const statusRes = await updateTaskStatusAction(taskId, input.status);
     if (!statusRes.ok) return statusRes;
+    statusWarning = statusRes.message.includes("notifications could not be sent");
   }
   if (Object.keys(patch).length) {
-    const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
+    const { data, error } = await supabase.from("tasks").update(patch).eq("id", taskId).select("id, title");
     if (error) return { ok: false, message: failMessage("Task could not be updated", error) };
+    if (!data?.length) return { ok: false, message: "This task cannot be updated." };
+    if (input.status === undefined) {
+      const notified = await notifyTaskParticipants(
+        supabase,
+        profile.id,
+        taskId,
+        "task_update",
+        "Task updated",
+        `${profile.fullName || "A staff member"} updated “${String(data[0].title ?? "Task")}".`,
+      );
+      statusWarning ||= !notified;
+    }
   }
   refresh();
-  return { ok: true, message: "Task updated." };
+  return {
+    ok: true,
+    message: statusWarning
+      ? "Task updated, but some staff notifications could not be sent."
+      : "Task updated.",
+  };
 }
 
 export async function submitEveningReportAction(input: ReportInput): Promise<ActionResult> {

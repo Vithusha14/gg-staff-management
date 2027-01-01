@@ -3,8 +3,16 @@ import type { NotificationItem } from "@/lib/notifications/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function notificationKind(type: string) {
+  return type.split(":")[0] ?? type;
+}
+
+export function isTaskMention(type: string) {
+  return notificationKind(type) === "task_mention";
+}
+
 export function notificationTypeLabel(type: string) {
-  return type.split(":")[0].replace(/_/g, " ");
+  return notificationKind(type).replace(/_/g, " ");
 }
 
 export function notificationTitle(notification: NotificationItem) {
@@ -27,6 +35,7 @@ export function getNotificationHref(
   notification: NotificationItem,
   role: AppRole,
   requestIdsByEmployee: Map<string, string>,
+  taskId?: string | null,
 ): { href: string; label: string } | null {
   const [kind, channelId] = notification.notification_type.split(":");
   if (kind.startsWith("gg_connect_")) {
@@ -63,9 +72,14 @@ export function getNotificationHref(
   }
 
   if (notification.notification_type.startsWith("task_")) {
+    const taskQuery = taskId && UUID.test(taskId) ? `?task=${taskId}` : "";
     if (role === "admin") return { href: "/admin/tasks", label: "Open tasks" };
-    if (role === "hr_manager") return { href: "/hr/my-tasks", label: "Open my tasks" };
-    if (role === "staff") return { href: "/staff/task-board", label: "Open task board" };
+    if (role === "hr_manager") {
+      return { href: `/hr/my-tasks${taskQuery}`, label: taskQuery ? "Open task" : "Open my tasks" };
+    }
+    if (role === "staff") {
+      return { href: `/staff/task-board${taskQuery}`, label: taskQuery ? "Open task" : "Open task board" };
+    }
     return null;
   }
 

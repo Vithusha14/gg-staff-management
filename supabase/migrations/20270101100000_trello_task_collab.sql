@@ -165,11 +165,22 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'That person cannot receive this task notice.';
   END IF;
 
+  IF COALESCE(NULLIF(pg_catalog.btrim(p_type), ''), 'task_update') LIKE 'task_mention%' THEN
+    INSERT INTO public.task_members (task_id, user_id, added_by)
+    VALUES (p_task_id, p_user_id, v_actor)
+    ON CONFLICT (task_id, user_id) DO NOTHING;
+  END IF;
+
   INSERT INTO public.notifications (user_id, created_by, notification_type, title, body)
   VALUES (
     p_user_id,
     v_actor,
-    COALESCE(NULLIF(pg_catalog.btrim(p_type), ''), 'task_update'),
+    CASE
+      WHEN COALESCE(NULLIF(pg_catalog.btrim(p_type), ''), 'task_update') LIKE 'task_%'
+        AND pg_catalog.strpos(COALESCE(NULLIF(pg_catalog.btrim(p_type), ''), 'task_update'), ':') = 0
+      THEN pg_catalog.btrim(p_type) || ':' || p_task_id::text
+      ELSE COALESCE(NULLIF(pg_catalog.btrim(p_type), ''), 'task_update')
+    END,
     pg_catalog.left(COALESCE(p_title, 'Task update'), 160),
     pg_catalog.left(COALESCE(p_body, ''), 2000)
   )

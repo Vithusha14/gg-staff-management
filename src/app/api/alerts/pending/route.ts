@@ -4,6 +4,7 @@ import type { AppRole } from "@/lib/auth/types";
 import type { PendingAlerts, PortalAlert } from "@/lib/alerts/types";
 import { getNotificationHref, notificationTitle, notificationTypeLabel } from "@/lib/notifications/links";
 import { getNotifications } from "@/lib/notifications/server";
+import { resolveTaskTargetsForUser } from "@/lib/notifications/task-target";
 import { loadLatestPasswordRequestIds } from "@/lib/password-requests/server";
 import { dispatchDueReminders } from "@/lib/reminders/dispatch";
 
@@ -67,10 +68,13 @@ export async function GET() {
           )
         : new Map<string, string>();
 
+    const taskTargets = await resolveTaskTargetsForUser(profile.id, result.notifications);
     for (const item of result.notifications) {
       if (item.read_at) continue;
       if (item.notification_type.startsWith("gg_connect_call")) continue;
-      const href = getNotificationHref(item, profile.role, requestIds)?.href ?? notificationsPath(profile.role);
+      const href =
+        getNotificationHref(item, profile.role, requestIds, taskTargets.get(item.id))?.href ??
+        notificationsPath(profile.role);
       notifications.push({
         id: `notification:${item.id}`,
         kind: "notification",

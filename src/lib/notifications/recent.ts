@@ -6,6 +6,7 @@ export type RecentNotification = {
   createdAt: string;
   unread: boolean;
   href: string | null;
+  mention: boolean;
 };
 
 export type RecentNotifications = {
