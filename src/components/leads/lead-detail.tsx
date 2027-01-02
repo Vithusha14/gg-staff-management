@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, CalendarClock, Pencil, UserRound } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { AdminLeadDeleteButton } from "@/components/leads/admin-lead-delete-button";
 import { CeoNotesPanel } from "@/components/leads/ceo-notes-panel";
 import { LeadFollowupForm } from "@/components/leads/lead-followup-form";
 import {
@@ -64,13 +65,20 @@ export function LeadDetail({
         description="Review contact details, assignment, internal notes, and follow-up history."
         action={
           role === "admin" ? (
-            <Link
-              href={`${basePath}/${lead.id}/edit`}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-              Edit lead
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`${basePath}/${lead.id}/edit`}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                Edit lead
+              </Link>
+              <AdminLeadDeleteButton
+                leadId={lead.id}
+                leadName={lead.student_name}
+                redirectTo={basePath}
+              />
+            </div>
           ) : undefined
         }
       />

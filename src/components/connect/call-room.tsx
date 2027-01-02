@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Phone, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
+import { ChannelCallChat } from "@/components/connect/channel-call-chat";
+import type { ChatMentionPerson } from "@/components/connect/chat-composer";
 import { MeetingChat, logMeetingEvent } from "@/components/connect/meeting-chat";
 import { initials } from "@/components/connect/incoming-call-card";
 import { createClient } from "@/lib/supabase/client";
@@ -60,6 +62,9 @@ export function CallRoom({
   openedAt,
   startedAt,
   recordingEnabled = false,
+  channelId,
+  handles = {},
+  people = [],
   onLeave,
   onEndForEveryone,
 }: {
@@ -70,6 +75,9 @@ export function CallRoom({
   peerIds: string[];
   party?: { userId: string; state: string }[];
   names: Record<string, string>;
+  handles?: Record<string, string>;
+  people?: ChatMentionPerson[];
+  channelId: string;
   localStream: MediaStream;
   outgoing?: boolean;
   openedAt?: string;
@@ -683,68 +691,68 @@ export function CallRoom({
   }
 
   return (
-    <section className="relative flex h-full min-h-[24rem] flex-col bg-[#07101f] text-white">
-      <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+    <section className="relative flex h-full min-h-[24rem] flex-col bg-[var(--bg-card)] text-[var(--text-primary)]">
+      <header className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-200">
+          <p className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">
             {outgoing ? "Outgoing" : "Incoming"} {kindLabel.toLowerCase()}
             {recordingEnabled && inProgress ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] tracking-wide text-rose-100">
-                <span className="size-1.5 animate-pulse rounded-full bg-rose-400" /> Recording
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] tracking-wide text-rose-600 dark:text-rose-200">
+                <span className="size-1.5 animate-pulse rounded-full bg-rose-500" /> Recording
               </span>
             ) : null}
           </p>
           <p className="truncate text-base font-semibold">{otherNames.length > 0 ? `With ${withLabel}` : "Waiting for someone to join"}</p>
-          <p className="text-xs text-sky-200">{stillRinging ? "Ringing" : connectionLabel}</p>
+          <p className="text-xs text-[var(--text-secondary)]">{stillRinging ? "Ringing" : connectionLabel}</p>
+          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+            {outgoing ? "Outgoing" : "Incoming"}
+            {clockStart ? ` · ${formatCallDate(clockStart)}` : ""}
+            {startedAt ? ` · ${formatClock(startedAt)}` : ""}
+            {startedAt ? ` · ${minuteLabel}` : ""}
+          </p>
         </div>
-        <p className="shrink-0 text-right text-xs text-slate-300">
-          <span className="block text-lg font-semibold text-white">{elapsed}</span>
-          {startedAt ? minuteLabel : null}
+        <p className="shrink-0 rounded-2xl bg-[var(--bg-elevated)] px-3 py-2 text-right text-xs text-[var(--text-muted)]">
+          <span className="block text-xl font-semibold tabular-nums text-[var(--text-primary)]">{elapsed}</span>
+          {startedAt ? minuteLabel : "Connecting"}
         </p>
       </header>
-      <dl className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs sm:grid-cols-4">
-        <div><dt className="text-slate-400">Direction</dt><dd className="font-semibold">{outgoing ? "Outgoing" : "Incoming"}</dd></div>
-        <div><dt className="text-slate-400">Date</dt><dd className="font-semibold">{clockStart ? formatCallDate(clockStart) : "-"}</dd></div>
-        <div><dt className="text-slate-400">Start time</dt><dd className="font-semibold">{startedAt ? formatClock(startedAt) : "-"}</dd></div>
-        <div><dt className="text-slate-400">Minutes</dt><dd className="font-semibold">{minuteLabel}</dd></div>
-      </dl>
       {turnConfigured === false && connection.includes("failed") ? (
-        <p className="bg-amber-500/15 px-4 py-2 text-xs leading-5 text-amber-100">
+        <p className="bg-amber-500/15 px-4 py-2 text-xs leading-5 text-amber-800 dark:text-amber-100">
           This network is blocking the call. Try another network, such as mobile data or a different Wi-Fi.
         </p>
       ) : null}
-      {error ? <p className="bg-rose-500/20 px-4 py-2 text-xs text-rose-100">{error}</p> : null}
+      {error ? <p className="bg-rose-500/15 px-4 py-2 text-xs text-rose-700 dark:text-rose-100">{error}</p> : null}
       {soundBlocked ? (
         <button type="button" onClick={() => void playRemoteAudio()} className="bg-sky-500 px-4 py-2 text-left text-sm font-semibold text-white">
           Tap here to hear the call. The browser blocked the sound.
         </button>
       ) : hearing && connection.includes("connected") ? (
         weak ? (
-          <p className="bg-amber-500/15 px-4 py-2 text-xs text-amber-100">The internet connection is weak, so the audio may break up.</p>
+          <p className="bg-amber-500/15 px-4 py-2 text-xs text-amber-800 dark:text-amber-100">The internet connection is weak, so the audio may break up.</p>
         ) : (
-          <p className="bg-emerald-500/15 px-4 py-2 text-xs text-emerald-100">Call audio is on. You should hear the other person now.</p>
+          <p className="bg-emerald-500/15 px-4 py-2 text-xs text-emerald-800 dark:text-emerald-100">Call audio is on. You should hear the other person now.</p>
         )
       ) : connection.includes("failed") ? (
-        <p className="bg-rose-500/20 px-4 py-2 text-xs text-rose-100">The connection dropped. Trying to reconnect…</p>
+        <p className="bg-rose-500/15 px-4 py-2 text-xs text-rose-700 dark:text-rose-100">The connection dropped. Trying to reconnect…</p>
       ) : peerIds.length > 0 ? (
-        <p className="px-4 py-2 text-xs text-slate-300">Connecting call audio…</p>
+        <p className="px-4 py-2 text-xs text-[var(--text-muted)]">Connecting call audio…</p>
       ) : null}
-      <div className="relative flex min-h-0 flex-1">
-      <div className={`grid min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto p-4 ${chatOpen ? "xl:grid-cols-2" : "sm:grid-cols-2"}`}>
+      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className={`grid min-h-0 min-w-0 flex-1 content-center gap-4 overflow-y-auto p-5 sm:grid-cols-2 ${chatOpen ? "lg:w-[56%]" : ""}`}>
         {stillRinging ? (
-          <div className="col-span-full flex min-h-56 flex-col items-center justify-center gap-4 rounded-3xl bg-white/5 p-4">
+          <div className="col-span-full flex min-h-56 flex-col items-center justify-center gap-4 rounded-3xl bg-[var(--bg-elevated)] p-4">
             <span className="relative flex size-24 items-center justify-center">
               <span className="absolute inset-0 animate-ping rounded-full bg-sky-400/30" />
-              <span className="relative flex size-20 items-center justify-center rounded-full bg-sky-500 text-2xl font-bold">{initials(otherNames[0] ?? "Employee")}</span>
+              <span className="relative flex size-20 items-center justify-center rounded-full bg-sky-500 text-2xl font-bold text-white">{initials(otherNames[0] ?? "Employee")}</span>
             </span>
             <div className="text-center">
               <p className="text-xl font-semibold">{withLabel}</p>
-              <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-sky-200">
+              <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-[var(--accent)]">
                 {kind === "video" ? <Video className="size-4" /> : <Phone className="size-4" />}
                 Calling · waiting for them to accept
               </p>
               {!startedAt && openedAt ? (
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   Rings for {Math.max(0, Math.ceil((RING_TIMEOUT_MS[kind === "meeting" ? "meeting" : "call"] - (now - ringFrom)) / 1000))} more seconds
                 </p>
               ) : null}
@@ -754,16 +762,23 @@ export function CallRoom({
         {presenter ? (
           <VideoTile label={`${names[presenter] ?? "Employee"}'s screen`} stream={remoteVideo[presenter]} contain wide />
         ) : null}
-        <VideoTile
-          label={sharing ? "You are sharing your screen" : "You"}
-          stream={screen ?? (cameraOn ? localStream : null)}
-          version={cameraVersion}
-          contain={sharing}
-          emptyLabel={kind === "audio" ? "Audio" : "Camera off"}
-        />
+        {kind === "audio" && !sharing && !cameraOn ? (
+          <AudioCard name={names[me] ?? "You"} title="You" status="On this call" />
+        ) : (
+          <VideoTile
+            label={sharing ? "You are sharing your screen" : "You"}
+            stream={screen ?? (cameraOn ? localStream : null)}
+            version={cameraVersion}
+            contain={sharing}
+            emptyLabel={kind === "audio" ? "Audio" : "Camera off"}
+          />
+        )}
         {peerIds.filter((peerId) => peerId !== presenter).map((peerId) => {
           const mode = remoteModes[peerId] ?? "off";
           const label = names[peerId] ?? "Employee";
+          if (kind === "audio" && mode === "off") {
+            return <AudioCard key={peerId} name={label} title={label} status={states[peerId] ?? "Connected"} />;
+          }
           return (
             <VideoTile
               key={peerId}
@@ -774,19 +789,22 @@ export function CallRoom({
             />
           );
         })}
-        {peerIds.length === 0 && !stillRinging ? <p className="text-sm text-slate-300">Waiting for the other person to accept.</p> : null}
+        {peerIds.length === 0 && !stillRinging ? <p className="text-sm text-[var(--text-muted)]">Waiting for the other person to accept.</p> : null}
       </div>
-      {kind === "meeting" ? (
-        <aside className={`${chatOpen ? "flex" : "hidden"} absolute inset-0 z-10 min-h-0 flex-col bg-[var(--bg-card)] text-[var(--text-primary)] lg:static lg:w-64 lg:shrink-0 lg:border-l lg:border-white/10 xl:w-72`}>
-          <MeetingChat callId={callId} meId={me} names={names} open={chatOpen} onUnread={setChatUnread} onClose={() => setChatOpen(false)} compact />
-        </aside>
-      ) : null}
+      <aside className={`${chatOpen ? "flex" : "hidden"} absolute inset-0 z-10 min-h-0 flex-col border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] lg:static lg:w-[44%] lg:shrink-0 lg:border-l`}>
+        {kind === "meeting" ? (
+          <MeetingChat callId={callId} meId={me} names={names} handles={handles} people={people} open={chatOpen} onUnread={setChatUnread} onClose={() => setChatOpen(false)} compact />
+        ) : (
+          <ChannelCallChat channelId={channelId} meId={me} names={names} handles={handles} people={people} open={chatOpen} onUnread={setChatUnread} onClose={() => setChatOpen(false)} />
+        )}
+      </aside>
       </div>
-      <footer className="flex flex-wrap items-center justify-center gap-2 border-t border-white/10 px-4 py-3">
+      <footer className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--border)] bg-[var(--bg-card)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1.5">
         <CallButton label={muted ? "Unmute" : "Mute"} onClick={() => void toggleMute()}>
           {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
         </CallButton>
-        <label title="Call volume" className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold">
+        <label title="Call volume" className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-card)] px-3 py-2 text-sm font-semibold">
           <Volume2 className="size-4" aria-hidden />
           <input
             type="range"
@@ -816,19 +834,18 @@ export function CallRoom({
             <Video className="size-4" />
           </CallButton>
         ) : null}
-        {kind === "meeting" ? (
-          <CallButton label={chatUnread && !chatOpen ? `Meeting chat · ${chatUnread}` : "Meeting chat"} onClick={() => setChatOpen((value) => !value)}>
-            <MessageSquare className="size-4" />
-          </CallButton>
-        ) : null}
-        <button type="button" onClick={onLeave} className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-sm font-semibold">
+        <CallButton label={chatUnread && !chatOpen ? `Chat · ${chatUnread}` : "Chat"} onClick={() => setChatOpen((value) => !value)}>
+          <MessageSquare className="size-4" />
+        </CallButton>
+        <button type="button" onClick={onLeave} className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-sm font-semibold text-white">
           <PhoneOff className="size-4" /> {kind === "meeting" ? "Leave" : "End"}
         </button>
         {onEndForEveryone ? (
-          <button type="button" onClick={onEndForEveryone} className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold">
+          <button type="button" onClick={onEndForEveryone} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold">
             End for everyone
           </button>
         ) : null}
+        </div>
       </footer>
       <div className="pointer-events-none absolute h-px w-px overflow-hidden opacity-0" aria-hidden="true">
         {Object.entries(remoteAudio).map(([peerId, stream]) => (
@@ -875,6 +892,18 @@ function omit<T>(record: Record<string, T>, key: string) {
   return next;
 }
 
+function AudioCard({ name, title, status }: { name: string; title: string; status: string }) {
+  return (
+    <div className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-[1.75rem] border border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-8">
+      <span className="flex size-24 items-center justify-center rounded-full bg-sky-500 text-3xl font-bold text-white shadow-lg shadow-sky-500/25">{initials(name)}</span>
+      <div className="max-w-full text-center">
+        <p className="truncate text-base font-semibold">{title}</p>
+        <p className="mt-1 text-xs text-[var(--text-secondary)]">{status}</p>
+      </div>
+    </div>
+  );
+}
+
 function VideoTile({ label, stream, version = 0, contain = false, wide = false, emptyLabel = "Camera off" }: {
   label: string;
   stream: MediaStream | null;
@@ -891,11 +920,11 @@ function VideoTile({ label, stream, version = 0, contain = false, wide = false, 
     if (stream) void node.play().catch(() => undefined);
   }, [stream, version]);
   return (
-    <div className={`relative min-h-40 overflow-hidden rounded-2xl bg-slate-900 ${wide ? "col-span-full" : ""}`}>
+    <div className={`relative min-h-40 overflow-hidden rounded-2xl bg-slate-900 text-white ${wide ? "col-span-full" : ""}`}>
       {stream ? (
         <video ref={ref} autoPlay playsInline muted className={`h-full w-full ${contain ? "object-contain" : "object-cover"} ${wide ? "max-h-[60vh]" : "max-h-80"}`} />
       ) : (
-        <div className="flex h-full min-h-40 items-center justify-center text-sm text-slate-400">{emptyLabel}</div>
+        <div className="flex h-full min-h-40 items-center justify-center text-sm text-white/70">{emptyLabel}</div>
       )}
       <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-xs">{label}</span>
     </div>
@@ -949,7 +978,7 @@ function RemoteAudio({
 
 function CallButton({ children, label, onClick }: { children: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20">
+    <button type="button" onClick={onClick} className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-card)] px-3 py-2 text-sm font-semibold hover:bg-[var(--bg-app)]">
       {children}
       {label}
     </button>

@@ -89,9 +89,9 @@ export function CallEventCard({ call, meId, names, now, onCallBack, liveActions 
   const facts = describeCall(call, meId, names, now);
   const live = isLiveCall(call);
   return (
-    <article className={`rounded-2xl border px-3 py-3 ${facts.missed ? "border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10" : live ? "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-500/10" : "border-[var(--border)] bg-[var(--bg-elevated)]"}`}>
-      <div className="flex flex-wrap items-start gap-3">
-        <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${facts.missed ? "bg-rose-600 text-white" : live ? "bg-emerald-600 text-white" : "bg-[var(--accent)] text-white"}`}>
+    <article className={`my-2 rounded-2xl border px-3 py-3 ${facts.missed ? "border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10" : live ? "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-500/10" : "border-[var(--border)] bg-[var(--bg-elevated)]"}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${facts.missed ? "bg-rose-600 text-white" : live ? "bg-emerald-600 text-white" : "bg-[var(--accent)] text-white"}`}>
           <DirectionIcon direction={facts.direction} missed={facts.missed} />
         </span>
         <div className="min-w-[12rem] flex-1">
@@ -99,12 +99,7 @@ export function CallEventCard({ call, meId, names, now, onCallBack, liveActions 
             <span>{call.kind === "meeting" ? `${facts.missed ? "Missed meeting" : "Meeting"}${call.title ? ` · ${call.title}` : ""} · ${facts.person}` : `${facts.missed ? "Missed" : facts.direction} ${facts.kindLabel.toLowerCase()} call · ${facts.person}`}</span>
             {live ? <LiveBadge call={call} /> : null}
           </p>
-          <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-            <Fact label="Date" value={facts.date} />
-            <Fact label="Start time" value={facts.start} />
-            <Fact label="End time" value={facts.end} />
-            <Fact label="Minutes" value={facts.minutes} />
-          </dl>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">{facts.date} · {facts.start}{facts.end !== "-" ? ` – ${facts.end}` : ""} · {facts.minutes}</p>
           {call.kind === "meeting" && liveActions?.onMeetingChat && call.participants.some((person) => person.userId === meId && person.joinedAt) ? (
             <button type="button" onClick={() => liveActions.onMeetingChat?.(call)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]">
               <MessageSquare className="size-3.5" /> Open meeting chat

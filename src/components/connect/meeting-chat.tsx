@@ -1,17 +1,32 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquare, Send, X } from "lucide-react";
+import { MessageSquare, Pin, X } from "lucide-react";
+import { ChatBubble } from "@/components/connect/chat-bubble";
+import { ChatComposer, type ChatMentionPerson } from "@/components/connect/chat-composer";
+import { ChatEditPanel } from "@/components/connect/chat-edit";
+import { CHAT_LIKE, chatAttachmentBody, chatFileError, chatHandle, fileMime, sameChatGroup, setupMessage } from "@/lib/connect/chat-format";
+import type { ConnectAttachment, ConnectReaction } from "@/lib/connect/types";
 import { createClient } from "@/lib/supabase/client";
 
 type MeetingEvent = "muted" | "unmuted" | "camera_on" | "camera_off" | "screen_on" | "screen_off" | "reconnected";
 
-export type MeetingMessage = { id: string; senderId: string | null; body: string; createdAt: string };
+export type MeetingMessage = {
+  id: string;
+  senderId: string | null;
+  body: string;
+  createdAt: string;
+  attachments?: ConnectAttachment[];
+  reactions?: ConnectReaction[];
+  starred?: boolean;
+  pinned?: boolean;
+};
 
 export type MeetingChatSummary = { id: string; channelId: string; title: string; status: string; createdAt: string; messages: number };
 
 type ChatData = {
   id: string;
+  channelId?: string;
   title: string;
   agenda: string | null;
   status: string;
@@ -19,6 +34,7 @@ type ChatData = {
   createdAt: string;
   canPost: boolean;
   messages: MeetingMessage[];
+  pins?: { id: string; body: string }[];
 };
 
 export function logMeetingEvent(callId: string, event: MeetingEvent) {
@@ -29,6 +45,8 @@ export function MeetingChat({
   callId,
   meId,
   names,
+  handles = {},
+  people = [],
   open = true,
   compact = false,
   onUnread,
@@ -37,6 +55,8 @@ export function MeetingChat({
   callId: string;
   meId: string;
   names: Record<string, string>;
+  handles?: Record<string, string>;
+  people?: ChatMentionPerson[];
   open?: boolean;
   compact?: boolean;
   onUnread?: (count: number) => void;
@@ -46,9 +66,11 @@ export function MeetingChat({
   const [data, setData] = useState<ChatData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [version, setVersion] = useState(0);
   const [agendaDraft, setAgendaDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const seen = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const unreadRef = useRef(onUnread);
@@ -67,7 +89,7 @@ export function MeetingChat({
       }
       setError(null);
       const next = result as ChatData;
-      setData((current) => (current && current.messages.length === next.messages.length && current.status === next.status && current.title === next.title && current.agenda === next.agenda ? current : next));
+      setData(next);
     }
     void load();
     const timer = window.setInterval(() => {
@@ -90,20 +112,67 @@ export function MeetingChat({
 
   async function send() {
     const content = draft.trim();
-    if (!content || sending) return;
+    const file = pendingFile;
+    if ((!content && !file) || sending) return;
+    if (file && !data?.channelId) {
+      setError("File uploads in meeting chat need the latest database update. Run supabase/scripts/gg_connect_chat_features.sql in the Supabase SQL editor.");
+      return;
+    }
     setSending(true);
-    const { error: rpcError } = await supabase.rpc("chat_send_meeting_message", { target: callId, content });
+    let attachment: { path: string; name: string; mime: string; size: number } | null = null;
+    if (file && data?.channelId) {
+      const mime = fileMime(file);
+      const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+      const path = `${data.channelId}/${meId}/${crypto.randomUUID()}-${safe}`;
+      const uploaded = await supabase.storage.from("gg-connect-files").upload(path, file, { contentType: mime, upsert: false });
+      if (uploaded.error) {
+        setSending(false);
+        setError(setupMessage(uploaded.error.message));
+        return;
+      }
+      attachment = { path, name: file.name, mime, size: file.size };
+    }
+    const { error: rpcError } = await supabase.rpc("chat_send_meeting_message", {
+      target: callId,
+      content: chatAttachmentBody(content, file),
+      attachment,
+    });
     setSending(false);
     if (rpcError) {
       setError(rpcError.message);
       return;
     }
     setDraft("");
+    setPendingFile(null);
     setVersion((value) => value + 1);
     window.dispatchEvent(new Event("gg-meeting-chat-changed"));
   }
 
+  function attach(file: File) {
+    const fileProblem = chatFileError(file);
+    if (fileProblem) {
+      setError(fileProblem);
+      return;
+    }
+    setError(null);
+    setPendingFile(file);
+  }
+
+  async function saveEdit(messageId: string, content: string) {
+    const { error: rpcError } = await supabase.rpc("chat_edit_meeting_message", { message: messageId, content });
+    if (rpcError) setError(setupMessage(rpcError.message));
+    setEditing(null);
+    setVersion((value) => value + 1);
+  }
+
+  async function act(name: string, args: Record<string, unknown>) {
+    const { error: rpcError } = await supabase.rpc(name, args);
+    if (rpcError) setError(setupMessage(rpcError.message));
+    else setVersion((value) => value + 1);
+  }
+
   const canEditAgenda = data?.organiserId === meId && (data.status === "active" || data.status === "ringing");
+  const pinned = data?.pins?.[0];
 
   async function saveAgenda() {
     if (!data || agendaDraft === null) return;
@@ -118,8 +187,10 @@ export function MeetingChat({
 
   return (
     <section aria-label="Meeting chat" className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-start gap-2 border-b border-[var(--border)] px-3 py-3">
-        <MessageSquare className="mt-0.5 size-4 shrink-0 text-[var(--accent)]" />
+      <header className="flex items-start gap-2 border-b border-[var(--border)] px-4 py-3">
+        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[var(--accent)]">
+          <MessageSquare className="size-4" />
+        </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold">{data?.title ?? "Meeting chat"}</h2>
           <p className="truncate text-[11px] text-[var(--text-muted)]">
@@ -146,33 +217,90 @@ export function MeetingChat({
           <button type="button" aria-label="Close meeting chat" onClick={onClose} className="rounded-full p-1 hover:bg-[var(--bg-elevated)]"><X className="size-4" /></button>
         ) : null}
       </header>
-      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
+      {pinned ? (
+        <p className="flex items-start gap-2 border-b border-amber-300/40 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
+          <Pin className="mt-0.5 size-3.5 shrink-0" />
+          <span className="line-clamp-2">{pinned.body}</span>
+        </p>
+      ) : null}
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {error ? <p role="alert" className="text-xs text-rose-600">{error}</p> : null}
         {data && count === 0 ? <p className="py-6 text-center text-xs text-[var(--text-muted)]">No messages in this meeting yet.</p> : null}
-        {data?.messages.map((message) => (
-          <article key={message.id} className={`rounded-xl px-3 py-2 ${message.senderId === meId ? "ml-6 bg-[var(--accent)]/10" : "mr-6 bg-[var(--bg-elevated)]"}`}>
-            <p className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="truncate font-semibold">{message.senderId === meId ? "You" : (message.senderId && names[message.senderId]) || "Employee"}</span>
-              <time className="shrink-0 text-[var(--text-muted)]" dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>
-            </p>
-            <p className="whitespace-pre-wrap break-words text-sm leading-5">{message.body}</p>
-          </article>
-        ))}
+        {data?.messages.map((message, index) => {
+          const mine = message.senderId === meId;
+          const name = message.senderId === meId ? "You" : (message.senderId && names[message.senderId]) || "Employee";
+          const previous = data.messages[index - 1];
+          const grouped = sameChatGroup(
+            previous?.senderId ? { senderId: previous.senderId, createdAt: previous.createdAt } : null,
+            { senderId: message.senderId ?? "", createdAt: message.createdAt },
+          );
+          const reactions = message.reactions ?? [];
+          const likes = reactions.filter((reaction) => reaction.emoji === CHAT_LIKE);
+          const files = message.attachments ?? [];
+          if (editing === message.id) {
+            return (
+              <div key={message.id}>
+                <ChatBubble
+                  mine={mine}
+                  name={mine ? names[meId] ?? "You" : name}
+                  username={chatHandle(mine ? names[meId] ?? "You" : name, message.senderId ? handles[message.senderId] : null)}
+                  createdAt={message.createdAt}
+                  body={message.body}
+                  attachments={files}
+                  liked={false}
+                  likeCount={0}
+                  starred={false}
+                  pinned={false}
+                  showMeta={!grouped}
+                  compact
+                />
+                <ChatEditPanel
+                  initial={message.body}
+                  onCancel={() => setEditing(null)}
+                  onSave={(value) => void saveEdit(message.id, value)}
+                />
+              </div>
+            );
+          }
+          return (
+            <ChatBubble
+              key={message.id}
+              mine={mine}
+              name={mine ? names[meId] ?? "You" : name}
+              username={chatHandle(mine ? names[meId] ?? "You" : name, message.senderId ? handles[message.senderId] : null)}
+              createdAt={message.createdAt}
+              body={message.body}
+              attachments={files}
+              reactions={reactions}
+              liked={likes.some((reaction) => reaction.userId === meId)}
+              likeCount={likes.length}
+              starred={Boolean(message.starred)}
+              pinned={Boolean(message.pinned)}
+              showMeta={!grouped}
+              compact
+              onLike={() => void act("chat_like_meeting_message", { message: message.id })}
+              onStar={() => void act("chat_star_meeting_message", { message: message.id, should_star: !message.starred })}
+              onPin={() => void act("chat_pin_meeting_message", { message: message.id, should_pin: !message.pinned })}
+              actions={mine ? <button type="button" onClick={() => setEditing(message.id)}>Edit</button> : null}
+            />
+          );
+        })}
       </div>
       {data?.canPost ? (
-        <form className="flex items-end gap-2 border-t border-[var(--border)] p-3" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-          <textarea
+        <div className="border-t border-[var(--border)] p-3">
+          <ChatComposer
             value={draft}
-            maxLength={4000}
-            rows={compact ? 1 : 2}
-            aria-label="Meeting message"
             placeholder="Message this meeting"
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
-            className="min-h-10 flex-1 resize-none rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm outline-none"
+            people={people}
+            disabled={sending}
+            compact={compact}
+            pendingFile={pendingFile}
+            onChange={setDraft}
+            onSend={() => void send()}
+            onAttach={attach}
+            onClearFile={() => setPendingFile(null)}
           />
-          <button type="submit" aria-label="Send meeting message" disabled={sending || !draft.trim()} className="rounded-xl bg-[var(--accent)] p-2.5 text-white disabled:opacity-60"><Send className="size-4" /></button>
-        </form>
+        </div>
       ) : data ? (
         <p className="border-t border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)]">View only. Only people who joined this meeting can post.</p>
       ) : null}

@@ -8,13 +8,16 @@ type RingState = {
   nodes: OscillatorNode[];
   audio: HTMLAudioElement | null;
   active: boolean;
+  blocked: boolean;
   notes: Map<string, Notification>;
 };
 
 // Kept on the global object so a reloaded module can still stop an earlier ring.
 const store = globalThis as typeof globalThis & { __ggRing?: RingState };
-const ring: RingState = (store.__ggRing ??= { context: null, timer: null, nodes: [], audio: null, active: false, notes: new Map() });
+const ring: RingState = (store.__ggRing ??= { context: null, timer: null, nodes: [], audio: null, active: false, blocked: false, notes: new Map() });
+if (ring.blocked === undefined) ring.blocked = false;
 let armed = false;
+let resumeBound = false;
 
 function audioContext() {
   if (typeof window === "undefined") return null;
@@ -22,6 +25,12 @@ function audioContext() {
   if (!AudioCtor) return null;
   ring.context ??= new AudioCtor();
   return ring.context;
+}
+
+function setBlocked(blocked: boolean) {
+  if (ring.blocked === blocked) return;
+  ring.blocked = blocked;
+  window.dispatchEvent(new Event("gg-connect-ring-blocked"));
 }
 
 export function callSoundEnabled() {
@@ -46,6 +55,15 @@ export function useCallSound() {
   return useSyncExternalStore(subscribeCallSound, callSoundEnabled, () => true);
 }
 
+function subscribeBlocked(onChange: () => void) {
+  window.addEventListener("gg-connect-ring-blocked", onChange);
+  return () => window.removeEventListener("gg-connect-ring-blocked", onChange);
+}
+
+export function useRingtoneBlocked() {
+  return useSyncExternalStore(subscribeBlocked, () => ring.blocked, () => false);
+}
+
 export function setCallSoundEnabled(enabled: boolean) {
   try {
     window.localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
@@ -55,22 +73,44 @@ export function setCallSoundEnabled(enabled: boolean) {
   window.dispatchEvent(new Event("gg-connect-call-sound"));
 }
 
+function pageAway() {
+  return typeof document !== "undefined" && (document.visibilityState !== "visible" || !document.hasFocus());
+}
+
 export function unlockCallSound() {
   const ctx = audioContext();
-  if (ctx?.state === "suspended") void ctx.resume();
+  if (ctx?.state === "suspended") void ctx.resume().then(() => {
+    if (ring.active && ctx.state === "running") pulseRing(ctx);
+  }).catch(() => undefined);
   if (ring.active && ring.audio?.paused) playRingAudio(ring.audio);
 }
 
 function playRingAudio(audio: HTMLAudioElement) {
   void audio.play().then(() => {
-    if (!ring.active || ring.audio !== audio) audio.pause();
+    if (!ring.active || ring.audio !== audio) {
+      audio.pause();
+      return;
+    }
+    setBlocked(false);
   }).catch(() => {
-    // A later tap resumes the ring while the call is still waiting.
+    if (ring.active && ring.audio === audio) setBlocked(true);
   });
+}
+
+function bindResume() {
+  if (resumeBound || typeof window === "undefined") return;
+  resumeBound = true;
+  const resume = () => {
+    if (ring.active && callSoundEnabled()) unlockCallSound();
+  };
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("focus", resume);
+  window.addEventListener("pageshow", resume);
 }
 
 /** Resume audio after the first click so a later ringtone is allowed to play. */
 export function armCallSound() {
+  bindResume();
   if (armed || typeof window === "undefined") return;
   armed = true;
   const unlock = () => {
@@ -79,14 +119,14 @@ export function armCallSound() {
   window.addEventListener("pointerdown", unlock);
 }
 
-function tone(ctx: AudioContext, frequency: number, start: number, duration: number, nodes: OscillatorNode[]) {
+function tone(ctx: AudioContext, frequency: number, start: number, duration: number, nodes: OscillatorNode[], peak = 0.34) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "sine";
   osc.frequency.value = frequency;
   const at = ctx.currentTime + start;
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+  gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
   osc.connect(gain);
   gain.connect(ctx.destination);
@@ -95,9 +135,24 @@ function tone(ctx: AudioContext, frequency: number, start: number, duration: num
   nodes.push(osc);
 }
 
+function pulseRing(ctx: AudioContext) {
+  if (!ring.active || ctx.state !== "running") return;
+  ring.nodes = [];
+  // Classic telephone ring: 440 Hz and 480 Hz together, twice, then a pause.
+  for (const start of [0, 0.55]) {
+    tone(ctx, 440, start, 0.38, ring.nodes, 0.28);
+    tone(ctx, 480, start, 0.38, ring.nodes, 0.28);
+  }
+  try {
+    navigator.vibrate?.([420, 160, 420, 160, 640]);
+  } catch {
+    // Vibration is optional.
+  }
+}
+
 function ringWavUrl() {
   const sampleRate = 22050;
-  const seconds = 2.2;
+  const seconds = 3;
   const samples = Math.floor(sampleRate * seconds);
   const data = new Uint8Array(44 + samples * 2);
   const view = new DataView(data.buffer);
@@ -119,15 +174,15 @@ function ringWavUrl() {
   view.setUint32(40, samples * 2, true);
   for (let i = 0; i < samples; i += 1) {
     const t = i / sampleRate;
-    const burst = (t >= 0 && t < 0.35) || (t >= 0.5 && t < 0.85);
-    const freq = t < 0.5 ? 440 : 480;
-    const sample = burst ? Math.sin(2 * Math.PI * freq * t) * 0.45 : 0;
-    view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+    const burst = (t >= 0 && t < 0.38) || (t >= 0.55 && t < 0.93);
+    const sample = burst ? (Math.sin(2 * Math.PI * 440 * t) + Math.sin(2 * Math.PI * 480 * t)) * 0.42 : 0;
+    view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true);
   }
   return URL.createObjectURL(new Blob([data], { type: "audio/wav" }));
 }
 
 export function startRingtone() {
+  bindResume();
   if (ring.active) {
     unlockCallSound();
     return;
@@ -137,16 +192,9 @@ export function startRingtone() {
   unlockCallSound();
   const ctx = audioContext();
   if (ctx) {
-    const pulse = () => {
-      if (!ring.active || ctx.state !== "running") return;
-      ring.nodes = [];
-      tone(ctx, 440, 0, 0.16, ring.nodes);
-      tone(ctx, 480, 0.2, 0.16, ring.nodes);
-      tone(ctx, 440, 0.46, 0.16, ring.nodes);
-      tone(ctx, 480, 0.66, 0.16, ring.nodes);
-    };
+    const pulse = () => pulseRing(ctx);
     void ctx.resume().then(pulse).catch(() => undefined);
-    ring.timer = setInterval(pulse, 2200);
+    ring.timer = setInterval(pulse, 3000);
   }
   if (typeof Audio === "undefined") return;
   const audio = new Audio(ringWavUrl());
@@ -158,6 +206,7 @@ export function startRingtone() {
 
 export function stopRingtone() {
   ring.active = false;
+  setBlocked(false);
   if (ring.timer) clearInterval(ring.timer);
   ring.timer = null;
   for (const node of ring.nodes) {
@@ -169,6 +218,11 @@ export function stopRingtone() {
     }
   }
   ring.nodes = [];
+  try {
+    navigator.vibrate?.(0);
+  } catch {
+    // Vibration is optional.
+  }
   const audio = ring.audio;
   ring.audio = null;
   if (audio) {
@@ -183,7 +237,14 @@ export function stopRingtone() {
 
 export function previewCallSound() {
   unlockCallSound();
-  playMissedTone();
+  const audio = new Audio(ringWavUrl());
+  audio.volume = 1;
+  void audio.play().finally(() => {
+    window.setTimeout(() => {
+      audio.pause();
+      if (audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
+    }, 1100);
+  }).catch(() => playMissedTone());
 }
 
 export function playMissedTone() {
@@ -191,8 +252,8 @@ export function playMissedTone() {
   if (!ctx) return;
   void ctx.resume();
   const nodes: OscillatorNode[] = [];
-  tone(ctx, 523, 0, 0.12, nodes);
-  tone(ctx, 392, 0.16, 0.22, nodes);
+  tone(ctx, 523, 0, 0.12, nodes, 0.24);
+  tone(ctx, 392, 0.16, 0.22, nodes, 0.24);
 }
 
 export function incomingCallLabel(kind: "audio" | "video" | "meeting") {
@@ -203,7 +264,7 @@ export function incomingCallTitle(kind: "audio" | "video" | "meeting", from: str
   return `${from} · ${incomingCallLabel(kind)}`;
 }
 
-type BrandedOptions = NotificationOptions & { image?: string; timestamp?: number };
+type BrandedOptions = NotificationOptions & { image?: string; timestamp?: number; renotify?: boolean; vibrate?: number[] };
 
 /** Global Guidance branding shared by every browser notification. */
 export function brandedNotification(): BrandedOptions {
@@ -260,12 +321,34 @@ function showWorkerNotification(title: string, options: BrandedOptions, tag: str
   }).catch(() => undefined);
 }
 
+function announceBackgroundCall(call: { id: string; kind: "audio" | "video" | "meeting"; channelId?: string }, from: string) {
+  if (!pageAway()) return;
+  void alertWorker().then((registration) => {
+    const worker = registration?.active ?? navigator.serviceWorker.controller;
+    worker?.postMessage({
+      type: "gg-call-ring",
+      callId: call.id,
+      channelId: call.channelId ?? "",
+      kind: call.kind,
+      from,
+    });
+  }).catch(() => undefined);
+}
+
 export function showIncomingNotification(title: string, body: string, tag: string, fallback = false) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   if (pushState.__ggPushActive && !fallback) return;
+  const away = pageAway();
   const existing = ring.notes.get(tag);
-  if (existing?.title === title && existing.body === body) return;
-  const options: BrandedOptions = { ...brandedNotification(), body, tag, silent: true };
+  if (existing?.title === title && existing.body === body && !away) return;
+  const options: BrandedOptions = {
+    ...brandedNotification(),
+    body,
+    tag,
+    silent: !away,
+    renotify: away,
+    vibrate: away ? [420, 160, 420, 160, 640] : undefined,
+  };
   try {
     const note = new Notification(title, options);
     ring.notes.set(tag, note);
@@ -287,8 +370,10 @@ export function closeIncomingNotification(tag: string) {
   ring.notes.delete(tag);
   note?.close();
   workerNotes.delete(tag);
-  if (workerAlerts) {
-    void workerAlerts.then(async (registration) => {
+  if (workerAlerts || (typeof navigator !== "undefined" && "serviceWorker" in navigator)) {
+    void alertWorker().then(async (registration) => {
+      const worker = registration?.active ?? navigator.serviceWorker.controller;
+      worker?.postMessage({ type: "gg-call-stop", callId: tag });
       (await registration?.getNotifications({ tag }))?.forEach((item) => {
         if ((item.data as { push?: string } | null)?.push !== "missed") item.close();
       });
@@ -347,7 +432,7 @@ export function useCallAlertsPending() {
 
 /** Rings and shows the browser notification only while this call is waiting. */
 export function useIncomingCallSignal(
-  call: { id: string; kind: "audio" | "video" | "meeting" } | null,
+  call: { id: string; kind: "audio" | "video" | "meeting"; channelId?: string } | null,
   from: string,
   notify = true,
 ) {
@@ -358,6 +443,8 @@ export function useIncomingCallSignal(
     () => false,
   );
   const id = call?.id ?? null;
+  const kind = call?.kind ?? "audio";
+  const channelId = call?.channelId;
   const title = call ? from : "";
   const body = call ? `${incomingCallLabel(call.kind)} · Global Guidance\nTap to answer or decline.` : "";
 
@@ -369,33 +456,42 @@ export function useIncomingCallSignal(
 
   useEffect(() => {
     if (!id || !granted || !notify) return;
+    const callInfo = { id, kind, channelId };
+    const alertAway = () => {
+      if (!pageAway()) return;
+      announceBackgroundCall(callInfo, title);
+      showIncomingNotification(title, body, id, true);
+    };
     showIncomingNotification(title, body, id);
-    if (!pushState.__ggPushActive) return;
+    alertAway();
     let stopped = false;
     // Covers a push that was skipped while the portal was in use, or could not be delivered.
     const fallback = () => {
       void alertWorker().then(async (registration) => {
-        if (stopped || (document.visibilityState === "visible" && document.hasFocus())) return;
+        if (stopped || !pageAway()) return;
+        announceBackgroundCall(callInfo, title);
         const shown = await registration?.getNotifications({ tag: id });
         if (!stopped && !shown?.length) showIncomingNotification(title, body, id, true);
       }).catch(() => undefined);
     };
-    const timer = window.setTimeout(fallback, 5000);
     let later = 0;
     const soon = () => {
       window.clearTimeout(later);
-      later = window.setTimeout(fallback, 300);
+      later = window.setTimeout(fallback, 200);
     };
+    const repeat = window.setInterval(() => {
+      if (pageAway()) fallback();
+    }, 4000);
     window.addEventListener("blur", soon);
     document.addEventListener("visibilitychange", soon);
     return () => {
       stopped = true;
-      window.clearTimeout(timer);
       window.clearTimeout(later);
+      window.clearInterval(repeat);
       window.removeEventListener("blur", soon);
       document.removeEventListener("visibilitychange", soon);
     };
-  }, [id, granted, notify, title, body]);
+  }, [id, kind, channelId, granted, notify, title, body]);
 
   useEffect(() => {
     if (!id) return;
