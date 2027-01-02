@@ -16,7 +16,6 @@ import {
   Pin,
   Plus,
   Search,
-  Send,
   Users,
   Video,
   Volume2,
@@ -25,6 +24,10 @@ import {
 } from "lucide-react";
 import { CallEventCard, CallLogLine, describeCall, isLiveCall, type LiveCallActions } from "@/components/connect/call-history";
 import { CallHistory } from "@/components/connect/call-history-page";
+import { ChatBubble } from "@/components/connect/chat-bubble";
+import { ChatComposer, type ChatMentionPerson } from "@/components/connect/chat-composer";
+import { ChatEditPanel } from "@/components/connect/chat-edit";
+import { CHAT_LIKE, chatAttachmentBody, chatFileError, chatHandle, fileMime, sameChatGroup, setupMessage } from "@/lib/connect/chat-format";
 import { MeetingChat, logMeetingEvent, type MeetingChatSummary } from "@/components/connect/meeting-chat";
 import { callIceConfig, prepareMicrophone } from "@/lib/connect/call-audio";
 import { CallRoom } from "@/components/connect/call-room";
@@ -68,7 +71,6 @@ import {
 } from "@/lib/connect/ringtone";
 import { setCallPush, syncCallAlerts, testCallPush, useCallPush } from "@/lib/connect/push-client";
 
-const EMOJIS = ["👍", "✅", "❤️", "🎉", "👀", "😄"];
 const ONLINE_MS = 35000;
 
 type LiveCall = {
@@ -113,6 +115,7 @@ export function GgConnect({
   const [section, setSection] = useState<"chat" | "calls" | "teams">("chat");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(loadError);
@@ -152,7 +155,8 @@ export function GgConnect({
   const [stream, setStream] = useState<MediaStream | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [searchHits, setSearchHits] = useState<{ id: string; channelId: string; body: string; senderId: string }[]>([]);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [handles, setHandles] = useState<Record<string, string>>({});
+  const [stars, setStars] = useState<string[]>([]);
   const typingTimer = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const openedRef = useRef<string | null>(null);
@@ -176,6 +180,17 @@ export function GgConnect({
     }
     return map;
   }, [boot, me.id, me.name, isStudent, live?.participants, ongoing?.participants]);
+  const mentionPeople = useMemo<ChatMentionPerson[]>(() => {
+    const rows: ChatMentionPerson[] = people.map((person) => ({
+      id: person.id,
+      name: person.name,
+      username: handles[person.id] ?? person.username ?? null,
+    }));
+    for (const student of students) {
+      if (student.userId) rows.push({ id: student.userId, name: student.name, username: handles[student.userId] ?? null });
+    }
+    return rows;
+  }, [people, students, handles]);
   const presence = useMemo(() => {
     const map: Record<string, string> = {};
     for (const row of boot?.presence ?? []) map[row.userId] = row.lastSeenAt;
@@ -255,6 +270,7 @@ export function GgConnect({
       setReplyTo(null);
       setEditing(null);
       setDraft("");
+      setPendingFile(null);
       setPane(isStudent ? "thread" : "list");
       setNotice("That conversation is no longer available to you.");
     }
@@ -299,10 +315,16 @@ export function GgConnect({
 
   async function loadChannel(channelId: string) {
     void supabase.rpc("chat_mark_read", { target: channelId }).then(() => undefined);
-    const [messageRes, detailRes] = await Promise.all([
+    const [messageRes, detailRes, starRes, handleRes] = await Promise.all([
       supabase.rpc("chat_messages", { target: channelId, before: null }),
       supabase.rpc("chat_channel_detail", { target: channelId }),
+      supabase.rpc("chat_starred_messages", { target: channelId }),
+      supabase.rpc("chat_people_handles"),
     ]);
+    if (!handleRes.error && handleRes.data && typeof handleRes.data === "object") {
+      setHandles(handleRes.data as Record<string, string>);
+    }
+    if (!starRes.error && Array.isArray(starRes.data)) setStars(starRes.data.map(String));
     if (selectedIdRef.current !== channelId) return;
     if (messageRes.error) {
       setError(messageRes.error.message);
@@ -327,6 +349,7 @@ export function GgConnect({
     if (mobile) setPane("thread");
     setReplyTo(null);
     setEditing(null);
+    setPendingFile(null);
     openedRef.current = channelId;
     await loadChannel(channelId);
   }
@@ -355,6 +378,13 @@ export function GgConnect({
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (setupNeeded) return;
+    void supabase.rpc("chat_people_handles").then(({ data, error: rpcError }) => {
+      if (!rpcError && data && typeof data === "object") setHandles(data as Record<string, string>);
+    });
+  }, [setupNeeded, supabase]);
 
   useEffect(() => {
     namesRef.current = names;
@@ -782,12 +812,27 @@ export function GgConnect({
 
   async function send(text: string) {
     if (!selected) return;
+    const file = pendingFile;
+    if (!text && !file) return;
     setBusy(true);
+    let attachment: { path: string; name: string; mime: string; size: number } | null = null;
+    if (file) {
+      const mime = fileMime(file);
+      const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+      const path = `${selected.id}/${me.id}/${crypto.randomUUID()}-${safe}`;
+      const uploaded = await supabase.storage.from("gg-connect-files").upload(path, file, { contentType: mime, upsert: false });
+      if (uploaded.error) {
+        setBusy(false);
+        setError(setupMessage(uploaded.error.message));
+        return;
+      }
+      attachment = { path, name: file.name, mime, size: file.size };
+    }
     const { error: rpcError } = await supabase.rpc("chat_send_message", {
       target: selected.id,
-      content: text,
+      content: chatAttachmentBody(text, file),
       reply: replyTo,
-      attachment: null,
+      attachment,
     });
     setBusy(false);
     if (rpcError) {
@@ -796,15 +841,14 @@ export function GgConnect({
       return;
     }
     setDraft("");
+    setPendingFile(null);
     setReplyTo(null);
     await openChannel(selected.id, false);
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const text = draft.trim();
-    if (!text) return;
-    await send(text);
+    await send(draft.trim());
   }
 
   function onType(value: string) {
@@ -816,30 +860,14 @@ export function GgConnect({
     }, 400);
   }
 
-  async function attach(file: File) {
-    if (!selected) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setError("Files must be 10 MB or smaller.");
+  function attach(file: File) {
+    const fileProblem = chatFileError(file);
+    if (fileProblem) {
+      setError(fileProblem);
       return;
     }
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
-    const path = `${selected.id}/${me.id}/${crypto.randomUUID()}-${safe}`;
-    setBusy(true);
-    const uploaded = await supabase.storage.from("gg-connect-files").upload(path, file, { contentType: file.type, upsert: false });
-    if (uploaded.error) {
-      setBusy(false);
-      setError(uploaded.error.message);
-      return;
-    }
-    const { error: rpcError } = await supabase.rpc("chat_send_message", {
-      target: selected.id,
-      content: file.name,
-      reply: null,
-      attachment: { path, name: file.name, mime: file.type, size: file.size },
-    });
-    setBusy(false);
-    if (rpcError) setError(rpcError.message);
-    else await openChannel(selected.id, false);
+    setError(null);
+    setPendingFile(file);
   }
 
   async function react(messageId: string, emoji: string) {
@@ -856,12 +884,6 @@ export function GgConnect({
     if (rpcError) setError(rpcError.message);
     setEditing(null);
     if (selected) await openChannel(selected.id, false);
-  }
-
-  async function removeMessage(messageId: string) {
-    const { error: rpcError } = await supabase.rpc("chat_delete_message", { message: messageId });
-    if (rpcError) setError(rpcError.message);
-    else if (selected) await openChannel(selected.id, false);
   }
 
   function stopStream() {
@@ -1288,6 +1310,7 @@ export function GgConnect({
           name={callerName}
           kind={incoming.kind}
           soundOn={callSound}
+          createdAt={incoming.createdAt}
           when={new Date(incoming.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
           acceptLabel="Accept"
           onAccept={() => void acceptCall()}
@@ -1321,9 +1344,9 @@ export function GgConnect({
         </div>
       ) : null}
 
-      <div className={`${section === "calls" && !(live && stream) ? "hidden" : "grid"} h-[calc(100dvh-8.5rem)] min-h-[36rem] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] ${isStudent ? "xl:grid-cols-[minmax(0,1fr)_18rem]" : meetingChatId && !live ? "md:grid-cols-[17rem_minmax(0,1fr)]" : "md:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_18rem]"}`}>
+      <div className={`${section === "calls" && !(live && stream) ? "hidden" : "grid"} h-[calc(100dvh-8.5rem)] min-h-[36rem] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] ${live && stream ? "" : isStudent ? "xl:grid-cols-[minmax(0,1fr)_18rem]" : meetingChatId && !live ? "md:grid-cols-[17rem_minmax(0,1fr)]" : "md:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_18rem]"}`}>
         {isStudent ? null : (
-        <aside className={`${pane === "list" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] md:flex md:border-r`}>
+        <aside className={`${live && stream ? "hidden" : pane === "list" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] ${live && stream ? "" : "md:flex md:border-r"}`}>
           <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-3">
             <span className="flex size-8 items-center justify-center rounded-lg bg-[var(--accent)] text-xs font-bold text-white">GG</span>
             <div className="min-w-0">
@@ -1471,6 +1494,9 @@ export function GgConnect({
               peerIds={joinedPeers}
               party={(live.participants ?? []).filter((person) => person.userId !== me.id && !(channels.some((channel) => channel.id === live.channelId && channel.kind === "student") && (person.state === "left" || person.state === "declined")))}
               names={names}
+              handles={handles}
+              people={mentionPeople}
+              channelId={live.channelId}
               localStream={stream}
               outgoing={live.placeCall}
               openedAt={live.openedAt}
@@ -1480,7 +1506,7 @@ export function GgConnect({
               onEndForEveryone={live.kind === "meeting" && live.startedBy === me.id ? () => void finishCall(true) : null}
             />
           ) : meetingChatId ? (
-            <MeetingChat key={meetingChatId} callId={meetingChatId} meId={me.id} names={names} onClose={() => { setMeetingChatId(null); setPane("list"); }} />
+            <MeetingChat key={meetingChatId} callId={meetingChatId} meId={me.id} names={names} handles={handles} people={mentionPeople} onClose={() => { setMeetingChatId(null); setPane("list"); }} />
           ) : selected ? (
             <>
               {showDeskTabs ? (
@@ -1506,8 +1532,9 @@ export function GgConnect({
                   })}
                 </div>
               ) : null}
-              <header className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-3">
+              <header className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
                 {isStudent ? null : <button type="button" className="text-xs font-semibold text-[var(--accent)] md:hidden" onClick={() => setPane("list")}>Back</button>}
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-500 text-xs font-bold text-white">{titleOf(selected).slice(0, 1).toUpperCase()}</span>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-sm font-bold">{titleOf(selected)}</h2>
                   <p className="truncate text-[11px] text-[var(--text-muted)]">
@@ -1536,62 +1563,101 @@ export function GgConnect({
                 <IconButton label="Details" onClick={() => setPane("info")}><Users className="size-4" /></IconButton>
               </header>
               <MessageSearch supabase={supabase} onPick={(channelId) => void openChannel(channelId)} hits={searchHits} setHits={setSearchHits} />
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+              {detail.pins[0] ? (
+                <p className="flex items-start gap-2 border-b border-amber-300/40 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
+                  <Pin className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="line-clamp-2">{detail.pins[0].body}</span>
+                </p>
+              ) : null}
+              <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-elevated)]/45 px-5 py-4">
                 {threadLoading ? (
                   <p role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--text-muted)]"><Loader2 className="size-4 animate-spin" /> Loading messages…</p>
                 ) : (
                   <button type="button" className="text-xs font-semibold text-[var(--accent)]" onClick={() => void loadEarlier(selected.id)}>Load earlier</button>
                 )}
                 {!threadLoading && threadItems.length === 0 ? <p className="py-8 text-center text-sm text-[var(--text-muted)]">No messages yet. Say hello when you are ready.</p> : null}
-                {(threadLoading ? [] : threadItems).map((item) => {
+                {(threadLoading ? [] : threadItems).map((item, index) => {
                   if (item.kind === "call" && item.call) {
                     return <CallEventCard key={item.call.id} call={item.call} meId={me.id} names={names} now={now} onCallBack={(call) => void callBack(call)} liveActions={liveActions} />;
                   }
                   const message = item.message;
                   if (!message) return null;
-                  return (
-                  <article key={message.id} className="group rounded-xl px-2 py-1.5 hover:bg-[var(--bg-elevated)]">
-                    <div className="flex items-baseline gap-2">
-                      <p className="text-sm font-semibold">{names[message.senderId] ?? fallbackName}</p>
-                      <time className="text-[11px] text-[var(--text-muted)]" dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
-                      {message.editedAt && !message.deletedAt ? <span className="text-[11px] text-[var(--text-muted)]">edited</span> : null}
-                    </div>
-                    {message.replyTo ? <p className="mt-1 text-[11px] text-[var(--text-muted)]">Reply to an earlier message</p> : null}
-                    {editing === message.id ? (
-                      <EditBox initial={message.body} onCancel={() => setEditing(null)} onSave={(value) => void saveEdit(message.id, value)} />
-                    ) : (
-                      <p className="whitespace-pre-wrap text-sm leading-6">{message.deletedAt ? "This message was removed." : message.body}</p>
-                    )}
-                    {message.attachments.map((file) => (
-                      <button key={file.id} type="button" className="mt-1 block text-sm font-semibold text-[var(--accent)]" onClick={() => void openFile(supabase, file.path)}>{file.name}</button>
-                    ))}
-                    {message.reactions.length > 0 ? (
-                      <p className="mt-1 text-xs">{countReactions(message).map((item) => `${item.emoji} ${item.count}`).join("  ")}</p>
-                    ) : null}
-                    {!message.deletedAt ? (
-                      <div className="mt-1 hidden gap-2 group-hover:flex">
-                        {EMOJIS.map((emoji) => (
-                          <button key={emoji} type="button" className="text-sm" onClick={() => void react(message.id, emoji)}>{emoji}</button>
-                        ))}
-                        <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)]" onClick={() => setReplyTo(message.id)}>Reply</button>
-                        {message.senderId === me.id ? <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)]" onClick={() => setEditing(message.id)}>Edit</button> : null}
-                        {message.senderId === me.id || isAdmin ? <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)]" onClick={() => void removeMessage(message.id)}>Delete</button> : null}
-                        {isAdmin || selected.memberRole === "admin" ? <button type="button" className="text-[11px] font-semibold text-[var(--text-muted)]" onClick={() => void pin(message.id, !detail.pins.some((pin) => pin.id === message.id))}>Pin</button> : null}
+                  const previous = threadItems[index - 1]?.message;
+                  const grouped = sameChatGroup(previous, message);
+                  const mine = message.senderId === me.id;
+                  const name = names[message.senderId] ?? fallbackName;
+                  const likes = message.reactions.filter((reaction) => reaction.emoji === CHAT_LIKE);
+                  const pinned = detail.pins.some((pinItem) => pinItem.id === message.id);
+                  if (editing === message.id) {
+                    return (
+                      <div key={message.id}>
+                        <ChatBubble
+                          mine={mine}
+                          name={name}
+                          username={chatHandle(name, handles[message.senderId])}
+                          createdAt={message.createdAt}
+                          body={message.body}
+                          attachments={message.attachments}
+                          liked={false}
+                          likeCount={0}
+                          starred={false}
+                          pinned={false}
+                          showMeta={!grouped}
+                        />
+                        <ChatEditPanel
+                          initial={message.body}
+                          onCancel={() => setEditing(null)}
+                          onSave={(value) => void saveEdit(message.id, value)}
+                        />
                       </div>
-                    ) : null}
-                  </article>
+                    );
+                  }
+                  return (
+                    <ChatBubble
+                      key={message.id}
+                      mine={mine}
+                      name={name}
+                      username={chatHandle(name, handles[message.senderId])}
+                      createdAt={message.createdAt}
+                      edited={Boolean(message.editedAt && !message.deletedAt)}
+                      body={message.deletedAt ? "" : message.body}
+                      deleted={Boolean(message.deletedAt)}
+                      reply={Boolean(message.replyTo)}
+                      attachments={message.deletedAt ? [] : message.attachments}
+                      reactions={message.reactions}
+                      liked={likes.some((reaction) => reaction.userId === me.id)}
+                      likeCount={likes.length}
+                      starred={stars.includes(message.id)}
+                      pinned={pinned}
+                      showMeta={!grouped}
+                      onLike={() => void react(message.id, CHAT_LIKE)}
+                      onStar={() => void star(message.id)}
+                      onPin={() => void pin(message.id, !pinned)}
+                      onReact={(emoji) => void react(message.id, emoji)}
+                      actions={
+                        <>
+                          <button type="button" className="font-semibold text-[var(--text-muted)]" onClick={() => setReplyTo(message.id)}>Reply</button>
+                          {mine ? <button type="button" className="font-semibold text-[var(--text-muted)]" onClick={() => setEditing(message.id)}>Edit</button> : null}
+                        </>
+                      }
+                    />
                   );
                 })}
               </div>
-              <form onSubmit={(event) => void onSubmit(event)} className="border-t border-[var(--border)] p-3">
+              <div className="border-t border-[var(--border)] bg-[var(--bg-card)] p-3">
                 {replyTo ? <p className="mb-2 text-xs text-[var(--text-muted)]">Replying <button type="button" onClick={() => setReplyTo(null)} className="font-semibold text-[var(--accent)]">Cancel</button></p> : null}
-                <div className="flex items-end gap-2">
-                  <button type="button" aria-label="Attach file" onClick={() => fileRef.current?.click()} className="rounded-lg border border-[var(--border)] p-2"><Plus className="size-4" /></button>
-                  <input ref={fileRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attach(file); event.target.value = ""; }} />
-                  <textarea value={draft} onChange={(event) => onType(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void onSubmit(event); } }} rows={2} placeholder={`Message ${titleOf(selected)}`} className="min-h-11 flex-1 resize-none rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm outline-none" />
-                  <button type="submit" disabled={busy} className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"><Send className="size-4" /> Send</button>
-                </div>
-              </form>
+                <ChatComposer
+                  value={draft}
+                  placeholder={`Message ${titleOf(selected)} · type @ to tag`}
+                  people={mentionPeople}
+                  disabled={busy}
+                  pendingFile={pendingFile}
+                  onChange={onType}
+                  onSend={() => void onSubmit({ preventDefault() {} } as FormEvent)}
+                  onAttach={attach}
+                  onClearFile={() => setPendingFile(null)}
+                />
+              </div>
             </>
           ) : (
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-[var(--text-muted)]">
@@ -1600,7 +1666,7 @@ export function GgConnect({
           )}
         </main>
 
-        <aside className={`${section === "calls" || (meetingChatId && !live) ? "hidden" : pane === "info" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] ${section === "calls" || (meetingChatId && !live) ? "" : "xl:flex xl:border-l"}`}>
+        <aside className={`${live || section === "calls" || (meetingChatId && !live) ? "hidden" : pane === "info" ? "flex" : "hidden"} min-h-0 flex-col border-[var(--border)] ${live || section === "calls" || (meetingChatId && !live) ? "" : "xl:flex xl:border-l"}`}>
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <h2 className="text-sm font-bold">Details</h2>
             <button type="button" className="text-xs font-semibold text-[var(--accent)] xl:hidden" onClick={() => setPane("thread")}>Close</button>
@@ -1615,10 +1681,11 @@ export function GgConnect({
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{isStudent ? "Your contact" : "Members"}</p>
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2 space-y-2">
                   {detail.members.map((member) => (
-                    <li key={member.userId} className="flex items-center justify-between gap-2">
-                      <span className="truncate">{names[member.userId] ?? fallbackName}{member.role === "admin" ? " · admin" : ""}</span>
+                    <li key={member.userId} className="flex items-center gap-2 rounded-xl bg-[var(--bg-elevated)] px-2 py-1.5">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-500 text-[10px] font-bold text-white">{(names[member.userId] ?? fallbackName).slice(0, 1).toUpperCase()}</span>
+                      <span className="min-w-0 flex-1 truncate">{names[member.userId] ?? fallbackName} <span className="text-[var(--text-muted)]">@{chatHandle(names[member.userId] ?? fallbackName, handles[member.userId])}</span>{member.role === "admin" ? " · admin" : ""}</span>
                       <span className={`size-2 rounded-full ${online(member.userId) ? "bg-emerald-500" : "bg-slate-300"}`} title={online(member.userId) ? "Online" : "Offline"} />
                     </li>
                   ))}
@@ -1630,6 +1697,15 @@ export function GgConnect({
                 <ul className="mt-2 space-y-2">
                   {detail.pins.map((pin) => (
                     <li key={pin.id} className="rounded-lg bg-[var(--bg-elevated)] px-2 py-1.5 text-xs">{pin.body}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Starred</p>
+                {messages.filter((message) => stars.includes(message.id)).length === 0 ? <p className="mt-1 text-xs text-[var(--text-muted)]">No starred messages.</p> : null}
+                <ul className="mt-2 space-y-2">
+                  {messages.filter((message) => stars.includes(message.id)).map((message) => (
+                    <li key={message.id} className="rounded-lg bg-[var(--bg-elevated)] px-2 py-1.5 text-xs">{message.body}</li>
                   ))}
                 </ul>
               </div>
@@ -1699,8 +1775,15 @@ export function GgConnect({
 
   async function pin(messageId: string, shouldPin: boolean) {
     const { error: rpcError } = await supabase.rpc("chat_pin_message", { message: messageId, should_pin: shouldPin });
-    if (rpcError) setError(rpcError.message);
+    if (rpcError) setError(setupMessage(rpcError.message));
     else if (selected) await openChannel(selected.id, false);
+  }
+
+  async function star(messageId: string) {
+    const starred = stars.includes(messageId);
+    const { error: rpcError } = await supabase.rpc("chat_star_message", { message: messageId, should_star: !starred });
+    if (rpcError) setError(setupMessage(rpcError.message));
+    else setStars((current) => (starred ? current.filter((id) => id !== messageId) : [...current, messageId]));
   }
 
   async function loadEarlier(channelId: string) {
@@ -1931,17 +2014,6 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   );
 }
 
-function EditBox({ initial, onSave, onCancel }: { initial: string; onSave: (value: string) => void; onCancel: () => void }) {
-  const [value, setValue] = useState(initial);
-  return (
-    <div className="mt-1 flex gap-2">
-      <input value={value} onChange={(event) => setValue(event.target.value)} className="flex-1 rounded-lg border border-[var(--border)] px-2 py-1 text-sm" />
-      <button type="button" className="text-xs font-semibold text-[var(--accent)]" onClick={() => onSave(value)}>Save</button>
-      <button type="button" className="text-xs font-semibold" onClick={onCancel}>Cancel</button>
-    </div>
-  );
-}
-
 function Banner({ tone, text, onClose }: { tone: "bad" | "ok"; text: string; onClose: () => void }) {
   return (
     <p className={`mb-3 flex items-start justify-between gap-3 rounded-xl px-3 py-2 text-sm ${tone === "bad" ? "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-200" : "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
@@ -1953,12 +2025,6 @@ function Banner({ tone, text, onClose }: { tone: "bad" | "ok"; text: string; onC
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return <button type="button" aria-label={label} title={label} onClick={onClick} className="rounded-lg border border-[var(--border)] p-2">{children}</button>;
-}
-
-function countReactions(message: ConnectMessage) {
-  const map = new Map<string, number>();
-  for (const reaction of message.reactions) map.set(reaction.emoji, (map.get(reaction.emoji) ?? 0) + 1);
-  return [...map.entries()].map(([emoji, count]) => ({ emoji, count }));
 }
 
 function ringingFor(calls: ConnectCall[] | undefined, userId: string) {
@@ -1985,12 +2051,6 @@ function toCall(row: Record<string, unknown>, participants: { user_id: string; s
       leftAt: person.left_at ? String(person.left_at) : null,
     })),
   };
-}
-
-async function openFile(supabase: ReturnType<typeof createClient>, path: string) {
-  const { data, error } = await supabase.storage.from("gg-connect-files").createSignedUrl(path, 60);
-  if (error || !data?.signedUrl) return;
-  window.open(data.signedUrl, "_blank", "noopener");
 }
 
 function mediaError(cause: unknown, kind: "audio" | "video") {

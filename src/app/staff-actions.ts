@@ -2175,6 +2175,118 @@ export async function releaseMyLeadAction(
   return requestLeadRemovalAction(leadId);
 }
 
+function deleteSetupMessage(message: string | undefined) {
+  return /admin_delete_(lead|staff)|gg_purge_row|schema cache|does not exist/i.test(
+    message ?? "",
+  )
+    ? "Delete is not ready yet. Run supabase/scripts/admin_delete_leads_and_staff.sql in the Supabase SQL editor, then try again."
+    : null;
+}
+
+/** Admin only: permanently delete one lead and its related records. */
+export async function deleteLeadAction(
+  leadId: string,
+): Promise<LeadActionState> {
+  if (await hasDelegationContext()) {
+    return {
+      status: "error",
+      message: "Lead delete is unavailable during impersonation.",
+    };
+  }
+
+  const actor = await requireRole("admin");
+  const parsed = z.string().uuid().safeParse(leadId);
+  if (!parsed.success) {
+    return { status: "error", message: "Invalid lead." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_delete_lead", {
+    p_lead_id: parsed.data,
+  });
+
+  if (error) {
+    console.error("Admin lead delete failed.", {
+      code: error.code,
+      message: error.message,
+    });
+    return {
+      status: "error",
+      message:
+        deleteSetupMessage(error.message) ??
+        error.message ??
+        "Could not delete this lead.",
+    };
+  }
+
+  const name =
+    data && typeof data === "object" && "name" in data && typeof data.name === "string"
+      ? data.name
+      : "Lead";
+
+  revalidateLeadPaths(actor.role, parsed.data);
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/unassigned");
+
+  return {
+    status: "success",
+    message: `“${name}” was deleted.`,
+  };
+}
+
+/** Admin only: permanently delete one staff or HR account. */
+export async function deleteStaffAccountAction(
+  staffId: string,
+): Promise<{ status: "success" | "error"; message: string }> {
+  if (await hasDelegationContext()) {
+    return {
+      status: "error",
+      message: "Staff delete is unavailable during impersonation.",
+    };
+  }
+
+  await requireRole("admin");
+  const parsed = z.string().uuid().safeParse(staffId);
+  if (!parsed.success) {
+    return { status: "error", message: "Invalid staff account." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_delete_staff", {
+    p_staff_id: parsed.data,
+  });
+
+  if (error) {
+    console.error("Admin staff delete failed.", {
+      code: error.code,
+      message: error.message,
+    });
+    return {
+      status: "error",
+      message:
+        deleteSetupMessage(error.message) ??
+        error.message ??
+        "Could not delete this staff account.",
+    };
+  }
+
+  const name =
+    data && typeof data === "object" && "name" in data && typeof data.name === "string"
+      ? data.name
+      : "Staff member";
+
+  revalidatePath("/admin/staff");
+  revalidatePath("/admin/hr/staff");
+  revalidatePath(`/admin/staff/${parsed.data}`);
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads/centre");
+
+  return {
+    status: "success",
+    message: `“${name}” was deleted.`,
+  };
+}
+
 const followupSchema = z.object({
   lead_id: z.string().uuid(),
   interaction_type: z.enum(FOLLOWUP_TYPES),

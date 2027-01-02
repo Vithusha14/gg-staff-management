@@ -238,6 +238,20 @@ function Agent({ pathname }: { pathname: string }) {
     setPanel("none");
   }
 
+  async function withdraw() {
+    setBusy(true);
+    setMessage(null);
+    const sentAt = Date.now();
+    const result = await call<MonitoringStatus>("/api/monitoring/consent", { action: "withdraw" }).catch(() => null);
+    setBusy(false);
+    if (!result?.ok || !result.data) {
+      setMessage(result?.data?.error ?? "Your agreement could not be withdrawn. Try again.");
+      return;
+    }
+    apply(result.data, sentAt);
+    setPanel("none");
+  }
+
   const wantsDesktop = status.state === "agreed" && status.settings.desktopEnabled;
   const loadDevices = useCallback(async () => {
     const result = await call<{ devices?: Device[] }>("/api/monitoring/desktop/pair").catch(() => null);
@@ -349,10 +363,10 @@ function Agent({ pathname }: { pathname: string }) {
           {status.state === "consent" ? "Monitoring agreement" : needsShare ? "Share screen for live view" : "Install GG Work Monitor"}
         </button>
       ) : (
-        <p className="fixed bottom-3 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-lg md:left-auto md:right-3 md:translate-x-0">
+        <button type="button" onClick={() => setPanel("agreement")} className="fixed bottom-3 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-lg md:left-auto md:right-3 md:translate-x-0">
           <span className={`size-2 rounded-full ${running ? "bg-emerald-500" : "bg-slate-400"}`} />
           {running ? "Monitoring on" : "Monitoring paused"}
-        </p>
+        </button>
       )}
 
       {needsShare && !setupClosed ? (
@@ -422,9 +436,13 @@ function Agent({ pathname }: { pathname: string }) {
                     I have read and agree to this work monitoring.
                   </label>
                   <button type="button" disabled={!checked || busy} onClick={() => void decide()} className={`${primary} w-full`}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Agree</button>
+                  <button type="button" disabled={busy} onClick={() => setPanel("none")} className={`${secondary} w-full`}>Not now</button>
                 </>
               ) : (
-                <button type="button" onClick={() => setPanel("none")} className={`${secondary} w-full`}>Close</button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button type="button" disabled={busy} onClick={() => void withdraw()} className={`${secondary} w-full`}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Withdraw agreement</button>
+                  <button type="button" disabled={busy} onClick={() => setPanel("none")} className={`${secondary} w-full`}>Close</button>
+                </div>
               )}
             </footer>
           </div>

@@ -7,6 +7,7 @@ import { getNotifications } from "@/lib/notifications/server";
 import { resolveTaskTargetsForUser } from "@/lib/notifications/task-target";
 import { loadLatestPasswordRequestIds } from "@/lib/password-requests/server";
 import { dispatchDueReminders } from "@/lib/reminders/dispatch";
+import { eodReportHref } from "@/lib/reminders/eod-report";
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -22,6 +23,7 @@ function notificationsPath(role: AppRole) {
 function reminderHref(kind: string, role: AppRole) {
   if (kind === "lead_followup") return role === "staff" ? "/staff/reminders" : notificationsPath(role);
   if (kind === "admin_calendar") return "/admin/planner";
+  if (kind === "eod_report") return eodReportHref(role);
   if (role === "admin") return "/admin/events";
   if (role === "hr_manager") return "/hr/events";
   return "/staff/events";
@@ -49,7 +51,9 @@ export async function GET() {
               ? "Lead follow-up"
               : alert.kind === "admin_calendar"
                 ? "Calendar reminder"
-                : "Company event",
+                : alert.kind === "eod_report"
+                  ? "End of day report"
+                  : "Company event",
         });
       }
     }
@@ -72,6 +76,7 @@ export async function GET() {
     for (const item of result.notifications) {
       if (item.read_at) continue;
       if (item.notification_type.startsWith("gg_connect_call")) continue;
+      if (item.notification_type === "eod_report_reminder") continue;
       const href =
         getNotificationHref(item, profile.role, requestIds, taskTargets.get(item.id))?.href ??
         notificationsPath(profile.role);

@@ -1,6 +1,7 @@
 export type ConnectPerson = {
   id: string;
   name: string;
+  username?: string | null;
   positionCode: string | null;
   department: string | null;
   jobTitle: string | null;
@@ -130,6 +131,7 @@ export function parseBootstrap(value: unknown): ConnectBootstrap {
   return {
     people: asArray<ConnectPerson>(row.people).map((person) => ({
       ...person,
+      username: person.username ?? null,
       positionCode: person.positionCode ?? null,
       department: person.department ?? null,
       jobTitle: person.jobTitle ?? null,

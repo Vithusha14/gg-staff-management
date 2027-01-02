@@ -9,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { AdminLeadDeleteButton } from "@/components/leads/admin-lead-delete-button";
 import { LeadImportForm } from "@/components/leads/lead-import-form";
 import { getLeads } from "@/lib/leads/server";
 import { getLeadStatusLabel, LEAD_STATUSES } from "@/lib/leads/types";
@@ -345,6 +346,9 @@ export async function LeadManagementPage({
                   <th className="px-4 py-3">AI Score</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Flags</th>
+                  <th className="px-4 py-3">
+                    <span className="sr-only">Delete</span>
+                  </th>
                 </tr>
               </thead>
 
@@ -422,6 +426,13 @@ export async function LeadManagementPage({
                         ) : (
                           <span className="text-slate-500">-</span>
                         )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <AdminLeadDeleteButton
+                          leadId={lead.id}
+                          leadName={lead.student_name}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-300/40 px-2 text-xs font-bold text-rose-300 hover:bg-rose-500/10"
+                        />
                       </td>
                     </tr>
                   );

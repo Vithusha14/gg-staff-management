@@ -845,7 +845,7 @@ function DrawerPanel({
               </button>
             )}
             {allowRemovalRequest ? (
-              <IconBtn label="Remove lead" danger onClick={onDelete}>
+              <IconBtn label="Delete or remove lead" danger onClick={onDelete}>
                 <Trash2 className="size-4" />
               </IconBtn>
             ) : null}
@@ -1306,6 +1306,7 @@ export function StaffLeadCentre({
   assignees = [],
   canAssign = false,
   allowRemovalRequest = true,
+  allowLeadDelete = false,
   removalMode = "request",
   redFlagsHref,
 }: {
@@ -1325,6 +1326,8 @@ export function StaffLeadCentre({
   assignees?: StaffAssignee[];
   canAssign?: boolean;
   allowRemovalRequest?: boolean;
+  /** Admin only: permanently delete the lead. */
+  allowLeadDelete?: boolean;
   /** Staff: request HR/Admin approval. HR/Admin: unassign immediately. */
   removalMode?: "request" | "unassign";
   redFlagsHref?: string;
@@ -1544,29 +1547,59 @@ export function StaffLeadCentre({
 
   function confirmRemoval() {
     if (!removalTarget) return;
-    const isRequest = removalMode === "request";
+    const isDelete = allowLeadDelete;
+    const isRequest = !isDelete && removalMode === "request";
     const { id, name } = removalTarget;
     setNotice(null);
     setRemovalError(null);
     start(async () => {
-      const res = isRequest
-        ? await requestLeadRemovalAction(id)
-        : await unassignLeadAction(id);
+      const res = isDelete
+        ? await fetch("/api/admin/leads/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ leadId: id }),
+          })
+            .then(async (response) => {
+              const body = (await response.json()) as {
+                status?: string;
+                message?: string;
+              };
+              return {
+                status: response.ok && body.status === "success" ? "success" : "error",
+                message: body.message,
+              } as const;
+            })
+            .catch(() => ({
+              status: "error" as const,
+              message: "Could not delete this lead.",
+            }))
+        : isRequest
+          ? await requestLeadRemovalAction(id)
+          : await unassignLeadAction(id);
       if (res.status === "success") {
         setRemovalTarget(null);
         setNotice(
           res.message ??
-            (isRequest
-              ? `Removal request sent for “${name}”.`
-              : `“${name}” is now unassigned.`),
+            (isDelete
+              ? `“${name}” was deleted.`
+              : isRequest
+                ? `Removal request sent for “${name}”.`
+                : `“${name}” is now unassigned.`),
         );
+        if (isDelete) {
+          setLeadRows((rows) => rows.filter((row) => row.id !== id));
+          if (searchParams.get("lead") === id) closeDrawer();
+          return;
+        }
         router.refresh();
       } else {
         setRemovalError(
           res.message ??
-            (isRequest
-              ? "Could not submit removal request."
-              : "Could not unassign this lead."),
+            (isDelete
+              ? "Could not delete this lead."
+              : isRequest
+                ? "Could not submit removal request."
+                : "Could not unassign this lead."),
         );
       }
     });
@@ -1770,12 +1803,14 @@ export function StaffLeadCentre({
                   <IconBtn label="Applications" onClick={() => openLead(item.id, "applications")}>
                     <FileText className="size-4" />
                   </IconBtn>
-                  {allowRemovalRequest ? (
+                  {allowLeadDelete || allowRemovalRequest ? (
                     <IconBtn
                       label={
-                        removalMode === "unassign"
-                          ? "Unassign lead"
-                          : "Request removal"
+                        allowLeadDelete
+                          ? "Delete lead"
+                          : removalMode === "unassign"
+                            ? "Unassign lead"
+                            : "Request removal"
                       }
                       danger
                       onClick={() => handleDelete(item.id, item.student_name)}
@@ -1807,7 +1842,7 @@ export function StaffLeadCentre({
           onDelete={() => handleDelete(lead.id, lead.student_name)}
           onFollowupSaved={appendFollowup}
           onLeadPatched={(patch) => patchLead(lead.id, patch)}
-          allowRemovalRequest={allowRemovalRequest}
+          allowRemovalRequest={allowLeadDelete || allowRemovalRequest}
           redFlagsHref={resolvedRedFlagsHref}
           canAssign={canAssign}
           onAssignClick={() => openAssign(lead)}
@@ -1858,12 +1893,20 @@ export function StaffLeadCentre({
                   id="lead-removal-title"
                   className="text-lg font-bold tracking-tight text-[var(--text-primary)]"
                 >
-                  {removalMode === "request"
-                    ? "Request lead removal?"
-                    : "Unassign this lead?"}
+                  {allowLeadDelete
+                    ? "Delete this lead?"
+                    : removalMode === "request"
+                      ? "Request lead removal?"
+                      : "Unassign this lead?"}
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-                  {removalMode === "request" ? (
+                  {allowLeadDelete ? (
+                    <>
+                      “{removalTarget.name}” and this lead’s follow-ups,
+                      documents, and related records will be removed. This
+                      cannot be undone.
+                    </>
+                  ) : removalMode === "request" ? (
                     <>
                       Send a removal request for{" "}
                       <span className="font-semibold text-[var(--text-primary)]">
@@ -1920,12 +1963,16 @@ export function StaffLeadCentre({
                 className="inline-flex h-10 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-50"
               >
                 {pending
-                  ? removalMode === "request"
-                    ? "Sending…"
-                    : "Unassigning…"
-                  : removalMode === "request"
-                    ? "Send request"
-                    : "Unassign now"}
+                  ? allowLeadDelete
+                    ? "Deleting…"
+                    : removalMode === "request"
+                      ? "Sending…"
+                      : "Unassigning…"
+                  : allowLeadDelete
+                    ? "Delete lead"
+                    : removalMode === "request"
+                      ? "Send request"
+                      : "Unassign now"}
               </button>
             </div>
           </div>

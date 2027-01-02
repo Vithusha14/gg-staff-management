@@ -5,6 +5,7 @@ import { readDelegationStatusForRequest } from "@/lib/supabase/impersonation";
 import type { AppRole } from "@/lib/auth/types";
 import { adminCalendarKindLabel, formatAdminCalendarTime, type AdminCalendarKind } from "@/lib/planner/admin-calendar-shared";
 import { colomboDate } from "@/lib/attendance/today";
+import { eodReportReminder } from "./eod-report";
 import type { DueAlert } from "./types";
 
 export type { DueAlert } from "./types";
@@ -53,6 +54,62 @@ async function loadDueLeadFollowups(
     nextFollowupAt: String(row.next_followup_at),
     studentName: names.get(String(row.lead_id)) ?? "Lead",
   }));
+}
+
+async function loadEodReportReminder(
+  client: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  role: AppRole,
+  delegated: boolean,
+): Promise<DueAlert | null> {
+  if (role !== "staff" && role !== "hr_manager" && role !== "admin") return null;
+
+  const fired = await client.rpc("fire_eod_report_reminders");
+  if (!fired.error) {
+    const payload = fired.data as { due?: boolean; work_date?: string; title?: string; body?: string; at?: string } | null;
+    if (!payload?.due || !payload.work_date || !payload.title || !payload.body || !payload.at) return null;
+    if (role === "admin") return null;
+    return {
+      kind: "eod_report",
+      sourceId: payload.work_date,
+      title: payload.title,
+      body: payload.body,
+      at: payload.at,
+    };
+  }
+
+  // Until the reminder SQL is applied, still alert the person who is signed in.
+  if (delegated || (role !== "staff" && role !== "hr_manager")) return null;
+  const slot = eodReportReminder();
+  if (!slot) return null;
+
+  const [{ data: report }, { data: leave }] = await Promise.all([
+    client
+      .from("staff_daily_attendance")
+      .select("eod_status")
+      .eq("user_id", userId)
+      .eq("work_date", slot.workDate)
+      .maybeSingle(),
+    client
+      .from("leave_requests")
+      .select("id")
+      .eq("employee_id", userId)
+      .eq("status", "approved")
+      .lte("start_date", slot.workDate)
+      .gte("end_date", slot.workDate)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (leave) return null;
+  if (["submitted", "under_review", "reviewed"].includes(String(report?.eod_status ?? ""))) return null;
+
+  return {
+    kind: "eod_report",
+    sourceId: slot.workDate,
+    title: slot.title,
+    body: slot.body,
+    at: slot.remindAt,
+  };
 }
 
 function roleAudiences(role: AppRole): string[] {
@@ -264,6 +321,9 @@ export async function dispatchDueReminders(opts: {
       at: event.starts_at,
     });
   }
+
+  const eodAlert = await loadEodReportReminder(client, opts.userId, opts.role, delegated.active);
+  if (eodAlert) dueForUser.push(eodAlert);
 
   return { ok: true, dueForUser };
   } catch (error) {

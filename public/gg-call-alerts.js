@@ -1,6 +1,7 @@
 // Shows GG Connect call notifications, including when the portal is closed.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const watching = new Set();
+const silenced = new Set();
 const agent = self.navigator.userAgent || "";
 // Safari stops delivering pushes that do not show a notification.
 const alwaysShow = /Safari/.test(agent) && !/Chrome|Chromium|Edg|Firefox/.test(agent);
@@ -57,8 +58,9 @@ function showIncoming(push) {
     body: `${meeting}${label}\nTap to answer or decline.`,
     tag: push.callId,
     renotify: true,
+    silent: false,
     requireInteraction: true,
-    vibrate: [400, 200, 400, 200, 400],
+    vibrate: [420, 160, 420, 160, 640],
     actions: [
       { action: "answer", title: "Answer" },
       { action: "decline", title: "Decline" },
@@ -102,18 +104,27 @@ async function watch(push) {
   if (watching.has(push.callId)) return;
   watching.add(push.callId);
   const until = Date.now() + Math.min(70, Math.max(5, Number(push.secondsLeft) || 45) + 10) * 1000;
+  let lastRing = Date.now();
   try {
     while (Date.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      const note = await current(push.callId);
-      if (!note || note.data?.push !== "incoming") return;
-      const state = await callState(push.token);
-      if (!state || state === "ringing") continue;
-      const latest = await current(push.callId);
-      if (!latest || latest.data?.push !== "incoming") return;
-      if (state === "missed" && !(await portalInUse())) await showMissed(push);
-      else latest.close();
-      return;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (silenced.has(push.callId)) return;
+      if (await portalInUse()) {
+        const openNote = await current(push.callId);
+        if (openNote?.data?.push === "incoming") openNote.close();
+        continue;
+      }
+      const state = push.token ? await callState(push.token) : "ringing";
+      if (state && state !== "ringing") {
+        const latest = await current(push.callId);
+        if (state === "missed" && !(await portalInUse())) await showMissed(push);
+        else latest?.close();
+        return;
+      }
+      if (Date.now() - lastRing >= 4000) {
+        await showIncoming(push);
+        lastRing = Date.now();
+      }
     }
     const note = await current(push.callId);
     if (note?.data?.push === "incoming") await showMissed(push);
@@ -155,13 +166,40 @@ self.addEventListener("push", (event) => {
       return;
     }
     if (await portalInUse()) return;
+    silenced.delete(push.callId);
     await showIncoming(push);
-    if (push.token) await watch(push);
+    await watch(push);
   })());
 });
 
 self.addEventListener("message", (event) => {
   const alert = event.data;
+  if (alert?.type === "gg-call-stop" && UUID.test(alert.callId || "")) {
+    silenced.add(alert.callId);
+    event.waitUntil(self.registration.getNotifications({ tag: alert.callId }).then((notes) => {
+      notes.forEach((note) => {
+        if (note.data?.push !== "missed") note.close();
+      });
+    }));
+    return;
+  }
+  if (alert?.type === "gg-call-ring" && UUID.test(alert.callId || "")) {
+    const push = {
+      callId: alert.callId,
+      channelId: UUID.test(alert.channelId || "") ? alert.channelId : "",
+      kind: alert.kind === "video" || alert.kind === "meeting" ? alert.kind : "audio",
+      from: String(alert.from || "Someone").slice(0, 120),
+      secondsLeft: alert.kind === "meeting" ? 60 : 45,
+      token: typeof alert.token === "string" ? alert.token : undefined,
+    };
+    event.waitUntil((async () => {
+      silenced.delete(push.callId);
+      if (await portalInUse()) return;
+      await showIncoming(push);
+      await watch(push);
+    })());
+    return;
+  }
   if (!alert || alert.type !== "gg-portal-alert") return;
   const href = typeof alert.href === "string" && alert.href.startsWith("/") && !alert.href.startsWith("//") ? alert.href : "/";
   event.waitUntil(self.registration.showNotification(String(alert.title || "Global Guidance").slice(0, 120), {
@@ -191,6 +229,7 @@ self.addEventListener("notificationclick", (event) => {
       await self.clients.openWindow(href);
       return;
     }
+    if (data.callId) silenced.add(data.callId);
     if (event.action === "decline" && data.token) {
       const state = await callState(data.token, true);
       if (state) return;

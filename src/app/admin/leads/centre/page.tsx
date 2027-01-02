@@ -55,6 +55,7 @@ export default async function AdminLeadCentrePage({
           backLabel="All leads →"
           createLeadHref="/admin/leads/new"
           allowRemovalRequest={false}
+          allowLeadDelete
         />
       </Suspense>
     </div>

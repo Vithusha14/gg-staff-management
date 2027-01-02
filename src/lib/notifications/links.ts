@@ -50,6 +50,12 @@ export function getNotificationHref(
     return null;
   }
 
+  if (notification.notification_type === "eod_report_reminder") {
+    if (role === "staff") return { href: "/staff/end-of-day-report", label: "Open end of day report" };
+    if (role === "hr_manager") return { href: "/hr/end-of-day-report", label: "Open end of day report" };
+    return null;
+  }
+
   if (notification.notification_type === "lead_followup_due") {
     if (role === "staff") return { href: "/staff/reminders", label: "Open reminders" };
     if (role === "hr_manager") return { href: "/hr/notifications", label: "Open notifications" };

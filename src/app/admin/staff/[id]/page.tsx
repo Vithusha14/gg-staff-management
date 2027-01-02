@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { StaffDeleteButton } from "@/components/staff/staff-delete-button";
 import { StaffPasswordResetForm } from "@/components/staff/staff-password-reset-form";
 import { StaffProfileForm } from "@/components/staff/staff-profile-form";
 import { StaffRoleForm } from "@/components/staff/staff-role-form";
+import { getStaffFullName } from "@/lib/staff/types";
 import { requireRole } from "@/lib/auth/server";
 import { getStaffProfile } from "@/lib/staff/server";
 
@@ -30,6 +32,13 @@ export default async function AdminStaffProfilePage({
         <StaffPasswordResetForm staffId={profile.id} username={profile.username} />
       </div>
       <StaffRoleForm profile={profile} />
+      <div className="mx-auto flex max-w-3xl justify-end">
+        <StaffDeleteButton
+          staffId={profile.id}
+          staffName={getStaffFullName(profile)}
+          redirectTo="/admin/staff"
+        />
+      </div>
     </div>
   );
 }

@@ -16,6 +16,11 @@ import {
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { StaffAvatar } from "@/components/staff/staff-avatar";
+import { StaffDeleteButton } from "@/components/staff/staff-delete-button";
+import {
+  HideWhenStaffDeleted,
+  StaffDirectoryCount,
+} from "@/components/staff/staff-deleted-presence";
 import { getPositionLabel } from "@/lib/positions/catalog";
 import { DAY_STATUS_STYLES, type DaySnapshot } from "@/lib/staff/day-status";
 import {
@@ -145,6 +150,7 @@ export async function StaffDirectory({
     getStaffDepartments(),
   ]);
   const snapshots = result.ok ? await getTodaySnapshots(result.rows) : {};
+  const canDeleteStaff = basePath === "/admin/staff";
   const params = {
     search: filters.search,
     role: filters.role,
@@ -298,7 +304,7 @@ export async function StaffDirectory({
             <div>
               <h2 className="text-sm font-bold text-slate-900">Team directory</h2>
               <p className="text-xs text-slate-500">
-                {count} {count === 1 ? "person" : "people"}
+                <StaffDirectoryCount count={count} />
               </p>
             </div>
 
@@ -378,10 +384,13 @@ export async function StaffDirectory({
                   : null;
                 const today = snapshots[person.id];
                 return (
+                  <HideWhenStaffDeleted key={person.id} staffId={person.id}>
+                  <div
+                    className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
+                  >
                   <Link
-                    key={person.id}
                     href={`${basePath}/${person.id}`}
-                    className="group flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
+                    className="group flex flex-1 flex-col"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <StaffAvatar name={name} avatarPath={person.avatar_path} large />
@@ -443,6 +452,13 @@ export async function StaffDirectory({
                       View profile →
                     </p>
                   </Link>
+                  {canDeleteStaff ? (
+                    <div className="mt-3 flex justify-end border-t border-[var(--border)] pt-3">
+                      <StaffDeleteButton staffId={person.id} staffName={name} compact />
+                    </div>
+                  ) : null}
+                  </div>
+                  </HideWhenStaffDeleted>
                 );
               })}
             </div>
@@ -500,7 +516,8 @@ export async function StaffDirectory({
                       ? getPositionLabel(person.position_code)
                       : null;
                     return (
-                      <tr key={person.id} className="hover:bg-slate-50/70">
+                      <HideWhenStaffDeleted key={person.id} staffId={person.id}>
+                      <tr className="hover:bg-slate-50/70">
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
                             <StaffAvatar name={name} avatarPath={person.avatar_path} />
@@ -550,14 +567,20 @@ export async function StaffDirectory({
                           <StatusPill status={person.employment_status} />
                         </td>
                         <td className="px-5 py-3 text-right">
-                          <Link
-                            href={`${basePath}/${person.id}`}
-                            className="text-xs font-bold text-sky-800 hover:text-sky-950"
-                          >
-                            View profile
-                          </Link>
+                          <div className="flex items-center justify-end gap-3">
+                            <Link
+                              href={`${basePath}/${person.id}`}
+                              className="text-xs font-bold text-sky-800 hover:text-sky-950"
+                            >
+                              View profile
+                            </Link>
+                            {canDeleteStaff ? (
+                              <StaffDeleteButton staffId={person.id} staffName={name} compact />
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
+                      </HideWhenStaffDeleted>
                     );
                   })}
                 </tbody>
